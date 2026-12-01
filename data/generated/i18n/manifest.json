@@ -1,26 +1,26 @@
 {
-  "master_version": "2df01217d6e251ff602ae1ed3c1cda5b2bba78359084548ab964ec5ee4f82f85",
-  "generated_at": "2026-11-27T23:28:19.891Z",
-  "required_entry_count": 2011,
+  "master_version": "189cd716231d2725cf148a8777a78f9a77aed4267c11dee06331048771e207d0",
+  "generated_at": "2026-12-01T23:13:45.127Z",
+  "required_entry_count": 2012,
   "card_name_alias_count": 51,
   "locales": {
     "ko": {
       "repository": "holodori-net/android-database",
-      "commit": "1f10f3944d5a88dac0f32b421c4c13c12ab918c8",
-      "source_version": "2df01217d6e251ff602ae1ed3c1cda5b2bba78359084548ab964ec5ee4f82f85",
-      "entry_count": 5108
+      "commit": "1be5fec83dada20ea990081da3b10c71962b62d7",
+      "source_version": "189cd716231d2725cf148a8777a78f9a77aed4267c11dee06331048771e207d0",
+      "entry_count": 5118
     },
     "en": {
       "repository": "holodori-net/android-database",
-      "commit": "1f10f3944d5a88dac0f32b421c4c13c12ab918c8",
-      "source_version": "2df01217d6e251ff602ae1ed3c1cda5b2bba78359084548ab964ec5ee4f82f85",
-      "entry_count": 5108
+      "commit": "1be5fec83dada20ea990081da3b10c71962b62d7",
+      "source_version": "189cd716231d2725cf148a8777a78f9a77aed4267c11dee06331048771e207d0",
+      "entry_count": 5118
     },
     "ja": {
       "repository": "holodori-net/android-database",
-      "commit": "1f10f3944d5a88dac0f32b421c4c13c12ab918c8",
-      "source_version": "2df01217d6e251ff602ae1ed3c1cda5b2bba78359084548ab964ec5ee4f82f85",
-      "entry_count": 5101
+      "commit": "1be5fec83dada20ea990081da3b10c71962b62d7",
+      "source_version": "189cd716231d2725cf148a8777a78f9a77aed4267c11dee06331048771e207d0",
+      "entry_count": 5111
     }
   }
 }

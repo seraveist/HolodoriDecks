@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "source_commit": "1f10f3944d5a88dac0f32b421c4c13c12ab918c8",
-  "master_version": "2df01217d6e251ff602ae1ed3c1cda5b2bba78359084548ab964ec5ee4f82f85",
-  "catalogRevision": 120,
+  "source_commit": "1be5fec83dada20ea990081da3b10c71962b62d7",
+  "master_version": "189cd716231d2725cf148a8777a78f9a77aed4267c11dee06331048771e207d0",
+  "catalogRevision": 122,
   "assetToolCommit": "13f150fe9dfbd367be53e5ea1c0a4ceb258b74f2",
   "charts": {
     "m0001:EASY": {
@@ -8832,6 +8832,43 @@
       "fullComboNoteCount": 487,
       "normalNoteCount": 106,
       "susSha256": "e5ae3a92771a35f648e20b1fddc4684438fe53a038cc74029b6813908c5fb360"
+    },
+    "m0726:EASY": {
+      "musicId": "m0726",
+      "difficulty": "EASY",
+      "chartAssetId": "chart_m0726_easy",
+      "chartHash": "1e40d9741c4c7677bf68f1d2c415d7f7",
+      "fullComboNoteCount": 219,
+      "normalNoteCount": 39,
+      "susSha256": "c93dcf397e945a42e7e462a94a8d1534209e3436e4407f48e53bdb8f556d63b9"
+    },
+    "m0726:EXPERT": {
+      "musicId": "m0726",
+      "difficulty": "EXPERT",
+      "chartAssetId": "chart_m0726_expert",
+      "chartHash": "05b1e666328f6307589c4e01e1164aa0",
+      "fullComboNoteCount": 919,
+      "normalNoteCount": 285,
+      "susSha256": "df58761b067bd1d4dd150348fc74cec820fa835daae7e26ac443a489a87a71a4",
+      "timelineUnavailable": "ValueError: parser long_end count differs from verified SUS; tap=parsed:285/sus:285, flick=parsed:93/sus:93, long_start=parsed:104/sus:104, long_end=parsed:56/sus:59, long_flick_end=parsed:48/sus:45, long_relay=parsed:40/sus:40, long_continuation=parsed:293/sus:293"
+    },
+    "m0726:HARD": {
+      "musicId": "m0726",
+      "difficulty": "HARD",
+      "chartAssetId": "chart_m0726_hard",
+      "chartHash": "82d461f00673bba6d94e4c049cfc4898",
+      "fullComboNoteCount": 654,
+      "normalNoteCount": 138,
+      "susSha256": "3ed37358d65e6fea3623532974f07066a6da261a170702cb243c1d56194c04da"
+    },
+    "m0726:NORMAL": {
+      "musicId": "m0726",
+      "difficulty": "NORMAL",
+      "chartAssetId": "chart_m0726_normal",
+      "chartHash": "8da0c0c600db5820706f9569996d503d",
+      "fullComboNoteCount": 363,
+      "normalNoteCount": 70,
+      "susSha256": "cc947e84bf565a73aba7ebe35d2ee59cf7dbca7d2db441f6ece7040615e1f078"
     },
     "m9999:EASY": {
       "musicId": "m9999",

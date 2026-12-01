@@ -1,14 +1,15 @@
 {
-  "master_version": "2df01217d6e251ff602ae1ed3c1cda5b2bba78359084548ab964ec5ee4f82f85",
-  "upstream_commit": "1f10f3944d5a88dac0f32b421c4c13c12ab918c8",
+  "master_version": "189cd716231d2725cf148a8777a78f9a77aed4267c11dee06331048771e207d0",
+  "upstream_commit": "1be5fec83dada20ea990081da3b10c71962b62d7",
   "normalizer_version": 4,
   "locales": {
-    "ko": "1f10f3944d5a88dac0f32b421c4c13c12ab918c8",
-    "en": "1f10f3944d5a88dac0f32b421c4c13c12ab918c8",
-    "ja": "1f10f3944d5a88dac0f32b421c4c13c12ab918c8"
+    "ko": "1be5fec83dada20ea990081da3b10c71962b62d7",
+    "en": "1be5fec83dada20ea990081da3b10c71962b62d7",
+    "ja": "1be5fec83dada20ea990081da3b10c71962b62d7"
   },
   "changed_refs": [
     "master_version",
+    "core_master_files",
     "locale:ko",
     "locale:en",
     "locale:ja",
@@ -18,7 +19,7 @@
     "boards": 54,
     "characters": 62,
     "cards": 213,
-    "music": 245,
+    "music": 246,
     "leaders": 213
   }
 }
