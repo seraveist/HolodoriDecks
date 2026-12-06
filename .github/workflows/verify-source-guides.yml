@@ -20,4 +20,5 @@ jobs:
       - run: |
           python -m pip install --disable-pip-version-check -e '.[test,sync]'
           python -m pip install --disable-pip-version-check --no-deps 'git+https://github.com/HolodoriDB/holodori-scores@292549eaf4ac7b82bd239fcacb719bae6dfa7ad9'
+      - run: python -m pytest -q tests/test_chart_parser_regression.py tests/test_chart_asset_sync.py
       - run: python scripts/verify-source-guides.py
