@@ -68,7 +68,7 @@ for (const song of songs) {
           assert.equal(evaluate(playMode, "potential").potentialRankingScore, both.potentialRankingScore, "maximum-only search agrees with final result");
           assert.ok(both.rankingScore >= auto.rankingScore && both.potentialRankingScore >= auto.potentialRankingScore, "manual ≥ AUTO");
           assert.equal(both.unitScore, auto.unitScore, "play mode does not change Unit score");
-          if (chart?.metadata) assert.equal(both.songProjection.specialWindows.length, 5, "all five SP skills included");
+          if (chart?.metadata) assert.equal(both.songProjection.specialWindows.length, chart.metadata.skills.length, "all verified SP markers included");
         }
         const lower = members.map(m => ({ ...m, active: { ...m.active, probability: m.active.probability / 2 } }));
         assert.equal(evaluate("auto", "potential", lower).potentialRankingScore, auto.potentialRankingScore, "positive activation probability cannot change all-success maximum");

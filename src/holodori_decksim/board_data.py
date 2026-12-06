@@ -329,7 +329,19 @@ def board_change_reasons(previous: dict[str, Any] | None, current: dict[str, Any
         if len(current.get('resolved', {})) - len(previous.get('resolved', {})) > 12:
             reasons.append('unusually large board roster growth')
     if previous_memory and previous_memory.get('rows') != memory.get('rows'):
-        reasons.append('memory bonus thresholds changed')
+        old_rows, new_rows = previous_memory['rows'], memory['rows']
+        # An extension may auto-merge only if it continues the last verified
+        # per-count rate, one count at a time. Changes to saved accounts need review.
+        if len(old_rows) < 2 or len(new_rows) <= len(old_rows) or new_rows[:len(old_rows)] != old_rows:
+            reasons.append('memory bonus thresholds changed')
+        else:
+            last, previous = old_rows[-1], old_rows[-2]
+            step = last['parameterPermil'] - previous['parameterPermil']
+            extension = new_rows[len(old_rows):]
+            if (last['count'] != previous['count'] + 1 or step < 0 or any(
+                    row['count'] != last['count'] + n or row['parameterPermil'] != last['parameterPermil'] + n * step
+                    for n, row in enumerate(extension, 1))):
+                reasons.append('new memory thresholds change the verified progression')
     if current.get('unknownEffectTypes'):
         reasons.append('unknown board effects require implementation review: ' + ', '.join(current['unknownEffectTypes']))
     return reasons

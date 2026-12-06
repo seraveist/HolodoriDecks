@@ -88,8 +88,8 @@ export function optimizeRecommendationOrders({
 
   const generic = !music;
   const orderMusic = music ?? ORDER_REFERENCE_MUSIC;
-  const exactSkills = music?._chart?.metadata?.skills;
-  const chartMode = generic ? "reference" : Array.isArray(exactSkills) && exactSkills.length > 0 ? "exact" : "estimated";
+  const metadata = music?._chart?.metadata;
+  const chartMode = generic ? "reference" : metadata?.notes?.length && Array.isArray(metadata.skills) ? "exact" : "estimated";
   let evaluatedCount = 0;
   const orderedCandidates = [];
   const compositions = dedupeRecommendationResults(recommendation.results);

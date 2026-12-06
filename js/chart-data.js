@@ -72,11 +72,17 @@ export function chartMetadataMatchesEntry(metadata, entry) {
     || (entry.chartAssetId && metadata.chartAssetId !== entry.chartAssetId)) return false;
   const { notes, skills } = metadata;
   if (!Array.isArray(notes) || !notes.length || notes.length !== Number(entry.fullComboNoteCount)
-    || !Array.isArray(skills) || skills.length !== 5) return false;
+    || !Array.isArray(skills)) return false;
+  const shortChart = entry.musicId === "m9999" && skills.length < 5
+    && /^[a-f0-9]{64}$/.test(metadata.susSha256 ?? "")
+    && Array.isArray(metadata.sourceSpSlots) && metadata.sourceSpSlots.length === skills.length
+    && skills.every((skill, i) => skill?.slot === metadata.sourceSpSlots[i] && Number.isInteger(skill.slot)
+      && skill.slot >= 1 && skill.slot <= 5 && (!i || skill.slot > skills[i - 1].slot));
+  if (skills.length !== 5 && !shortChart) return false;
   if (!notes.every((note, index) => Array.isArray(note) && SCORING_NOTE_TYPES.has(note[0])
     && Number.isFinite(note[1]) && note[1] >= 0
     && (index === 0 || note[1] >= notes[index - 1][1]))) return false;
-  return skills.every((skill, index) => skill?.slot === index + 1
+  return skills.every((skill, index) => (shortChart || skill?.slot === index + 1)
     && Number.isFinite(skill.time) && skill.time >= 0
     && Number.isInteger(skill.combo) && skill.combo >= 0 && skill.combo <= notes.length
     && (index === 0 || (skill.time > skills[index - 1].time && skill.combo >= skills[index - 1].combo)));

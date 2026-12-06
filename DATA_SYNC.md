@@ -216,7 +216,7 @@ core and locale SHAs from `data/upstream.json` and checks their Master revisions
 Normal scheduled synchronization continues to resolve upstream as before.
 The auto-merge safety gate now compares board semantics and memory rows, not only
 record counts. First introduction, existing semantic changes/deletions and unknown
-effect types need manual review. Saved boards and memory now feed unit scores,
+effect types need manual review. New memory counts may auto-merge when every existing row is unchanged and each new count continues the verified per-count rate. Rate changes and gaps require review. Saved boards and memory now feed unit scores,
 song expectation/maximum scores, candidate search and order optimization through
 the compiled profile described in `BOARD_UI.md`.
 

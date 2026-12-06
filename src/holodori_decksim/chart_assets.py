@@ -78,7 +78,34 @@ def headers(raw: bytes, music_id: str, full_combo: int) -> dict:
     return values
 
 
-def validate_timeline(meta: dict, chart: dict, values: dict, *, visual_guides_verified=False) -> dict:
+def sus_cells(data):
+    """Yield non-padding SUS cells, consuming the two base62 digits of a 0x skip."""
+    if not re.fullmatch(r"(?:0x[0-9A-Za-z]{2}|(?!0x)[0-9A-Za-z]{2})*", data):
+        raise ValueError("invalid SUS grid encoding")
+    return [cell for cell in re.findall(r"0x[0-9A-Za-z]{2}|[0-9A-Za-z]{2}", data)
+            if len(cell) == 2 and cell != "00"]
+
+
+def short_chart_sp_slots(text, music_id):
+    """Independently read both official SP encodings for the short m9999 arrangement."""
+    if music_id != "m9999":
+        return None
+    slots = []
+    for line in map(str.strip, text.splitlines()):
+        if line.upper().startswith("#SP_SKILL"):
+            marker = re.fullmatch(r"#SP_SKILL\s+\d{3}\s+\d+/[1-9]\d*\s+([1-5])", line, re.I)
+            if not marker:
+                raise ValueError("invalid short-chart SP directive")
+            slots.append(int(marker[1]))
+        elif match := re.fullmatch(r"#\d{3}0B:\s*(.*)", line, re.I):
+            for cell in sus_cells(match[1].strip()):
+                if cell not in ("01", "02", "03", "04", "05"):
+                    raise ValueError("invalid short-chart SP grid")
+                slots.append(int(cell))
+    return sorted(slots)
+
+
+def validate_timeline(meta: dict, chart: dict, values: dict, *, visual_guides_verified=False, source_slots=None) -> dict:
     notes = meta.get("notes", [])
     if len(notes) != chart["fullComboNoteCount"]:
         raise ValueError("parser note count differs from verified SUS/master")
@@ -108,8 +135,11 @@ def validate_timeline(meta: dict, chart: dict, values: dict, *, visual_guides_ve
         raise ValueError(f"unsupported damage/ghost notes; damage={damage}, ghost={ghosts}")
     skills = [{"slot": x["skill_slot_no"], "time": x["time"], "combo": x["skill_starts_at_combo"]}
               for x in meta.get("skills", [])]
-    if [x["slot"] for x in skills] != [1, 2, 3, 4, 5]:
-        raise ValueError("five ordered SP slots are required")
+    slots = [x["slot"] for x in skills]
+    short_layout = (chart.get("musicId") == "m9999" and len(slots) < 5 and slots == source_slots
+                    and sorted(set(slots)) == slots and all(1 <= slot <= 5 for slot in slots))
+    if slots != [1, 2, 3, 4, 5] and not short_layout:
+        raise ValueError(f"five ordered SP slots are required; parsed={slots}, source={source_slots}")
     for i, skill in enumerate(skills):
         if (not math.isfinite(skill["time"]) or skill["time"] < 0
                 or not isinstance(skill["combo"], int) or not 0 <= skill["combo"] <= len(notes)
@@ -118,7 +148,10 @@ def validate_timeline(meta: dict, chart: dict, values: dict, *, visual_guides_ve
     fever = meta.get("fever")
     if fever and not (math.isfinite(fever["start"]) and math.isfinite(fever["end"]) and 0 <= fever["start"] < fever["end"]):
         raise ValueError("invalid fever window")
-    return {"notes": notes, "skills": skills, "fever": fever}
+    result = {"notes": notes, "skills": skills, "fever": fever}
+    if short_layout:
+        result["sourceSpSlots"] = slots
+    return result
 
 
 def verified_source_timeline(raw, score, lengths, chart, values, load_sus, chart_metadata):
@@ -127,16 +160,17 @@ def verified_source_timeline(raw, score, lengths, chart, values, load_sus, chart
     ghosts = int(values.get("GHOST_NOTE_COUNT", 0))
     score, repairs = repair_verified_chart(score, raw, lengths, chart)
     meta = chart_metadata(score, lengths)
+    source_slots = short_chart_sp_slots(text, chart.get("musicId"))
     visual = False
     if ghosts and not int(values.get("DAMAGE_NOTE_COUNT", 0)):
-        # Remove only SUS channel 9 (visual guides). Account for every ghost
+        # Remove the pinned parser’s color-tagged guide channels. Account for every ghost
         # token and require identical ordered scoring, SP and fever timelines.
         kept = []
         count = 0
         for line in text.splitlines():
-            channel = re.fullmatch(r"#\d{3}9[0-9a-z]{2}[0-9a-z]{4}:\s*((?:[0-9a-z]{2})+)\s*", line.strip(), re.I)
+            channel = re.fullmatch(r"#\d{3}[0-9a-z]{2}[0-9a-zA-Z][0-9a-fA-F]{4}:\s*([0-9A-Za-z]+)", line.strip())
             if channel:
-                count += sum(token != "00" for token in re.findall("..", channel.group(1)))
+                count += sum(cell[0] != "0" for cell in sus_cells(channel[1]))
             else:
                 kept.append(line)
         if count == ghosts:
@@ -145,8 +179,10 @@ def verified_source_timeline(raw, score, lengths, chart, values, load_sus, chart
             control = chart_metadata(stripped, stripped_lengths)
             visual = all(control.get(field) == meta.get(field) for field in ("notes", "skills", "fever"))
     try:
-        return validate_timeline(meta, chart, values, visual_guides_verified=visual), repairs
+        return validate_timeline(meta, chart, values, visual_guides_verified=visual, source_slots=source_slots), repairs
     except ValueError as error:
+        if str(error).startswith("unsupported damage/ghost") and ghosts and not int(values.get("DAMAGE_NOTE_COUNT", 0)):
+            raise ValueError(f"{error}; source guide cells={count}") from error
         if not str(error).startswith("parser long_end count differs") or repairs or not hasattr(score, "notes"):
             raise
         original_error = error
@@ -162,7 +198,7 @@ def verified_source_timeline(raw, score, lengths, chart, values, load_sus, chart
     if ([invariant(note) for note in result["notes"]] != [invariant(note) for note in meta["notes"]]
             or result["skills"] != meta["skills"] or result["fever"] != meta["fever"]):
         raise ValueError("Shared flick repair changed timing, critical status or SP/Fever markers")
-    return validate_timeline(result, chart, values, visual_guides_verified=visual), changes
+    return validate_timeline(result, chart, values, visual_guides_verified=visual, source_slots=source_slots), changes
 
 
 def sync_chart_assets(commit: str, *, root: Path = ROOT) -> bool:
