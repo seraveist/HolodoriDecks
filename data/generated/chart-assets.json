@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "source_commit": "92c5edb60f41a57ea43b8f015a705f0a6ae49c18",
-  "master_version": "98c733bd600f31ff29c85939f9d3515879b2c4255f22b533e9075d58f8477bdc",
-  "catalogRevision": 122,
+  "source_commit": "9fcaad708b7ea0151738dd183db845f13cd9b598",
+  "master_version": "e3c663d672b9f9f8eeb87eec60115f4ce37bc4de43ff405fcd1557242395dd54",
+  "catalogRevision": 124,
   "assetToolCommit": "13f150fe9dfbd367be53e5ea1c0a4ceb258b74f2",
   "charts": {
     "m0001:EASY": {
@@ -6393,8 +6393,7 @@
       "chartHash": "35444810fec46cef69bf22342b7f4057",
       "fullComboNoteCount": 938,
       "normalNoteCount": 389,
-      "susSha256": "2c4378ae519b763d8155c129d0b5044196976e09d8696490ab02ecd47e9a39f3",
-      "timelineUnavailable": "ValueError: parser long_end count differs from verified SUS; tap=parsed:389/sus:389, flick=parsed:68/sus:68, long_start=parsed:124/sus:124, long_end=parsed:76/sus:79, long_flick_end=parsed:48/sus:45, long_relay=parsed:26/sus:26, long_continuation=parsed:207/sus:207"
+      "susSha256": "2c4378ae519b763d8155c129d0b5044196976e09d8696490ab02ecd47e9a39f3"
     },
     "m0332:HARD": {
       "musicId": "m0332",
@@ -6403,8 +6402,7 @@
       "chartHash": "d8650c327d3827d6434d2665f5c67127",
       "fullComboNoteCount": 760,
       "normalNoteCount": 339,
-      "susSha256": "3ff6ee7d1cd71dee02d97f51ca01123bcd8c4f2ea3315468552abc603b557328",
-      "timelineUnavailable": "ValueError: parser long_end count differs from verified SUS; tap=parsed:339/sus:339, flick=parsed:21/sus:21, long_start=parsed:97/sus:97, long_end=parsed:79/sus:81, long_flick_end=parsed:18/sus:16, long_relay=parsed:20/sus:20, long_continuation=parsed:186/sus:186"
+      "susSha256": "3ff6ee7d1cd71dee02d97f51ca01123bcd8c4f2ea3315468552abc603b557328"
     },
     "m0332:NORMAL": {
       "musicId": "m0332",
@@ -6432,7 +6430,7 @@
       "fullComboNoteCount": 888,
       "normalNoteCount": 469,
       "susSha256": "b8b5cc75f444340f0bf0b043c3818220e3c5146a76e153cf760d449293f0accd",
-      "timelineUnavailable": "ValueError: unsupported damage/ghost notes; damage=0, ghost=24"
+      "timelineUnavailable": "ValueError: unsupported damage/ghost notes; damage=0, ghost=24; source guide cells=36"
     },
     "m0333:HARD": {
       "musicId": "m0333",
@@ -6468,8 +6466,7 @@
       "chartHash": "87e4f81f200893f7f8f0584fc87a3d7d",
       "fullComboNoteCount": 720,
       "normalNoteCount": 338,
-      "susSha256": "9655417d99683a0ce4ee2460adf19d7e7934a69f2c52b46f0ea298dee47dc8e4",
-      "timelineUnavailable": "ValueError: parser long_end count differs from verified SUS; tap=parsed:338/sus:338, flick=parsed:24/sus:24, long_start=parsed:62/sus:62, long_end=parsed:52/sus:54, long_flick_end=parsed:10/sus:8, long_relay=parsed:72/sus:72, long_continuation=parsed:162/sus:162"
+      "susSha256": "9655417d99683a0ce4ee2460adf19d7e7934a69f2c52b46f0ea298dee47dc8e4"
     },
     "m0334:HARD": {
       "musicId": "m0334",
@@ -6505,8 +6502,7 @@
       "chartHash": "b16b007a69e1fa61f1f79a0de995ede3",
       "fullComboNoteCount": 1173,
       "normalNoteCount": 561,
-      "susSha256": "d81f0b95e2362529853e6726e0b3d3727305631f801090d9347fbf027c4f87b8",
-      "timelineUnavailable": "ValueError: unsupported damage/ghost notes; damage=0, ghost=28"
+      "susSha256": "d81f0b95e2362529853e6726e0b3d3727305631f801090d9347fbf027c4f87b8"
     },
     "m0335:HARD": {
       "musicId": "m0335",
@@ -6542,8 +6538,7 @@
       "chartHash": "1c4471f21fa2f9dc19caf7c057a20749",
       "fullComboNoteCount": 879,
       "normalNoteCount": 354,
-      "susSha256": "454f050ef4fbddd5f51818db3dec38c18a6757381e4dddbefe5de1bac41672fd",
-      "timelineUnavailable": "ValueError: unsupported damage/ghost notes; damage=0, ghost=32"
+      "susSha256": "454f050ef4fbddd5f51818db3dec38c18a6757381e4dddbefe5de1bac41672fd"
     },
     "m0336:HARD": {
       "musicId": "m0336",
@@ -6651,8 +6646,7 @@
       "chartHash": "6724066ab1e877f9163da8227c4911fe",
       "fullComboNoteCount": 1014,
       "normalNoteCount": 223,
-      "susSha256": "3b113602ff2237e5fbb4c79d27f9f2dcbcf60827e3532ca611f9f8ccf4afdf84",
-      "timelineUnavailable": "ValueError: unsupported damage/ghost notes; damage=0, ghost=8"
+      "susSha256": "3b113602ff2237e5fbb4c79d27f9f2dcbcf60827e3532ca611f9f8ccf4afdf84"
     },
     "m0339:HARD": {
       "musicId": "m0339",
@@ -6689,7 +6683,7 @@
       "fullComboNoteCount": 1364,
       "normalNoteCount": 600,
       "susSha256": "21013dadffd32e265fba27794bb2f2b54cc69cdf64f9c347968ed6e6654ae6db",
-      "timelineUnavailable": "ValueError: unsupported damage/ghost notes; damage=0, ghost=20"
+      "timelineUnavailable": "ValueError: unsupported damage/ghost notes; damage=0, ghost=20; source guide cells=22"
     },
     "m0340:HARD": {
       "musicId": "m0340",
@@ -6725,8 +6719,7 @@
       "chartHash": "06db834c1bfdeba2568134625d28c361",
       "fullComboNoteCount": 958,
       "normalNoteCount": 464,
-      "susSha256": "b6523da612971b3c8816a8fbb5d86d14d569b259aae84387f2818dd31944d969",
-      "timelineUnavailable": "ValueError: parser long_end count differs from verified SUS; tap=parsed:464/sus:464, flick=parsed:85/sus:85, long_start=parsed:109/sus:109, long_end=parsed:80/sus:83, long_flick_end=parsed:29/sus:26, long_relay=parsed:40/sus:40, long_continuation=parsed:151/sus:151"
+      "susSha256": "b6523da612971b3c8816a8fbb5d86d14d569b259aae84387f2818dd31944d969"
     },
     "m0341:HARD": {
       "musicId": "m0341",
@@ -6763,7 +6756,7 @@
       "fullComboNoteCount": 1158,
       "normalNoteCount": 658,
       "susSha256": "590d98225c545f2e3739cf75b348625c44d4964356eda6d7ab2ed9079472d60c",
-      "timelineUnavailable": "ValueError: unsupported damage/ghost notes; damage=0, ghost=263"
+      "timelineUnavailable": "ValueError: unsupported damage/ghost notes; damage=0, ghost=263; source guide cells=317"
     },
     "m0342:HARD": {
       "musicId": "m0342",
@@ -6773,7 +6766,7 @@
       "fullComboNoteCount": 941,
       "normalNoteCount": 535,
       "susSha256": "07486333404ee1406b0b5f7553fa6164bf34d30c58e95eb45cb21500e8390d52",
-      "timelineUnavailable": "ValueError: unsupported damage/ghost notes; damage=0, ghost=52"
+      "timelineUnavailable": "ValueError: unsupported damage/ghost notes; damage=0, ghost=52; source guide cells=74"
     },
     "m0342:NORMAL": {
       "musicId": "m0342",
@@ -6800,8 +6793,7 @@
       "chartHash": "1d7f7c11e4073f8f5c6be011f2dde0db",
       "fullComboNoteCount": 1106,
       "normalNoteCount": 674,
-      "susSha256": "70886d934ec49de671e19ee971592bdafbb68caef5769de84d2168872d91cf12",
-      "timelineUnavailable": "ValueError: parser long_end count differs from verified SUS; tap=parsed:674/sus:674, flick=parsed:114/sus:114, long_start=parsed:95/sus:95, long_end=parsed:78/sus:82, long_flick_end=parsed:17/sus:13, long_relay=parsed:31/sus:31, long_continuation=parsed:97/sus:97"
+      "susSha256": "70886d934ec49de671e19ee971592bdafbb68caef5769de84d2168872d91cf12"
     },
     "m0344:HARD": {
       "musicId": "m0344",
@@ -6909,8 +6901,7 @@
       "chartHash": "16c09e5e4d16e1d49eef2fe8c393447a",
       "fullComboNoteCount": 850,
       "normalNoteCount": 423,
-      "susSha256": "0921d50839961706d56055d6e63dfcb75609c1d04ccd3d067dea0ba59a64e221",
-      "timelineUnavailable": "ValueError: parser long_end count differs from verified SUS; tap=parsed:423/sus:423, flick=parsed:34/sus:34, long_start=parsed:79/sus:79, long_end=parsed:69/sus:71, long_flick_end=parsed:10/sus:8, long_relay=parsed:52/sus:52, long_continuation=parsed:183/sus:183"
+      "susSha256": "0921d50839961706d56055d6e63dfcb75609c1d04ccd3d067dea0ba59a64e221"
     },
     "m0348:HARD": {
       "musicId": "m0348",
@@ -6983,7 +6974,7 @@
       "fullComboNoteCount": 1538,
       "normalNoteCount": 452,
       "susSha256": "ff6864d6c9fd9dd089f1c30a66e33bc8841527d01877fedac8ea9765037b3ec8",
-      "timelineUnavailable": "ValueError: unsupported damage/ghost notes; damage=0, ghost=300"
+      "timelineUnavailable": "ValueError: unsupported damage/ghost notes; damage=0, ghost=300; source guide cells=448"
     },
     "m0350:HARD": {
       "musicId": "m0350",
@@ -7028,8 +7019,7 @@
       "chartHash": "aee4a98df3d5ca92a34181a9950915d5",
       "fullComboNoteCount": 528,
       "normalNoteCount": 218,
-      "susSha256": "7defa7016e60030263b908da23d8d1b69dc081ae69f0c8a2234fa097fb31e3f1",
-      "timelineUnavailable": "ValueError: parser long_end count differs from verified SUS; tap=parsed:218/sus:218, flick=parsed:11/sus:11, long_start=parsed:60/sus:60, long_end=parsed:49/sus:51, long_flick_end=parsed:11/sus:9, long_relay=parsed:20/sus:20, long_continuation=parsed:159/sus:159"
+      "susSha256": "7defa7016e60030263b908da23d8d1b69dc081ae69f0c8a2234fa097fb31e3f1"
     },
     "m0351:NORMAL": {
       "musicId": "m0351",
@@ -7065,8 +7055,7 @@
       "chartHash": "4b7f9316a20308813b2cbf8a7c3cb9d7",
       "fullComboNoteCount": 640,
       "normalNoteCount": 321,
-      "susSha256": "f39acc366a08d344740cdad5d5dc80551d1df9f9dcaedb862558677c0e58ce5d",
-      "timelineUnavailable": "ValueError: parser long_end count differs from verified SUS; tap=parsed:321/sus:321, flick=parsed:30/sus:30, long_start=parsed:74/sus:74, long_end=parsed:62/sus:63, long_flick_end=parsed:12/sus:11, long_relay=parsed:25/sus:25, long_continuation=parsed:116/sus:116"
+      "susSha256": "f39acc366a08d344740cdad5d5dc80551d1df9f9dcaedb862558677c0e58ce5d"
     },
     "m0352:NORMAL": {
       "musicId": "m0352",
@@ -7129,8 +7118,7 @@
       "chartHash": "fe987b4dc43ff4b21a2802c65d87782a",
       "fullComboNoteCount": 959,
       "normalNoteCount": 368,
-      "susSha256": "fef9718a6a11c67afb677d2e0e52a1675b09ebb9e3f3e3158e4070849c8e986c",
-      "timelineUnavailable": "ValueError: parser long_end count differs from verified SUS; tap=parsed:368/sus:368, flick=parsed:89/sus:89, long_start=parsed:113/sus:113, long_end=parsed:76/sus:80, long_flick_end=parsed:37/sus:33, long_relay=parsed:134/sus:134, long_continuation=parsed:142/sus:142"
+      "susSha256": "fef9718a6a11c67afb677d2e0e52a1675b09ebb9e3f3e3158e4070849c8e986c"
     },
     "m0354:HARD": {
       "musicId": "m0354",
@@ -7139,8 +7127,7 @@
       "chartHash": "99930ac17143b6e9b9a0a9a4bc04a932",
       "fullComboNoteCount": 572,
       "normalNoteCount": 245,
-      "susSha256": "70d19eb8ccf9b3fccccb82bb6e957c87c199577255a97ba9cf86041feda0ee3c",
-      "timelineUnavailable": "ValueError: parser long_end count differs from verified SUS; tap=parsed:245/sus:245, flick=parsed:31/sus:31, long_start=parsed:76/sus:76, long_end=parsed:54/sus:55, long_flick_end=parsed:22/sus:21, long_relay=parsed:41/sus:41, long_continuation=parsed:103/sus:103"
+      "susSha256": "70d19eb8ccf9b3fccccb82bb6e957c87c199577255a97ba9cf86041feda0ee3c"
     },
     "m0354:NORMAL": {
       "musicId": "m0354",
@@ -7275,8 +7262,7 @@
       "chartHash": "ce5774fdbf2ea2f40629569902e7850d",
       "fullComboNoteCount": 1264,
       "normalNoteCount": 684,
-      "susSha256": "67b49a5529d1d6e11afd0f155dae9ff259aec3bb9ce11ff95c29d97e267f1a63",
-      "timelineUnavailable": "ValueError: parser long_end count differs from verified SUS; tap=parsed:684/sus:684, flick=parsed:93/sus:93, long_start=parsed:147/sus:147, long_end=parsed:132/sus:133, long_flick_end=parsed:15/sus:14, long_relay=parsed:79/sus:79, long_continuation=parsed:114/sus:114"
+      "susSha256": "67b49a5529d1d6e11afd0f155dae9ff259aec3bb9ce11ff95c29d97e267f1a63"
     },
     "m0360:HARD": {
       "musicId": "m0360",
@@ -7313,7 +7299,7 @@
       "fullComboNoteCount": 1497,
       "normalNoteCount": 280,
       "susSha256": "47dbc17fc25bcbddc63ef2759cc849a9e0ffd813301eb51cf068734d4648d5ef",
-      "timelineUnavailable": "ValueError: unsupported damage/ghost notes; damage=0, ghost=24"
+      "timelineUnavailable": "ValueError: unsupported damage/ghost notes; damage=0, ghost=24; source guide cells=28"
     },
     "m0361:HARD": {
       "musicId": "m0361",
@@ -7422,7 +7408,7 @@
       "fullComboNoteCount": 983,
       "normalNoteCount": 233,
       "susSha256": "ec9034088e01c610a8f446f22c817a4e5a5bd2980e424d3669d2cb3a17f3190f",
-      "timelineUnavailable": "ValueError: unsupported damage/ghost notes; damage=0, ghost=15"
+      "timelineUnavailable": "ValueError: unsupported damage/ghost notes; damage=0, ghost=15; source guide cells=29"
     },
     "m0365:HARD": {
       "musicId": "m0365",
@@ -7459,7 +7445,7 @@
       "fullComboNoteCount": 831,
       "normalNoteCount": 328,
       "susSha256": "c8c3f317734b4f22c60f79afb80245ea48684c673268cfeb800b6204b450cafd",
-      "timelineUnavailable": "ValueError: unsupported damage/ghost notes; damage=0, ghost=31"
+      "timelineUnavailable": "ValueError: unsupported damage/ghost notes; damage=0, ghost=31; source guide cells=53"
     },
     "m0366:HARD": {
       "musicId": "m0366",
@@ -7469,7 +7455,7 @@
       "fullComboNoteCount": 616,
       "normalNoteCount": 204,
       "susSha256": "ac059acd0fa7ef64a68f41aeb77665cb835f30105d76cac874e30782c865bb0f",
-      "timelineUnavailable": "ValueError: unsupported damage/ghost notes; damage=0, ghost=19"
+      "timelineUnavailable": "ValueError: unsupported damage/ghost notes; damage=0, ghost=19; source guide cells=32"
     },
     "m0366:NORMAL": {
       "musicId": "m0366",
@@ -7497,7 +7483,7 @@
       "fullComboNoteCount": 1185,
       "normalNoteCount": 647,
       "susSha256": "efeede1a1fd4d674d5e27ab8631ebeaeab0f1d5dcc5a6ab0617081b7f1258f95",
-      "timelineUnavailable": "ValueError: unsupported damage/ghost notes; damage=0, ghost=60"
+      "timelineUnavailable": "ValueError: unsupported damage/ghost notes; damage=0, ghost=60; source guide cells=62"
     },
     "m0367:HARD": {
       "musicId": "m0367",
@@ -7506,8 +7492,7 @@
       "chartHash": "6cbf46329bed95923b6ef67bab6d93f8",
       "fullComboNoteCount": 800,
       "normalNoteCount": 377,
-      "susSha256": "e85f3661902c2ca6b1fd1aee2dd9d934b68c4640ac3adeaa744c1a25bbc10acc",
-      "timelineUnavailable": "ValueError: unsupported damage/ghost notes; damage=0, ghost=36"
+      "susSha256": "e85f3661902c2ca6b1fd1aee2dd9d934b68c4640ac3adeaa744c1a25bbc10acc"
     },
     "m0367:NORMAL": {
       "musicId": "m0367",
@@ -7570,8 +7555,7 @@
       "chartHash": "6b67c51a23e5663dc87da0b3149d94d9",
       "fullComboNoteCount": 1089,
       "normalNoteCount": 468,
-      "susSha256": "3563f57b3a5f058b27152ea6520c260217ed8d5605de39e3853ba093d8a7eb92",
-      "timelineUnavailable": "ValueError: unsupported damage/ghost notes; damage=0, ghost=22"
+      "susSha256": "3563f57b3a5f058b27152ea6520c260217ed8d5605de39e3853ba093d8a7eb92"
     },
     "m0369:HARD": {
       "musicId": "m0369",
@@ -7751,8 +7735,7 @@
       "chartHash": "074b38413e6a7931a2cf9a264b2210ec",
       "fullComboNoteCount": 827,
       "normalNoteCount": 265,
-      "susSha256": "df20cef583eab899d7568d1985cb515e410ee1787dd04fe9866fc5fd6ce2dcc0",
-      "timelineUnavailable": "ValueError: parser long_end count differs from verified SUS; tap=parsed:265/sus:265, flick=parsed:81/sus:81, long_start=parsed:128/sus:128, long_end=parsed:74/sus:75, long_flick_end=parsed:54/sus:53, long_relay=parsed:25/sus:25, long_continuation=parsed:200/sus:200"
+      "susSha256": "df20cef583eab899d7568d1985cb515e410ee1787dd04fe9866fc5fd6ce2dcc0"
     },
     "m0376:HARD": {
       "musicId": "m0376",
@@ -7788,8 +7771,7 @@
       "chartHash": "88559e3779e142d0cf7157ee2c8111f3",
       "fullComboNoteCount": 999,
       "normalNoteCount": 264,
-      "susSha256": "c8e58cd2f967ff2d4f283269bfcb5998f0c1b0d67cd5c17304febdf71eef9e5d",
-      "timelineUnavailable": "ValueError: unsupported damage/ghost notes; damage=0, ghost=4"
+      "susSha256": "c8e58cd2f967ff2d4f283269bfcb5998f0c1b0d67cd5c17304febdf71eef9e5d"
     },
     "m0377:HARD": {
       "musicId": "m0377",
@@ -7826,7 +7808,7 @@
       "fullComboNoteCount": 976,
       "normalNoteCount": 528,
       "susSha256": "c9b0bbff9d633862b1374031bacef818f8e9d653905cf8c89d4a8a71179c2ff9",
-      "timelineUnavailable": "ValueError: unsupported damage/ghost notes; damage=0, ghost=36"
+      "timelineUnavailable": "ValueError: unsupported damage/ghost notes; damage=0, ghost=36; source guide cells=51"
     },
     "m0378:HARD": {
       "musicId": "m0378",
@@ -7835,8 +7817,7 @@
       "chartHash": "7783becc9b08b39c742cf0be362effa4",
       "fullComboNoteCount": 768,
       "normalNoteCount": 346,
-      "susSha256": "dff49edaed412dbc7709a691dc5f4632e4f6b6ca9ee6da4c39ad9f5dfdeec5da",
-      "timelineUnavailable": "ValueError: parser long_end count differs from verified SUS; tap=parsed:346/sus:346, flick=parsed:27/sus:27, long_start=parsed:60/sus:60, long_end=parsed:52/sus:53, long_flick_end=parsed:8/sus:7, long_relay=parsed:40/sus:40, long_continuation=parsed:235/sus:235"
+      "susSha256": "dff49edaed412dbc7709a691dc5f4632e4f6b6ca9ee6da4c39ad9f5dfdeec5da"
     },
     "m0378:NORMAL": {
       "musicId": "m0378",
@@ -7899,8 +7880,7 @@
       "chartHash": "5cf10a9d1f58c85a53134d33e49eeb5d",
       "fullComboNoteCount": 990,
       "normalNoteCount": 523,
-      "susSha256": "272cc3328ec3470cb481fd7706e26b549bda9f88ef526a494350ea4a6bad6b9d",
-      "timelineUnavailable": "ValueError: parser long_end count differs from verified SUS; tap=parsed:523/sus:523, flick=parsed:102/sus:102, long_start=parsed:103/sus:103, long_end=parsed:74/sus:75, long_flick_end=parsed:29/sus:28, long_relay=parsed:20/sus:20, long_continuation=parsed:139/sus:139"
+      "susSha256": "272cc3328ec3470cb481fd7706e26b549bda9f88ef526a494350ea4a6bad6b9d"
     },
     "m0384:HARD": {
       "musicId": "m0384",
@@ -8009,7 +7989,7 @@
       "fullComboNoteCount": 1220,
       "normalNoteCount": 530,
       "susSha256": "ed181e9b1ea20f7114f240b9e635acb1e33d9e3cdf927b444a8d4b83df882e78",
-      "timelineUnavailable": "ValueError: unsupported damage/ghost notes; damage=0, ghost=139"
+      "timelineUnavailable": "ValueError: unsupported damage/ghost notes; damage=0, ghost=139; source guide cells=150"
     },
     "m0387:HARD": {
       "musicId": "m0387",
@@ -8081,8 +8061,7 @@
       "chartHash": "a652cad77d4a9a307c70163cf3f1a49a",
       "fullComboNoteCount": 815,
       "normalNoteCount": 370,
-      "susSha256": "8f5bcd1974d142b828863efa50c3ee3f8987b3e56bd329e5e9fa3d2755e6d9f9",
-      "timelineUnavailable": "ValueError: parser long_end count differs from verified SUS; tap=parsed:370/sus:370, flick=parsed:38/sus:38, long_start=parsed:80/sus:80, long_end=parsed:78/sus:79, long_flick_end=parsed:2/sus:1, long_relay=parsed:57/sus:57, long_continuation=parsed:190/sus:190"
+      "susSha256": "8f5bcd1974d142b828863efa50c3ee3f8987b3e56bd329e5e9fa3d2755e6d9f9"
     },
     "m0394:HARD": {
       "musicId": "m0394",
@@ -8118,8 +8097,7 @@
       "chartHash": "e456cc28228847e6798c5815c7617700",
       "fullComboNoteCount": 848,
       "normalNoteCount": 256,
-      "susSha256": "9d8c55173d66c6f01d70b0372f173c5f5d80a3463737f9074935fb86cbe39320",
-      "timelineUnavailable": "ValueError: unsupported damage/ghost notes; damage=0, ghost=4"
+      "susSha256": "9d8c55173d66c6f01d70b0372f173c5f5d80a3463737f9074935fb86cbe39320"
     },
     "m0396:HARD": {
       "musicId": "m0396",
@@ -8156,7 +8134,7 @@
       "fullComboNoteCount": 1124,
       "normalNoteCount": 267,
       "susSha256": "fe50a58db46418875fb22e9983377961b5eb256edd72ddeb53c22c2c66f0333e",
-      "timelineUnavailable": "ValueError: unsupported damage/ghost notes; damage=0, ghost=8"
+      "timelineUnavailable": "ValueError: unsupported damage/ghost notes; damage=0, ghost=8; source guide cells=14"
     },
     "m0398:HARD": {
       "musicId": "m0398",
@@ -8165,8 +8143,7 @@
       "chartHash": "65f52ab3754128dda456d130aa2f140b",
       "fullComboNoteCount": 901,
       "normalNoteCount": 153,
-      "susSha256": "2999d10637a2441f2336eb30b660e37b677fed450fda74f5730d7fd1040b6a58",
-      "timelineUnavailable": "ValueError: parser long_end count differs from verified SUS; tap=parsed:153/sus:153, flick=parsed:20/sus:20, long_start=parsed:110/sus:110, long_end=parsed:104/sus:106, long_flick_end=parsed:6/sus:4, long_relay=parsed:11/sus:11, long_continuation=parsed:497/sus:497"
+      "susSha256": "2999d10637a2441f2336eb30b660e37b677fed450fda74f5730d7fd1040b6a58"
     },
     "m0398:NORMAL": {
       "musicId": "m0398",
@@ -8229,8 +8206,7 @@
       "chartHash": "fc3db2493e1fe5df136e1b2b733f4a87",
       "fullComboNoteCount": 1129,
       "normalNoteCount": 459,
-      "susSha256": "35f901b4eea13fe2c09c87263a43106e1880e2a288301d1b29f53cc4b7df5652",
-      "timelineUnavailable": "ValueError: parser long_end count differs from verified SUS; tap=parsed:459/sus:459, flick=parsed:94/sus:94, long_start=parsed:152/sus:152, long_end=parsed:95/sus:102, long_flick_end=parsed:57/sus:50, long_relay=parsed:104/sus:104, long_continuation=parsed:168/sus:168"
+      "susSha256": "35f901b4eea13fe2c09c87263a43106e1880e2a288301d1b29f53cc4b7df5652"
     },
     "m0404:HARD": {
       "musicId": "m0404",
@@ -8394,6 +8370,118 @@
       "normalNoteCount": 166,
       "susSha256": "599d9353c85a8f0ebb582653ccbca3427bc3f1e2a49eea8fe1283d2996aedbec"
     },
+    "m0410:EASY": {
+      "musicId": "m0410",
+      "difficulty": "EASY",
+      "chartAssetId": "chart_m0410_easy",
+      "chartHash": "0f03c120265b66011e9cd901e48041d0",
+      "fullComboNoteCount": 217,
+      "normalNoteCount": 43,
+      "susSha256": "19488679b6d9643fa61fc1a20274272867e7c01c28424817910f1e113d4595db"
+    },
+    "m0410:EXPERT": {
+      "musicId": "m0410",
+      "difficulty": "EXPERT",
+      "chartAssetId": "chart_m0410_expert",
+      "chartHash": "4555997876f313b6d487cae24cce4934",
+      "fullComboNoteCount": 664,
+      "normalNoteCount": 343,
+      "susSha256": "db605f8c2db99001b591e7a82a86b7747665a1640ed205003e72afab3eb4c598"
+    },
+    "m0410:HARD": {
+      "musicId": "m0410",
+      "difficulty": "HARD",
+      "chartAssetId": "chart_m0410_hard",
+      "chartHash": "89ff3588560e684824bfeeadc0decd28",
+      "fullComboNoteCount": 614,
+      "normalNoteCount": 175,
+      "susSha256": "fa0c66a9535ae23c834a9d3814a0fe1756c487bccbc55154d50e036553ab3939"
+    },
+    "m0410:NORMAL": {
+      "musicId": "m0410",
+      "difficulty": "NORMAL",
+      "chartAssetId": "chart_m0410_normal",
+      "chartHash": "3add08ec860b8a69815cfe185a7937a0",
+      "fullComboNoteCount": 379,
+      "normalNoteCount": 127,
+      "susSha256": "3120e74efdbfc66004a5746ba5569df9d6b9b2516ed5e8bdd7edf2123b89736d"
+    },
+    "m0411:EASY": {
+      "musicId": "m0411",
+      "difficulty": "EASY",
+      "chartAssetId": "chart_m0411_easy",
+      "chartHash": "e0172e7f6e720a7149adf6ab44a3c271",
+      "fullComboNoteCount": 330,
+      "normalNoteCount": 112,
+      "susSha256": "ef8c43178184969c131a7b6dd2aaaa95c350f09fc55aa67c23ca8ffa9c97f83b",
+      "timelineUnavailable": "ValueError: unsupported damage/ghost notes; damage=0, ghost=46; source guide cells=75"
+    },
+    "m0411:EXPERT": {
+      "musicId": "m0411",
+      "difficulty": "EXPERT",
+      "chartAssetId": "chart_m0411_expert",
+      "chartHash": "c6eafc9f56d79ad9b09c036fcb3944a3",
+      "fullComboNoteCount": 1213,
+      "normalNoteCount": 633,
+      "susSha256": "b1fbdbb5fd15be81297f3ac98a46842d3f19d44fd146a38f9bf5298d4a288bc8",
+      "timelineUnavailable": "ValueError: unsupported damage/ghost notes; damage=0, ghost=46; source guide cells=75"
+    },
+    "m0411:HARD": {
+      "musicId": "m0411",
+      "difficulty": "HARD",
+      "chartAssetId": "chart_m0411_hard",
+      "chartHash": "c09f8823a6d60dc51079785797221e6d",
+      "fullComboNoteCount": 729,
+      "normalNoteCount": 396,
+      "susSha256": "ded9f28fc9ad5191c7ce968e09fa04ca32675626d57d610a707ace41660b0010",
+      "timelineUnavailable": "ValueError: unsupported damage/ghost notes; damage=0, ghost=46; source guide cells=75"
+    },
+    "m0411:NORMAL": {
+      "musicId": "m0411",
+      "difficulty": "NORMAL",
+      "chartAssetId": "chart_m0411_normal",
+      "chartHash": "ddf1281d671e86ba8b82c028f193744e",
+      "fullComboNoteCount": 529,
+      "normalNoteCount": 252,
+      "susSha256": "a9701d729cb7083557836f6618fdb5749421856699e84b77c4c2773b116d5b65",
+      "timelineUnavailable": "ValueError: unsupported damage/ghost notes; damage=0, ghost=46; source guide cells=75"
+    },
+    "m0412:EASY": {
+      "musicId": "m0412",
+      "difficulty": "EASY",
+      "chartAssetId": "chart_m0412_easy",
+      "chartHash": "264a095500a8e18e54c3ebac622dc71d",
+      "fullComboNoteCount": 324,
+      "normalNoteCount": 70,
+      "susSha256": "bb9d856bd2af7c4c9152532541ceea2a1e68209a0dc766fc63091023816b30fe"
+    },
+    "m0412:EXPERT": {
+      "musicId": "m0412",
+      "difficulty": "EXPERT",
+      "chartAssetId": "chart_m0412_expert",
+      "chartHash": "d00b165fd5cc5ced20b8a822edafd809",
+      "fullComboNoteCount": 991,
+      "normalNoteCount": 347,
+      "susSha256": "b9fb77e058e61b67772d6afb7dd4eb84198aca7266422aeaea0bdaea08281eb9"
+    },
+    "m0412:HARD": {
+      "musicId": "m0412",
+      "difficulty": "HARD",
+      "chartAssetId": "chart_m0412_hard",
+      "chartHash": "c309b17b1d07e83450bfc1c3ad590460",
+      "fullComboNoteCount": 662,
+      "normalNoteCount": 211,
+      "susSha256": "c59304eae8b666022b0f5bf11855485e8a54c294faafc0e65edec16d1687816f"
+    },
+    "m0412:NORMAL": {
+      "musicId": "m0412",
+      "difficulty": "NORMAL",
+      "chartAssetId": "chart_m0412_normal",
+      "chartHash": "161115c335786bf764f321f279a47951",
+      "fullComboNoteCount": 456,
+      "normalNoteCount": 109,
+      "susSha256": "b744e50236d4c8593d23ee2d76b4d9a6512772febd5b5aece0ea0706b10824c7"
+    },
     "m0413:EASY": {
       "musicId": "m0413",
       "difficulty": "EASY",
@@ -8411,7 +8499,7 @@
       "fullComboNoteCount": 1227,
       "normalNoteCount": 354,
       "susSha256": "e161a728bb70a0ad2a716c2261ba7fc0920d6c333d9565f287ecbb42b4178f44",
-      "timelineUnavailable": "ValueError: parser long_end count differs from verified SUS; tap=parsed:354/sus:354, flick=parsed:127/sus:127, long_start=parsed:261/sus:261, long_end=parsed:187/sus:188, long_flick_end=parsed:74/sus:73, long_relay=parsed:23/sus:23, long_continuation=parsed:201/sus:201"
+      "timelineUnavailable": "ValueError: unsupported damage/ghost notes; damage=0, ghost=664"
     },
     "m0413:HARD": {
       "musicId": "m0413",
@@ -8447,8 +8535,7 @@
       "chartHash": "70dbc47c759293f479e85e1978d427c2",
       "fullComboNoteCount": 870,
       "normalNoteCount": 387,
-      "susSha256": "65c6708394241bd8489add941c0d2c9e707335f215504be1f24f46dfccac62c6",
-      "timelineUnavailable": "ValueError: parser long_end count differs from verified SUS; tap=parsed:387/sus:387, flick=parsed:62/sus:62, long_start=parsed:115/sus:115, long_end=parsed:98/sus:104, long_flick_end=parsed:17/sus:11, long_relay=parsed:26/sus:26, long_continuation=parsed:165/sus:165"
+      "susSha256": "65c6708394241bd8489add941c0d2c9e707335f215504be1f24f46dfccac62c6"
     },
     "m0459:HARD": {
       "musicId": "m0459",
@@ -8557,7 +8644,7 @@
       "fullComboNoteCount": 1144,
       "normalNoteCount": 352,
       "susSha256": "ffca5baeeab5e5dd32449fb95a8f40bcb045cc8c8ce35920c48677e69ef2b523",
-      "timelineUnavailable": "ValueError: unsupported damage/ghost notes; damage=0, ghost=208"
+      "timelineUnavailable": "ValueError: unsupported damage/ghost notes; damage=0, ghost=208; source guide cells=249"
     },
     "m0525:HARD": {
       "musicId": "m0525",
@@ -8567,7 +8654,7 @@
       "fullComboNoteCount": 812,
       "normalNoteCount": 337,
       "susSha256": "36a6a60665282ff3971a628d71e98f7b312cd3cef953dd4fd93a08d607386e42",
-      "timelineUnavailable": "ValueError: unsupported damage/ghost notes; damage=0, ghost=12"
+      "timelineUnavailable": "ValueError: unsupported damage/ghost notes; damage=0, ghost=12; source guide cells=20"
     },
     "m0525:NORMAL": {
       "musicId": "m0525",
@@ -8577,6 +8664,42 @@
       "fullComboNoteCount": 432,
       "normalNoteCount": 200,
       "susSha256": "1bf7c2eb76b7e517352156a0d07a0e2e076e7c44f36efd8a1457488a06661b4a"
+    },
+    "m0526:EASY": {
+      "musicId": "m0526",
+      "difficulty": "EASY",
+      "chartAssetId": "chart_m0526_easy",
+      "chartHash": "3ab3c88a368047adf996a20d89cee0dc",
+      "fullComboNoteCount": 369,
+      "normalNoteCount": 82,
+      "susSha256": "d445952931ae715af7fdf24db07b66dcb14356c0972664754838a93ad3c6be09"
+    },
+    "m0526:EXPERT": {
+      "musicId": "m0526",
+      "difficulty": "EXPERT",
+      "chartAssetId": "chart_m0526_expert",
+      "chartHash": "b0a0791391ee29dff598f07513caf6ec",
+      "fullComboNoteCount": 1015,
+      "normalNoteCount": 451,
+      "susSha256": "88599c40e71f9e5036f8c85b9ba985ddd009d08c789836bbc1862208817d0e11"
+    },
+    "m0526:HARD": {
+      "musicId": "m0526",
+      "difficulty": "HARD",
+      "chartAssetId": "chart_m0526_hard",
+      "chartHash": "bc3c39fcb8f793d99a0ebdcb79f6edff",
+      "fullComboNoteCount": 792,
+      "normalNoteCount": 282,
+      "susSha256": "0d6742032fc60a3ccdcda595a59d2bc0eac110bc6beda24af71fc77983831006"
+    },
+    "m0526:NORMAL": {
+      "musicId": "m0526",
+      "difficulty": "NORMAL",
+      "chartAssetId": "chart_m0526_normal",
+      "chartHash": "f862c00e3f7dc52cca38a0bf20aa6187",
+      "fullComboNoteCount": 577,
+      "normalNoteCount": 152,
+      "susSha256": "3719625623e1642fd91b73f5ce2e4c82f11d1ad7f2ba429368ba67680f1891f6"
     },
     "m0527:EASY": {
       "musicId": "m0527",
@@ -8639,8 +8762,7 @@
       "chartHash": "f54500b7d21d988203abc8e66408853e",
       "fullComboNoteCount": 626,
       "normalNoteCount": 239,
-      "susSha256": "c1f2022124c415ca74b881773d5d516d77c11845d4825069241f36101fa6a00a",
-      "timelineUnavailable": "ValueError: parser long_end count differs from verified SUS; tap=parsed:239/sus:239, flick=parsed:25/sus:25, long_start=parsed:103/sus:103, long_end=parsed:89/sus:90, long_flick_end=parsed:14/sus:13, long_relay=parsed:15/sus:15, long_continuation=parsed:141/sus:141"
+      "susSha256": "c1f2022124c415ca74b881773d5d516d77c11845d4825069241f36101fa6a00a"
     },
     "m0528:NORMAL": {
       "musicId": "m0528",
@@ -8650,6 +8772,43 @@
       "fullComboNoteCount": 464,
       "normalNoteCount": 132,
       "susSha256": "502529406b62b99da0554028199a129e6537d768181b2450238c8231da7bdaf5"
+    },
+    "m0530:EASY": {
+      "musicId": "m0530",
+      "difficulty": "EASY",
+      "chartAssetId": "chart_m0530_easy",
+      "chartHash": "5272d04c8aa954c1b6d246f4ce1e1dc7",
+      "fullComboNoteCount": 377,
+      "normalNoteCount": 91,
+      "susSha256": "8e24c5fcc99ed8b922c9c8e4af9dbe8edb69f450d12810eefa057514c3e7ceb0"
+    },
+    "m0530:EXPERT": {
+      "musicId": "m0530",
+      "difficulty": "EXPERT",
+      "chartAssetId": "chart_m0530_expert",
+      "chartHash": "4915827f6450bfbab57408f613dbac4f",
+      "fullComboNoteCount": 1403,
+      "normalNoteCount": 388,
+      "susSha256": "5154ae36af387d82001f33f35da5122bbb554995d9a242203cf3965680bf7d6a",
+      "timelineUnavailable": "ValueError: unsupported damage/ghost notes; damage=0, ghost=16"
+    },
+    "m0530:HARD": {
+      "musicId": "m0530",
+      "difficulty": "HARD",
+      "chartAssetId": "chart_m0530_hard",
+      "chartHash": "925d3dcb94de0015e6922a30e3597188",
+      "fullComboNoteCount": 960,
+      "normalNoteCount": 302,
+      "susSha256": "9f8fa84cd9a631a98f090c1edffaefa490af6ce07e9b58e232e9ea953d525ab6"
+    },
+    "m0530:NORMAL": {
+      "musicId": "m0530",
+      "difficulty": "NORMAL",
+      "chartAssetId": "chart_m0530_normal",
+      "chartHash": "934619dc3d01dd76e9ccb5a25e1d1365",
+      "fullComboNoteCount": 483,
+      "normalNoteCount": 162,
+      "susSha256": "837bdb1a700d46b8fa64808dbc09c36c1b6883db3d36a47e296403830e7dabd7"
     },
     "m0548:EASY": {
       "musicId": "m0548",
@@ -8704,7 +8863,7 @@
       "fullComboNoteCount": 978,
       "normalNoteCount": 422,
       "susSha256": "9816bc7cbe4fa7646f1e8fd595bdf314389b82a0aef613996102ec963cd16557",
-      "timelineUnavailable": "ValueError: unsupported damage/ghost notes; damage=0, ghost=515"
+      "timelineUnavailable": "ValueError: unsupported damage/ghost notes; damage=0, ghost=515; source guide cells=545"
     },
     "m0549:HARD": {
       "musicId": "m0549",
@@ -8813,7 +8972,7 @@
       "fullComboNoteCount": 995,
       "normalNoteCount": 348,
       "susSha256": "a4dc1d070eb09b600af7c573fdc066d42e412c5bfd9c947a479779e2ea80e9ed",
-      "timelineUnavailable": "ValueError: unsupported damage/ghost notes; damage=0, ghost=50"
+      "timelineUnavailable": "ValueError: unsupported damage/ghost notes; damage=0, ghost=50; source guide cells=59"
     },
     "m0552:HARD": {
       "musicId": "m0552",
@@ -8849,8 +9008,7 @@
       "chartHash": "05b1e666328f6307589c4e01e1164aa0",
       "fullComboNoteCount": 919,
       "normalNoteCount": 285,
-      "susSha256": "df58761b067bd1d4dd150348fc74cec820fa835daae7e26ac443a489a87a71a4",
-      "timelineUnavailable": "ValueError: parser long_end count differs from verified SUS; tap=parsed:285/sus:285, flick=parsed:93/sus:93, long_start=parsed:104/sus:104, long_end=parsed:56/sus:59, long_flick_end=parsed:48/sus:45, long_relay=parsed:40/sus:40, long_continuation=parsed:293/sus:293"
+      "susSha256": "df58761b067bd1d4dd150348fc74cec820fa835daae7e26ac443a489a87a71a4"
     },
     "m0726:HARD": {
       "musicId": "m0726",
@@ -8877,8 +9035,7 @@
       "chartHash": "dfce5cb4193a3e5490201c9f7c2d2c77",
       "fullComboNoteCount": 66,
       "normalNoteCount": 18,
-      "susSha256": "6175a1f34a9f3b0b98203988a9e6b20866dae24b76a55b5a4c953a4659b97321",
-      "timelineUnavailable": "ValueError: five ordered SP slots are required"
+      "susSha256": "6175a1f34a9f3b0b98203988a9e6b20866dae24b76a55b5a4c953a4659b97321"
     },
     "m9999:EXPERT": {
       "musicId": "m9999",
@@ -8887,8 +9044,7 @@
       "chartHash": "f67e9f3a96a07f502bb5b3bbcabba854",
       "fullComboNoteCount": 267,
       "normalNoteCount": 94,
-      "susSha256": "e878bd6703005bd40e59839227b5639055b45215ee62fdd0b8ad8a08a92bcf7c",
-      "timelineUnavailable": "ValueError: five ordered SP slots are required"
+      "susSha256": "e878bd6703005bd40e59839227b5639055b45215ee62fdd0b8ad8a08a92bcf7c"
     },
     "m9999:HARD": {
       "musicId": "m9999",
@@ -8897,8 +9053,7 @@
       "chartHash": "c80cf700983e2f73f8589f34d6165200",
       "fullComboNoteCount": 188,
       "normalNoteCount": 70,
-      "susSha256": "751dbd30c87a7cc61336135935dec836c05589249d0963f5d7d92da81bd9d7a4",
-      "timelineUnavailable": "ValueError: five ordered SP slots are required"
+      "susSha256": "751dbd30c87a7cc61336135935dec836c05589249d0963f5d7d92da81bd9d7a4"
     },
     "m9999:NORMAL": {
       "musicId": "m9999",
@@ -8907,8 +9062,7 @@
       "chartHash": "8e9fdbb3545362a4c708a041bcb0b9ad",
       "fullComboNoteCount": 132,
       "normalNoteCount": 29,
-      "susSha256": "e2ada8c7b42f04dddaea6a93662cff88351b481c1d063eec520c95e92b54334b",
-      "timelineUnavailable": "ValueError: five ordered SP slots are required"
+      "susSha256": "e2ada8c7b42f04dddaea6a93662cff88351b481c1d063eec520c95e92b54334b"
     }
   }
 }

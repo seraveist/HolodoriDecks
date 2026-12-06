@@ -186,6 +186,7 @@ jobs:
             -o /tmp/holodori-chart-timelines.json \
             https://raw.githubusercontent.com/asciisyaez/yagoo-dori/6c2c95d52c268862d34fb523d965f09a3108bbbd/data/generated/holodori-chart-timelines.json
           node scripts/build-exact-runtime-index.mjs --input /tmp/holodori-chart-timelines.json
+          node scripts/test-song-corpus.mjs --runtime /tmp/holodori-chart-timelines.json
 
       - name: Validate synchronized data
         if: steps.sync.outputs.changed == 'true'

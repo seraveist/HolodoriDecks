@@ -2,8 +2,8 @@
   "format": "holodori-memory-bonuses",
   "version": 1,
   "source_repository": "holodori-net/android-database",
-  "source_commit": "92c5edb60f41a57ea43b8f015a705f0a6ae49c18",
-  "master_version": "98c733bd600f31ff29c85939f9d3515879b2c4255f22b533e9075d58f8477bdc",
+  "source_commit": "9fcaad708b7ea0151738dd183db845f13cd9b598",
+  "master_version": "e3c663d672b9f9f8eeb87eec60115f4ce37bc4de43ff405fcd1557242395dd54",
   "rows": [
     {
       "count": 1,
@@ -204,6 +204,486 @@
     {
       "count": 50,
       "parameterPermil": 80
+    },
+    {
+      "count": 51,
+      "parameterPermil": 81
+    },
+    {
+      "count": 52,
+      "parameterPermil": 82
+    },
+    {
+      "count": 53,
+      "parameterPermil": 83
+    },
+    {
+      "count": 54,
+      "parameterPermil": 84
+    },
+    {
+      "count": 55,
+      "parameterPermil": 85
+    },
+    {
+      "count": 56,
+      "parameterPermil": 86
+    },
+    {
+      "count": 57,
+      "parameterPermil": 87
+    },
+    {
+      "count": 58,
+      "parameterPermil": 88
+    },
+    {
+      "count": 59,
+      "parameterPermil": 89
+    },
+    {
+      "count": 60,
+      "parameterPermil": 90
+    },
+    {
+      "count": 61,
+      "parameterPermil": 91
+    },
+    {
+      "count": 62,
+      "parameterPermil": 92
+    },
+    {
+      "count": 63,
+      "parameterPermil": 93
+    },
+    {
+      "count": 64,
+      "parameterPermil": 94
+    },
+    {
+      "count": 65,
+      "parameterPermil": 95
+    },
+    {
+      "count": 66,
+      "parameterPermil": 96
+    },
+    {
+      "count": 67,
+      "parameterPermil": 97
+    },
+    {
+      "count": 68,
+      "parameterPermil": 98
+    },
+    {
+      "count": 69,
+      "parameterPermil": 99
+    },
+    {
+      "count": 70,
+      "parameterPermil": 100
+    },
+    {
+      "count": 71,
+      "parameterPermil": 101
+    },
+    {
+      "count": 72,
+      "parameterPermil": 102
+    },
+    {
+      "count": 73,
+      "parameterPermil": 103
+    },
+    {
+      "count": 74,
+      "parameterPermil": 104
+    },
+    {
+      "count": 75,
+      "parameterPermil": 105
+    },
+    {
+      "count": 76,
+      "parameterPermil": 106
+    },
+    {
+      "count": 77,
+      "parameterPermil": 107
+    },
+    {
+      "count": 78,
+      "parameterPermil": 108
+    },
+    {
+      "count": 79,
+      "parameterPermil": 109
+    },
+    {
+      "count": 80,
+      "parameterPermil": 110
+    },
+    {
+      "count": 81,
+      "parameterPermil": 111
+    },
+    {
+      "count": 82,
+      "parameterPermil": 112
+    },
+    {
+      "count": 83,
+      "parameterPermil": 113
+    },
+    {
+      "count": 84,
+      "parameterPermil": 114
+    },
+    {
+      "count": 85,
+      "parameterPermil": 115
+    },
+    {
+      "count": 86,
+      "parameterPermil": 116
+    },
+    {
+      "count": 87,
+      "parameterPermil": 117
+    },
+    {
+      "count": 88,
+      "parameterPermil": 118
+    },
+    {
+      "count": 89,
+      "parameterPermil": 119
+    },
+    {
+      "count": 90,
+      "parameterPermil": 120
+    },
+    {
+      "count": 91,
+      "parameterPermil": 121
+    },
+    {
+      "count": 92,
+      "parameterPermil": 122
+    },
+    {
+      "count": 93,
+      "parameterPermil": 123
+    },
+    {
+      "count": 94,
+      "parameterPermil": 124
+    },
+    {
+      "count": 95,
+      "parameterPermil": 125
+    },
+    {
+      "count": 96,
+      "parameterPermil": 126
+    },
+    {
+      "count": 97,
+      "parameterPermil": 127
+    },
+    {
+      "count": 98,
+      "parameterPermil": 128
+    },
+    {
+      "count": 99,
+      "parameterPermil": 129
+    },
+    {
+      "count": 100,
+      "parameterPermil": 130
+    },
+    {
+      "count": 101,
+      "parameterPermil": 131
+    },
+    {
+      "count": 102,
+      "parameterPermil": 132
+    },
+    {
+      "count": 103,
+      "parameterPermil": 133
+    },
+    {
+      "count": 104,
+      "parameterPermil": 134
+    },
+    {
+      "count": 105,
+      "parameterPermil": 135
+    },
+    {
+      "count": 106,
+      "parameterPermil": 136
+    },
+    {
+      "count": 107,
+      "parameterPermil": 137
+    },
+    {
+      "count": 108,
+      "parameterPermil": 138
+    },
+    {
+      "count": 109,
+      "parameterPermil": 139
+    },
+    {
+      "count": 110,
+      "parameterPermil": 140
+    },
+    {
+      "count": 111,
+      "parameterPermil": 141
+    },
+    {
+      "count": 112,
+      "parameterPermil": 142
+    },
+    {
+      "count": 113,
+      "parameterPermil": 143
+    },
+    {
+      "count": 114,
+      "parameterPermil": 144
+    },
+    {
+      "count": 115,
+      "parameterPermil": 145
+    },
+    {
+      "count": 116,
+      "parameterPermil": 146
+    },
+    {
+      "count": 117,
+      "parameterPermil": 147
+    },
+    {
+      "count": 118,
+      "parameterPermil": 148
+    },
+    {
+      "count": 119,
+      "parameterPermil": 149
+    },
+    {
+      "count": 120,
+      "parameterPermil": 150
+    },
+    {
+      "count": 121,
+      "parameterPermil": 151
+    },
+    {
+      "count": 122,
+      "parameterPermil": 152
+    },
+    {
+      "count": 123,
+      "parameterPermil": 153
+    },
+    {
+      "count": 124,
+      "parameterPermil": 154
+    },
+    {
+      "count": 125,
+      "parameterPermil": 155
+    },
+    {
+      "count": 126,
+      "parameterPermil": 156
+    },
+    {
+      "count": 127,
+      "parameterPermil": 157
+    },
+    {
+      "count": 128,
+      "parameterPermil": 158
+    },
+    {
+      "count": 129,
+      "parameterPermil": 159
+    },
+    {
+      "count": 130,
+      "parameterPermil": 160
+    },
+    {
+      "count": 131,
+      "parameterPermil": 161
+    },
+    {
+      "count": 132,
+      "parameterPermil": 162
+    },
+    {
+      "count": 133,
+      "parameterPermil": 163
+    },
+    {
+      "count": 134,
+      "parameterPermil": 164
+    },
+    {
+      "count": 135,
+      "parameterPermil": 165
+    },
+    {
+      "count": 136,
+      "parameterPermil": 166
+    },
+    {
+      "count": 137,
+      "parameterPermil": 167
+    },
+    {
+      "count": 138,
+      "parameterPermil": 168
+    },
+    {
+      "count": 139,
+      "parameterPermil": 169
+    },
+    {
+      "count": 140,
+      "parameterPermil": 170
+    },
+    {
+      "count": 141,
+      "parameterPermil": 171
+    },
+    {
+      "count": 142,
+      "parameterPermil": 172
+    },
+    {
+      "count": 143,
+      "parameterPermil": 173
+    },
+    {
+      "count": 144,
+      "parameterPermil": 174
+    },
+    {
+      "count": 145,
+      "parameterPermil": 175
+    },
+    {
+      "count": 146,
+      "parameterPermil": 176
+    },
+    {
+      "count": 147,
+      "parameterPermil": 177
+    },
+    {
+      "count": 148,
+      "parameterPermil": 178
+    },
+    {
+      "count": 149,
+      "parameterPermil": 179
+    },
+    {
+      "count": 150,
+      "parameterPermil": 180
+    },
+    {
+      "count": 151,
+      "parameterPermil": 181
+    },
+    {
+      "count": 152,
+      "parameterPermil": 182
+    },
+    {
+      "count": 153,
+      "parameterPermil": 183
+    },
+    {
+      "count": 154,
+      "parameterPermil": 184
+    },
+    {
+      "count": 155,
+      "parameterPermil": 185
+    },
+    {
+      "count": 156,
+      "parameterPermil": 186
+    },
+    {
+      "count": 157,
+      "parameterPermil": 187
+    },
+    {
+      "count": 158,
+      "parameterPermil": 188
+    },
+    {
+      "count": 159,
+      "parameterPermil": 189
+    },
+    {
+      "count": 160,
+      "parameterPermil": 190
+    },
+    {
+      "count": 161,
+      "parameterPermil": 191
+    },
+    {
+      "count": 162,
+      "parameterPermil": 192
+    },
+    {
+      "count": 163,
+      "parameterPermil": 193
+    },
+    {
+      "count": 164,
+      "parameterPermil": 194
+    },
+    {
+      "count": 165,
+      "parameterPermil": 195
+    },
+    {
+      "count": 166,
+      "parameterPermil": 196
+    },
+    {
+      "count": 167,
+      "parameterPermil": 197
+    },
+    {
+      "count": 168,
+      "parameterPermil": 198
+    },
+    {
+      "count": 169,
+      "parameterPermil": 199
+    },
+    {
+      "count": 170,
+      "parameterPermil": 200
     }
   ]
 }

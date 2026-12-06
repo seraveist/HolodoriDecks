@@ -21,4 +21,25 @@ jobs:
           python -m pip install --disable-pip-version-check -e '.[test,sync]'
           python -m pip install --disable-pip-version-check --no-deps 'git+https://github.com/HolodoriDB/holodori-scores@292549eaf4ac7b82bd239fcacb719bae6dfa7ad9'
       - run: python -m pytest -q tests/test_chart_parser_regression.py tests/test_chart_asset_sync.py
-      - run: python scripts/verify-source-guides.py
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: 24
+      - name: Validate every chart against the current Master and the pinned runtime
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          holodori-sync
+          node scripts/build-chart-index.mjs
+          curl --fail --silent --show-error --location --retry 3 -o /tmp/timelines.json https://raw.githubusercontent.com/asciisyaez/yagoo-dori/6c2c95d52c268862d34fb523d965f09a3108bbbd/data/generated/holodori-chart-timelines.json
+          node scripts/build-exact-runtime-index.mjs --input /tmp/timelines.json
+          node scripts/test-song-corpus.mjs --runtime /tmp/timelines.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          data = Path('data/generated')
+          charts = json.loads((data/'chart-index.json').read_text())['charts']
+          runtime = json.loads((data/'exact-runtime-index.json').read_text())['charts']
+          local = {k for k,v in charts.items() if v.get('metadataPath')}
+          print('EXACT_COVERAGE', len(charts), len(local), len(runtime), len(local & set(runtime)), len(set(charts) - local - set(runtime)))
+          assert set(charts) == local | set(runtime)
+          PY

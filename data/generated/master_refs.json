@@ -2453,6 +2453,26 @@
     ]
   },
   "active_effects": {
+    "live_active_skill_effect-score_up_effect_up_permil_up-100": [
+      {
+        "groupId": "live_active_skill_effect-score_up_effect_up_permil_up-100",
+        "number": 1,
+        "type": "LiveActiveSkillEffectType_LIVE_ACTIVE_SKILL_EFFECT_TYPE_SCORE_UP_EFFECT_UP_PERMIL_UP",
+        "value": "100",
+        "descriptionLangId": "la-generated-live_active_skill_effect-score_up_effect_up_permil_up-100.1-description",
+        "description": "스코어 서포트 효과 10%"
+      }
+    ],
+    "live_active_skill_effect-score_up_effect_up_permil_up-150": [
+      {
+        "groupId": "live_active_skill_effect-score_up_effect_up_permil_up-150",
+        "number": 1,
+        "type": "LiveActiveSkillEffectType_LIVE_ACTIVE_SKILL_EFFECT_TYPE_SCORE_UP_EFFECT_UP_PERMIL_UP",
+        "value": "150",
+        "descriptionLangId": "la-generated-live_active_skill_effect-score_up_effect_up_permil_up-150.1-description",
+        "description": "스코어 서포트 효과 15%"
+      }
+    ],
     "live_active_skill_effect-score_up_permil_up-1000": [
       {
         "groupId": "live_active_skill_effect-score_up_permil_up-1000",
@@ -3110,6 +3130,17 @@
         "description": "전원의 전체 파라미터가 50% UP"
       }
     ],
+    "live_leader_skill_effect-all_parameter_up_permil_up-500-live_skill_effect_target-character_grouping-grp-gen_5-2": [
+      {
+        "groupId": "live_leader_skill_effect-all_parameter_up_permil_up-500-live_skill_effect_target-character_grouping-grp-gen_5-2",
+        "number": 1,
+        "type": "LivePassiveSkillEffectType_LIVE_PASSIVE_SKILL_EFFECT_TYPE_ALL_PARAMETER_UP_PERMIL_UP",
+        "value": "500",
+        "liveSkillEffectTargetId": "live_skill_effect_target-character_grouping-grp-gen_5-2",
+        "descriptionLangId": "la-generated-live_leader_skill_effect-all_parameter_up_permil_up-500-live_skill_effect_target-character_grouping-grp-gen_5-2.1-description",
+        "description": "5기생2명의 전체 파라미터가 50% UP"
+      }
+    ],
     "live_leader_skill_effect-live_active_skill_effect_up_permil_up-250-live_skill_effect_target-all": [
       {
         "groupId": "live_leader_skill_effect-live_active_skill_effect_up_permil_up-250-live_skill_effect_target-all",
@@ -3440,6 +3471,17 @@
         "description": "자신의 전체 파라미터가 25% UP"
       }
     ],
+    "live_passive_skill_effect-all_parameter_up_permil_up-260-live_skill_effect_target-self": [
+      {
+        "groupId": "live_passive_skill_effect-all_parameter_up_permil_up-260-live_skill_effect_target-self",
+        "number": 1,
+        "type": "LivePassiveSkillEffectType_LIVE_PASSIVE_SKILL_EFFECT_TYPE_ALL_PARAMETER_UP_PERMIL_UP",
+        "value": "260",
+        "liveSkillEffectTargetId": "live_skill_effect_target-self",
+        "descriptionLangId": "la-generated-live_passive_skill_effect-all_parameter_up_permil_up-260-live_skill_effect_target-self.1-description",
+        "description": "자신의 전체 파라미터가 26% UP"
+      }
+    ],
     "live_passive_skill_effect-all_parameter_up_permil_up-320-live_skill_effect_target-self": [
       {
         "groupId": "live_passive_skill_effect-all_parameter_up_permil_up-320-live_skill_effect_target-self",
@@ -3460,6 +3502,17 @@
         "liveSkillEffectTargetId": "live_skill_effect_target-self",
         "descriptionLangId": "la-generated-live_passive_skill_effect-all_parameter_up_permil_up-330-live_skill_effect_target-self.1-description",
         "description": "자신의 전체 파라미터가 33% UP"
+      }
+    ],
+    "live_passive_skill_effect-all_parameter_up_permil_up-350-live_skill_effect_target-self": [
+      {
+        "groupId": "live_passive_skill_effect-all_parameter_up_permil_up-350-live_skill_effect_target-self",
+        "number": 1,
+        "type": "LivePassiveSkillEffectType_LIVE_PASSIVE_SKILL_EFFECT_TYPE_ALL_PARAMETER_UP_PERMIL_UP",
+        "value": "350",
+        "liveSkillEffectTargetId": "live_skill_effect_target-self",
+        "descriptionLangId": "la-generated-live_passive_skill_effect-all_parameter_up_permil_up-350-live_skill_effect_target-self.1-description",
+        "description": "자신의 전체 파라미터가 35% UP"
       }
     ],
     "live_passive_skill_effect-all_parameter_up_permil_up-80-live_skill_effect_target-self": [
@@ -3614,6 +3667,28 @@
         "liveSkillEffectTargetId": "live_skill_effect_target-character_grouping-grp-regloss-2",
         "descriptionLangId": "la-generated-live_passive_skill_effect-live_active_skill_effect_up_permil_up-120-live_skill_effect_target-character_grouping-grp-regloss-2.1-description",
         "description": "ReGLOSS2명의 스코어 서포트 효과 12%"
+      }
+    ],
+    "live_passive_skill_effect-live_active_skill_effect_up_permil_up-190-live_skill_effect_target-self": [
+      {
+        "groupId": "live_passive_skill_effect-live_active_skill_effect_up_permil_up-190-live_skill_effect_target-self",
+        "number": 1,
+        "type": "LivePassiveSkillEffectType_LIVE_PASSIVE_SKILL_EFFECT_TYPE_LIVE_ACTIVE_SKILL_EFFECT_UP_PERMIL_UP",
+        "value": "190",
+        "liveSkillEffectTargetId": "live_skill_effect_target-self",
+        "descriptionLangId": "la-generated-live_passive_skill_effect-live_active_skill_effect_up_permil_up-190-live_skill_effect_target-self.1-description",
+        "description": "자신의 스코어 서포트 효과 19%"
+      }
+    ],
+    "live_passive_skill_effect-live_active_skill_effect_up_permil_up-250-live_skill_effect_target-self": [
+      {
+        "groupId": "live_passive_skill_effect-live_active_skill_effect_up_permil_up-250-live_skill_effect_target-self",
+        "number": 1,
+        "type": "LivePassiveSkillEffectType_LIVE_PASSIVE_SKILL_EFFECT_TYPE_LIVE_ACTIVE_SKILL_EFFECT_UP_PERMIL_UP",
+        "value": "250",
+        "liveSkillEffectTargetId": "live_skill_effect_target-self",
+        "descriptionLangId": "la-generated-live_passive_skill_effect-live_active_skill_effect_up_permil_up-250-live_skill_effect_target-self.1-description",
+        "description": "자신의 스코어 서포트 효과 25%"
       }
     ],
     "live_passive_skill_effect-live_active_skill_effect_up_permil_up-40-live_skill_effect_target-attribute-attribute_1-3": [
