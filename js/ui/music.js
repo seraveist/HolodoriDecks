@@ -6,16 +6,19 @@ import { getCalculationMode } from "../calculation-mode.js?v=1.3.1";
 const MUSIC_COPY = Object.freeze({
   ko: {
     placeholder: "곡명, 홀로멤 또는 Music ID 검색",
+    upcoming: "공개 예정",
     toggleAria: "악곡 목록 열기",
     noResults: "검색 결과가 없습니다.",
   },
   en: {
     placeholder: "Search title, talent, or Music ID",
+    upcoming: "Upcoming",
     toggleAria: "Open song list",
     noResults: "No matching songs.",
   },
   ja: {
     placeholder: "曲名、ホロメン、Music IDで検索",
+    upcoming: "公開予定",
     toggleAria: "楽曲一覧を開く",
     noResults: "該当する楽曲がありません。",
   },
@@ -48,8 +51,17 @@ function searchAliases(song) {
   return Array.isArray(song.search?.aliases) ? song.search.aliases : [];
 }
 
+function releaseLabel(song) {
+  const start = Number(song.start_time);
+  if (!Number.isFinite(start) || start <= Date.now()) return "";
+  const date = new Intl.DateTimeFormat(getLocale(), {
+    month: "short", day: "numeric", timeZone: "Asia/Tokyo",
+  }).format(start);
+  return ` · ${copy().upcoming} ${date}`;
+}
+
 function displaySong(song) {
-  return song.singer_name ? `${song.title} · ${song.singer_name}` : song.title;
+  return (song.singer_name ? `${song.title} · ${song.singer_name}` : song.title) + releaseLabel(song);
 }
 
 function songSortKey(song) {
@@ -168,7 +180,7 @@ export function mountMusicControls(music, store) {
     }
 
     list.innerHTML = visibleItems.map((item, index) => {
-      return `<button id="music-option-${index}" class="music-combobox-option" type="button" role="option" data-music-option-index="${index}" aria-selected="${selectedId === item.id}"><strong>${escapeHtml(item.song.title)}</strong><small>${escapeHtml(item.song.singer_name || item.song.id)}</small></button>`;
+      return `<button id="music-option-${index}" class="music-combobox-option" type="button" role="option" data-music-option-index="${index}" aria-selected="${selectedId === item.id}"><strong>${escapeHtml(item.song.title + releaseLabel(item.song))}</strong><small>${escapeHtml(item.song.singer_name || item.song.id)}</small></button>`;
     }).join("");
     if (activeIndex >= visibleItems.length) activeIndex = visibleItems.length - 1;
     syncActiveOption();

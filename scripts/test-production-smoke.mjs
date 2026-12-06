@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { decodeCards } from "../js/data-codec.js";
 import { readFile } from "node:fs/promises";
 
 const productionUrl = process.env.PRODUCTION_URL || "https://holosims.net/";
@@ -77,6 +79,20 @@ assert.match(String(manifest.master_version || ""), /^[0-9a-f]{64}$/);
 assert.equal(manifest.master_version, expectedMaster.master_version, "production serves the wrong Master version");
 assert.ok(Number(manifest.card_count) >= 6, "manifest card count is invalid");
 assert.ok(Number(manifest.music_count) > 0, "manifest music count is invalid");
+
+// Exercise the same content-addressed resources the live app reads.
+for (const name of ["cards", "music"]) {
+  const file = manifest.public_assets?.files?.[`${name}.json`];
+  assert.match(file || "", /^runtime\/[\w-]+\.[0-9a-f]{64}\.json$/);
+  const response = await request(withRevision(`/data/generated/${file}`));
+  assert.ok(response.ok, `Missing public resource: ${file}`);
+  const bytes = Buffer.from(await response.arrayBuffer());
+  assert.equal(createHash("sha256").update(bytes).digest("hex"), file.split(".").at(-2));
+  const payload = JSON.parse(bytes);
+  const rows = name === "cards" ? decodeCards(payload) : payload;
+  const expected = JSON.parse(await readFile(new URL(`../data/generated/${name}.json`, import.meta.url), "utf8"));
+  assert.deepEqual(rows.map(row => row.id), expected.map(row => row.id));
+}
 
 const dataResponse = await request(withRevision("/js/data.js"));
 assert.equal(dataResponse.ok, true, `data.js request failed: ${dataResponse.status}`);

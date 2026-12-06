@@ -33,6 +33,8 @@ const LOCAL_COPY = Object.freeze({
     chartExact: "실제 채보 노트·SP 순서 반영",
     chartMaster: "Master 풀콤보 노트 수 반영 · SP 타이밍 근사",
     chartEstimated: "노트 밀도 추정",
+    lamyTarget: "라미 리더의 5기생 대상은 기본 종합력 상위 2명으로 계산합니다. 3명 이상일 때의 선택 순서는 실측 전입니다.",
+    koyoriSupport: "코요리의 액티브 서포트는 자신과 동시에 발동한 액티브에 적용하는 모형입니다.",
     holidaySpecialAssumption: "홀리데이 SP는 조건 충족 시 조건부 서포트 값으로 계산합니다. 인게임 미검증입니다.",
     holidayLunaAssumption: "루나 발동률 보정은 기본 종합력 상위 큐트 2명에 상대 배율로 적용하며, 라이프는 1000으로 가정합니다.",
     specialTimeline: "스페셜 스킬 발동 순서",
@@ -75,6 +77,8 @@ const LOCAL_COPY = Object.freeze({
     chartExact: "Exact chart notes and SP order applied",
     chartMaster: "Master full-combo note count applied · SP timing approximated",
     chartEstimated: "Estimated from note density",
+    lamyTarget: "Lamy targets the two fifth-generation members with the highest base power. Selection among three or more is unverified.",
+    koyoriSupport: "Koyori’s active support is modeled on her own and overlapping scoring actives.",
     holidaySpecialAssumption: "Holiday SP uses the conditional support value when its condition is met. This rule is unverified in-game.",
     holidayLunaAssumption: "Luna’s model uses a relative activation-rate boost for the two Cute members with the highest base power, and assumes 1,000 life.",
     specialTimeline: "Special Skill Order",
@@ -117,6 +121,8 @@ const LOCAL_COPY = Object.freeze({
     chartExact: "実譜面ノーツ・SP順序を反映",
     chartMaster: "Masterのフルコンボ数を反映 · SP時刻は近似",
     chartEstimated: "ノーツ密度から推定",
+    lamyTarget: "ラミィの衣装は基礎総合力が高い5期生2人を対象とします。3人以上の選出順は実機未検証です。",
+    koyoriSupport: "こよりのアクティブサポートは自身および同時発動のスコアアップに適用するモデルです。",
     holidaySpecialAssumption: "ホリデーSPは条件成立時に条件付きサポート値を使用します。この仕様は実機未検証です。",
     holidayLunaAssumption: "ルーナは基礎総合力が高いキュート2人に発動率を倍率で補正し、ライフは1000と仮定します。",
     specialTimeline: "スペシャルスキル発動順",
@@ -524,6 +530,8 @@ function resultDetails(result, index, data, state, song, open) {
   const rank = index + 1;
   const memberIds = result.members.slice(1);
   const holidayAssumptions = [];
+  if (result.members[0] === "card-00030-5-uniq-0125-00") holidayAssumptions.push(copy().lamyTarget);
+  if (memberIds.includes("card-00037-5-uniq-0124-00")) holidayAssumptions.push(copy().koyoriSupport);
   if (memberIds.some((id) => HOLIDAY_CONDITIONAL_SPECIAL_IDS.has(id))) {
     holidayAssumptions.push(copy().holidaySpecialAssumption);
   }

@@ -14,13 +14,15 @@ export const ceilUnit = (x, digits = 1) => {
   return Math.ceil(finite(x) * scale - 1e-8) / scale + 0;
 };
 
-function normalizedWeights(members) {
+function normalizedWeights(members, supportSource = -1) {
   // Canonical timing order makes cache reuse and decimal-boundary handling
   // independent of the user's SP placement. Equal timings receive equal weights.
   const sorted = members.map((m, index) => ({ ...m, index }))
     .sort((a, b) => a.interval - b.interval || a.duration - b.duration || a.probability - b.probability);
   const key = sorted.map(m => `${m.interval},${m.duration},${m.probability}`).join("|");
-  let weights = WEIGHT_CACHE.get(key);
+  const sourceIndex = sorted.findIndex(m => m.index === supportSource);
+  const cacheKey = sourceIndex < 0 ? key : `${key}/support/${sourceIndex}`;
+  let weights = WEIGHT_CACHE.get(cacheKey);
   if (!weights) {
     weights = sorted.map(() => 0);
     for (let t = 1; t <= UNIT_DISPLAY_CONTEXT.duration; t++) {
@@ -33,11 +35,13 @@ function normalizedWeights(members) {
       });
       const denominator = Math.max(1, probabilitySum);
       sorted.forEach((m, i) => {
-        if (on[i]) weights[i] += m.probability / denominator / UNIT_DISPLAY_CONTEXT.duration;
+        if (!on[i] || (sourceIndex >= 0 && !on[sourceIndex])) return;
+        const providerProbability = sourceIndex < 0 || sourceIndex === i ? 1 : sorted[sourceIndex].probability;
+        weights[i] += m.probability * providerProbability / denominator / UNIT_DISPLAY_CONTEXT.duration;
       });
     }
     if (WEIGHT_CACHE.size >= CACHE_LIMIT) WEIGHT_CACHE.delete(WEIGHT_CACHE.keys().next().value);
-    WEIGHT_CACHE.set(key, weights);
+    WEIGHT_CACHE.set(cacheKey, weights);
   }
   const result = members.map(() => 0);
   sorted.forEach((m, i) => { result[m.index] = weights[i]; });
@@ -68,8 +72,16 @@ export function unitDisplayBonuses(members, { leaderOutfitSupportPct = 0, leader
   }));
   const baseWeights = normalizedWeights(base);
   const boardWeights = normalizedWeights(adjusted);
-  const A = base.reduce((sum, m, i) => sum + baseWeights[i] * ceilUnit(m.value), 0);
-  const BP = base.reduce((sum, m, i) => sum + boardWeights[i] * ceilUnit(m.value * (1 + (O + L + m.support) / 100)), 0);
+  // The active support roll is shared with its owner's scoring active. Use
+  // the display model's timing and normalized probabilities for overlap.
+  const supportGain = (timings) => timings.reduce((total, member, index) => {
+    if (!member.activeSupport) return total;
+    const joint = normalizedWeights(timings, index);
+    return total + timings.reduce((gain, target, i) =>
+      gain + joint[i] * target.value * member.activeSupport / 100, 0);
+  }, 0);
+  const A = supportGain(base) + base.reduce((sum, m, i) => sum + baseWeights[i] * ceilUnit(m.value), 0);
+  const BP = supportGain(adjusted) + base.reduce((sum, m, i) => sum + boardWeights[i] * ceilUnit(m.value * (1 + (O + L + m.support) / 100)), 0);
   const active = ceilUnit(A);
   const pool = Number((ceilUnit(BP) - active).toFixed(9));
   let passiveWeight = 0;

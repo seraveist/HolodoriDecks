@@ -12,6 +12,7 @@ export const LEADER_SUPPORT_REGISTRY = Object.freeze({
     LivePassiveSkillEffectType_LIVE_PASSIVE_SKILL_EFFECT_TYPE_ALL_PARAMETER_UP_PERMIL_UP: Object.freeze({
       requiredFields: Object.freeze(["value", "liveSkillEffectTargetId"]),
       supportedTargets: Object.freeze(["live_skill_effect_target-all"]),
+      groupTargets: true,
     }),
     LivePassiveSkillEffectType_LIVE_PASSIVE_SKILL_EFFECT_TYPE_PERFORMANCE_UP_PERMIL_UP: Object.freeze({
       requiredFields: Object.freeze(["value", "liveSkillEffectTargetId"]),
@@ -51,7 +52,8 @@ function checkRow(row, rules, kind) {
   }
   if (rule.supportedTargets) {
     const target = String(row?.liveSkillEffectTargetId ?? "");
-    if (!rule.supportedTargets.includes(target)) {
+    const supportedGroup = rule.groupTargets && /^live_skill_effect_target-character_grouping-grp-[a-z0-9_]+-[1-5]$/.test(target);
+    if (!rule.supportedTargets.includes(target) && !supportedGroup) {
       issues.push({ kind, type, issue: "unsupported_target", target: target || "<missing>" });
     }
   }

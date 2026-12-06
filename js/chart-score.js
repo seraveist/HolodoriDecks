@@ -114,6 +114,36 @@ function expectedMaximum(events) {
   return expected;
 }
 
+// Condition on the rolls of support providers. Their own score and their buff
+// share a roll; other active checks keep their independent probabilities.
+export function expectedSupportedMaximum(events) {
+  const providers = events.filter(event => event.activeSupportPct > 0 && event.probability > 0);
+  if (!providers.length) return expectedMaximum(events);
+  const ordinary = events.filter(event => !providers.includes(event));
+  const succeeded = [];
+  function evaluate(index) {
+    if (index === providers.length) {
+      const byCard = new Map();
+      for (const row of succeeded) byCard.set(row.cardId, Math.max(byCard.get(row.cardId) ?? 0, row.activeSupportPct));
+      const support = [...byCard.values()].reduce((sum, value) => sum + value, 0);
+      const weighted = (row, probability) => ({
+        scoreUpPct: row.scoreUpPct + (row.rawScoreUpPct ?? row.scoreUpPct) * support / 100,
+        probability,
+      });
+      return expectedMaximum([...ordinary.map(row => weighted(row, row.probability)),
+        ...succeeded.map(row => weighted(row, 1))]);
+    }
+    const provider = providers[index];
+    const p = clamp(provider.probability, 0, 1);
+    const miss = p < 1 ? (1 - p) * evaluate(index + 1) : 0;
+    succeeded.push(provider);
+    const hit = p * evaluate(index + 1);
+    succeeded.pop();
+    return miss + hit;
+  }
+  return evaluate(0);
+}
+
 function specialWindows(members, context, playMode) {
   const events = context.skillTimeline ?? [];
   return events.map((event) => {
@@ -188,6 +218,7 @@ function buildActiveChecks(members, context, windows, playMode, maximize = false
         baseProbability: finite(active?.probability),
         rateUp,
         scoreUpPct: resolvedActiveScore(active, members, combo),
+        activeSupportPct: conditionMet(active.condition, members, combo) ? finite(active.conditionalActiveSupport) : 0,
         combo,
       };
       checks.push(row);
@@ -242,9 +273,10 @@ function timelineSkillEvaluation(members, context, supportProfile, playMode, sco
     const specialSupport = supportAt(windows, time);
     const supportedEvents = [...active].map((row) => ({
       ...row,
+      rawScoreUpPct: row.scoreUpPct,
       scoreUpPct: row.scoreUpPct * (1 + (supportForMember(supportProfile, row.cardId) + specialSupport) / 100),
     }));
-    const activePct = expectedMaximum(supportedEvents);
+    const activePct = expectedSupportedMaximum(supportedEvents);
     skillWeight += weight * (1 + activePct / 100);
     for (const member of members) {
       coverageAcc.set(member.id, coverageAcc.get(member.id) + probabilityAny(activeByMember.get(member.id) ?? []));
@@ -275,6 +307,7 @@ function timelineSkillEvaluation(members, context, supportProfile, playMode, sco
         probability: row.probability,
         rateUp: row.rateUp,
         scoreUpPct: row.scoreUpPct,
+        activeSupportPct: row.activeSupportPct,
         combo: row.combo,
       })),
     };

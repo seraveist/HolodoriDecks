@@ -5,6 +5,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
+from io import StringIO
 import math
 from pathlib import Path
 import re
@@ -12,7 +13,7 @@ import sys
 from urllib.parse import urlparse
 
 from .master_source import AndroidMaster, request_bytes
-from .chart_parser import ADAPTER_VERSION, repair_verified_chart
+from .chart_parser import ADAPTER_VERSION, repair_overlapping_flick_ends, repair_verified_chart
 
 ROOT = Path(__file__).resolve().parents[2]
 DIFFICULTIES = {1: "EASY", 2: "NORMAL", 3: "HARD", 4: "EXPERT"}
@@ -77,7 +78,7 @@ def headers(raw: bytes, music_id: str, full_combo: int) -> dict:
     return values
 
 
-def validate_timeline(meta: dict, chart: dict, values: dict) -> dict:
+def validate_timeline(meta: dict, chart: dict, values: dict, *, visual_guides_verified=False) -> dict:
     notes = meta.get("notes", [])
     if len(notes) != chart["fullComboNoteCount"]:
         raise ValueError("parser note count differs from verified SUS/master")
@@ -103,7 +104,7 @@ def validate_timeline(meta: dict, chart: dict, values: dict) -> dict:
     ghosts = int(values.get("GHOST_NOTE_COUNT", 0))
     key = f"{chart.get('musicId', '')}:{chart.get('difficulty', '')}"
     guides = VISUAL_GHOST_SOURCES.get(key)
-    if damage or (ghosts and guides != (chart.get("susSha256"), ghosts)):
+    if damage or (ghosts and not visual_guides_verified and guides != (chart.get("susSha256"), ghosts)):
         raise ValueError(f"unsupported damage/ghost notes; damage={damage}, ghost={ghosts}")
     skills = [{"slot": x["skill_slot_no"], "time": x["time"], "combo": x["skill_starts_at_combo"]}
               for x in meta.get("skills", [])]
@@ -118,6 +119,50 @@ def validate_timeline(meta: dict, chart: dict, values: dict) -> dict:
     if fever and not (math.isfinite(fever["start"]) and math.isfinite(fever["end"]) and 0 <= fever["start"] < fever["end"]):
         raise ValueError("invalid fever window")
     return {"notes": notes, "skills": skills, "fever": fever}
+
+
+def verified_source_timeline(raw, score, lengths, chart, values, load_sus, chart_metadata):
+    """Compare scoring streams before accepting visual guides or shared-end repairs."""
+    text = raw.decode("utf-8-sig")
+    ghosts = int(values.get("GHOST_NOTE_COUNT", 0))
+    score, repairs = repair_verified_chart(score, raw, lengths, chart)
+    meta = chart_metadata(score, lengths)
+    visual = False
+    if ghosts and not int(values.get("DAMAGE_NOTE_COUNT", 0)):
+        # Remove only SUS channel 9 (visual guides). Account for every ghost
+        # token and require identical ordered scoring, SP and fever timelines.
+        kept = []
+        count = 0
+        for line in text.splitlines():
+            channel = re.fullmatch(r"#\d{3}9[0-9a-z]{2}[0-9a-z]{4}:\s*((?:[0-9a-z]{2})+)\s*", line.strip(), re.I)
+            if channel:
+                count += sum(token != "00" for token in re.findall("..", channel.group(1)))
+            else:
+                kept.append(line)
+        if count == ghosts:
+            stripped, stripped_lengths = load_sus(StringIO("\n".join(kept) + "\n"))
+            stripped, _ = repair_verified_chart(stripped, raw, stripped_lengths, chart)
+            control = chart_metadata(stripped, stripped_lengths)
+            visual = all(control.get(field) == meta.get(field) for field in ("notes", "skills", "fever"))
+    try:
+        return validate_timeline(meta, chart, values, visual_guides_verified=visual), repairs
+    except ValueError as error:
+        if not str(error).startswith("parser long_end count differs") or repairs or not hasattr(score, "notes"):
+            raise
+        original_error = error
+    # A single width-matched flick marker at the shared tick/lane belongs
+    # to one end. All category counts, critical flags, times and markers must agree.
+    fixed, changes = repair_overlapping_flick_ends(score, text, lengths, strict=True)
+    if not changes:
+        raise original_error
+    result = chart_metadata(fixed, lengths)
+    def invariant(note):
+        kind, time = note
+        return kind.replace("long_flick_end", "long_end"), time
+    if ([invariant(note) for note in result["notes"]] != [invariant(note) for note in meta["notes"]]
+            or result["skills"] != meta["skills"] or result["fever"] != meta["fever"]):
+        raise ValueError("Shared flick repair changed timing, critical status or SP/Fever markers")
+    return validate_timeline(result, chart, values, visual_guides_verified=visual), changes
 
 
 def sync_chart_assets(commit: str, *, root: Path = ROOT) -> bool:
@@ -183,8 +228,7 @@ def sync_chart_assets(commit: str, *, root: Path = ROOT) -> bool:
         sus_path.write_bytes(raw)
         try:
             score, lengths = load_sus(sus_path)
-            score, repairs = repair_verified_chart(score, raw, lengths, chart)
-            metadata = validate_timeline(chart_metadata(score, lengths), chart, values)
+            metadata, repairs = verified_source_timeline(raw, score, lengths, chart, values, load_sus, chart_metadata)
         except (ValueError, AssertionError, KeyError, IndexError, ZeroDivisionError) as exc:
             chart["timelineUnavailable"] = f"{type(exc).__name__}: {exc}"
         else:

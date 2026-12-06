@@ -45,6 +45,10 @@ export const CARD_SKILL_SUPPORT_REGISTRY = Object.freeze({
         SKILL_CONTEXT.specialAdditional,
       ]),
     }),
+    LiveSkillTriggerType_LIVE_SKILL_TRIGGER_TYPE_DECK_LEADER_CHARACTER_GROUPING: Object.freeze({
+      requiredFields: Object.freeze(["characterGroupingId"]),
+      supportedContexts: Object.freeze([SKILL_CONTEXT.passive]),
+    }),
     LiveSkillTriggerType_LIVE_SKILL_TRIGGER_TYPE_DECK_CARD_CHARACTER_GROUPING: Object.freeze({
       requiredFields: Object.freeze(["threshold", "characterGroupingId"]),
       supportedContexts: Object.freeze([
@@ -66,7 +70,7 @@ export const CARD_SKILL_SUPPORT_REGISTRY = Object.freeze({
     }),
     LiveActiveSkillEffectType_LIVE_ACTIVE_SKILL_EFFECT_TYPE_SCORE_UP_EFFECT_UP_PERMIL_UP: Object.freeze({
       requiredFields: Object.freeze(["value"]),
-      supportedContexts: Object.freeze([SKILL_CONTEXT.specialPrimary, SKILL_CONTEXT.specialAdditional]),
+      supportedContexts: Object.freeze([SKILL_CONTEXT.activeAdditional, SKILL_CONTEXT.specialPrimary, SKILL_CONTEXT.specialAdditional]),
       scoreScope: SCORE_SCOPE.handled,
     }),
     LiveActiveSkillEffectType_LIVE_ACTIVE_SKILL_EFFECT_TYPE_LIVE_ACTIVE_SKILL_ACTIVATION_PROBABILITY_UP_PERMIL_UP: Object.freeze({

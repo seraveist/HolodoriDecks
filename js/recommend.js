@@ -148,7 +148,10 @@ function partialHeuristic(leader, selected, concept) {
   }
   for (const member of selected) {
     const passive = member.passive;
-    value += memberConditionProgress(passive?.condition, selected) * 2_400;
+    const passiveProgress = passive?.condition?.kind === "leaderGroup"
+      ? Number(leader.groupings?.has(passive.condition.value)) : memberConditionProgress(passive?.condition, selected);
+    value += passiveProgress * 2_400;
+    value += (member.active?.conditionalActiveSupport ?? 0) * memberConditionProgress(member.active?.condition, selected) * 80;
     if (passive?.additionalEffect && !sameStaticCondition(passive.condition, passive.additionalCondition)) {
       value += memberConditionProgress(passive.additionalCondition, selected) * 2_400;
     }
@@ -159,6 +162,11 @@ function partialHeuristic(leader, selected, concept) {
       const progress = condition?.kind === "life" ? Number(condition.threshold) <= 1000
         : memberConditionProgress(condition, selected);
       value += supportGain * progress * 80;
+    }
+  }
+  for (const effects of [leader.leader.primaryEffects, leader.leader.additionalEffects]) {
+    for (const item of effects.targeted ?? []) {
+      value += memberConditionProgress(item.target, selected) * item.value * 120;
     }
   }
   return value + conceptLeaderPotential(leader, concept) * 250;
@@ -505,7 +513,7 @@ export function optimizeOwnedDeck({
     let lowerBound = Infinity;
     let unitLowerBound = Infinity;
     let unitUpperBound = -Infinity;
-    for (const order of retainOrderBounds ? unitScoreOrders(members) : [members]) {
+    for (const order of retainOrderBounds ? unitScoreOrders(members, leader) : [members]) {
       const next = evaluate(order);
       evaluatedCount += 1;
       if (refinement) refinementEvaluatedCount += 1;

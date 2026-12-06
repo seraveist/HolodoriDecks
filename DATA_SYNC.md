@@ -34,6 +34,10 @@ The collection job runs on GitHub's standard `macos-15` runner. The [2026-09-30 
 
 Full candidate validation, PR publication and deployment use standard Ubuntu runners. CI regenerates the derived locale and chart data from the pinned Master to verify the committed files. Pages builds from that committed data. The manual `Check hosted sync network` workflow compares four hosted environments and reports blocked routes. Catalogue or integrity failures stop synchronization before publication.
 
+Changes to scoring support or the chart parser on main immediately request a fresh sync. The collector validates the installed chart parser fixtures on the macOS runner. An unsupported snapshot reports every affected card and skill before publication. Production smoke checks the content hashes and card/music IDs actually served by the public manifest.
+
+A previously rejected chart can qualify for Local Exact when removing every visual-guide token preserves all scoring notes, skill markers and fever timing, or when a shared endpoint has one matching flick marker and the repaired stream passes every Master category count and timing check. Damage notes and unverified SP layouts remain in Master fallback.
+
 ## Generated data flow
 
 ```text
