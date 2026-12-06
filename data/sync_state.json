@@ -8,11 +8,6 @@
     "ja": "9fcaad708b7ea0151738dd183db845f13cd9b598"
   },
   "changed_refs": [
-    "master_version",
-    "core_master_files",
-    "locale:ko",
-    "locale:en",
-    "locale:ja",
     "chart_assets"
   ],
   "counts": {
