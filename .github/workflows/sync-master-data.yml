@@ -1,6 +1,17 @@
 name: Sync Holodori master data
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'js/card-prepare.js'
+      - 'js/leader-support.js'
+      - 'js/skill-support.js'
+      - 'js/score.js'
+      - 'js/chart-score.js'
+      - 'js/unit-score.js'
+      - 'src/holodori_decksim/chart_*.py'
+      - '.github/workflows/sync-master-data.yml'
   workflow_dispatch:
     inputs:
       force:
@@ -180,7 +191,7 @@ jobs:
         if: steps.sync.outputs.changed == 'true'
         run: |
           python scripts/validate-generated-data.py --baseline /tmp/manifest-before.json
-          python -m pytest -q tests/test_sync.py tests/test_master_migration.py tests/test_chart_asset_sync.py tests/test_board_data.py
+          python -m pytest -q tests/test_sync.py tests/test_master_migration.py tests/test_chart_asset_sync.py tests/test_chart_parser_regression.py tests/test_board_data.py
 
       - name: Check scoring support before publishing a candidate
         if: steps.sync.outputs.changed == 'true'
@@ -199,6 +210,7 @@ jobs:
             exit 1
           fi
           cat "$RUNNER_TEMP/scoring-support.log"
+          node scripts/test-snowznow-scoring.mjs
 
       - name: Evaluate Master auto-merge safety
         id: gate

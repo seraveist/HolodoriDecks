@@ -1,4 +1,4 @@
-import { buildSongContext, songKernel, timelineSongProjection } from "./chart-score.js?v=1.3.1";
+import { buildSongContext, expectedSupportedMaximum, songKernel, timelineSongProjection } from "./chart-score.js?v=1.3.1";
 import { unitDisplayBonuses, UNIT_DISPLAY_MODEL, UNIT_SUPPORT_DISPLAY_MODEL, UNIT_DISPLAY_CONTEXT } from "./unit-score.js?v=1.3.1";
 import { resolveBoardProfile, boardStatBonuses } from "./board-score.js?v=1.3.1";
 
@@ -77,12 +77,14 @@ function distributeStats(card, parameterBaseValue, potential) {
   };
 }
 
-function conditionFromId(groupId) {
+export function conditionFromId(groupId) {
   const value = String(groupId ?? "");
   let match = value.match(/deck_card_attribute-attribute_(\d+)-(\d+)$/);
   if (match) return { kind: "attribute", value: Number(match[1]), count: Number(match[2]) };
   match = value.match(/deck_card_character_grouping-(.+)-(\d+)$/);
   if (match) return { kind: "group", value: match[1], count: Number(match[2]) };
+  match = value.match(/deck_leader_character_grouping-(.+)$/);
+  if (match) return { kind: "leaderGroup", value: match[1] };
   match = value.match(/combo_gte-(\d+)$/);
   if (match) return { kind: "combo", threshold: Number(match[1]) };
   match = value.match(/life_gte-(\d+)$/);
@@ -90,11 +92,14 @@ function conditionFromId(groupId) {
   return null;
 }
 
-function conditionFromTrigger(trigger) {
+export function conditionFromTrigger(trigger) {
   if (!trigger) return null;
   if (trigger.cardAttributeType) {
     const match = trigger.cardAttributeType.match(/ATTRIBUTE_(\d+)$/);
     return match ? { kind: "attribute", value: Number(match[1]), count: finite(trigger.threshold) } : null;
+  }
+  if (String(trigger.type).endsWith("_DECK_LEADER_CHARACTER_GROUPING")) {
+    return { kind: "leaderGroup", value: trigger.characterGroupingId };
   }
   if (trigger.characterGroupingId) {
     return { kind: "group", value: trigger.characterGroupingId, count: finite(trigger.threshold) };
@@ -158,7 +163,9 @@ function parseActive(skill, potential) {
     };
   }
   const baseScoreUp = permilValueFromId(level.liveActiveSkillEffectGroupId);
-  const conditionalScoreUp = permilValueFromId(level.additionalLiveActiveSkillEffectGroupId);
+  const additionalId = level.additionalLiveActiveSkillEffectGroupId || "";
+  const isSupport = additionalId.includes("score_up_effect_up");
+  const conditionalScoreUp = isSupport ? baseScoreUp : permilValueFromId(additionalId);
   return {
     level: finite(level.level, 1),
     interval: Math.max(0.001, finite(level.coolTimeMillisecond, 30000) / 1000),
@@ -166,6 +173,7 @@ function parseActive(skill, potential) {
     duration: Math.max(0, finite(level.effectDurationMillisecond) / 1000),
     baseScoreUp,
     conditionalScoreUp: conditionalScoreUp || baseScoreUp,
+    ...(isSupport && { conditionalActiveSupport: permilValueFromId(additionalId) }),
     activationCondition: conditionFromId(level.liveSkillTriggerGroupId),
     condition: conditionFromId(level.additionalLiveSkillTriggerGroupId),
     description: cleanDescription(level.description),
@@ -190,12 +198,15 @@ function parseSpecial(skill, potential) {
   };
 }
 
-function parseLeaderEffects(effects) {
+export function parseLeaderEffects(effects) {
   const parsed = { p: 0, t: 0, s: 0, support: 0 };
   for (const effect of effects ?? []) {
     const value = finite(effect.value) / 10;
     const type = String(effect.type ?? "");
-    if (type.includes("ALL_PARAMETER")) {
+    const target = targetFromEffectId(effect.liveSkillEffectTargetId);
+    if (target.kind === "group" && type.includes("ALL_PARAMETER")) {
+      (parsed.targeted ??= []).push({ target, value });
+    } else if (type.includes("ALL_PARAMETER")) {
       parsed.p += value;
       parsed.t += value;
       parsed.s += value;
@@ -253,7 +264,8 @@ function conditionCount(condition, members) {
   return 0;
 }
 
-function staticConditionState(condition, members) {
+function staticConditionState(condition, members, leader) {
+  if (condition?.kind === "leaderGroup") return leader?.groupings?.has(condition.value) ?? false;
   if (!condition) return true;
   if (["attribute", "group"].includes(condition.kind)) return conditionCount(condition, members) >= condition.count;
   return null;
@@ -288,7 +300,7 @@ function addEffects(target, source) {
   for (const key of ["p", "t", "s", "support"]) target[key] += finite(source?.[key]);
 }
 
-function passiveEvaluation(members) {
+function passiveEvaluation(members, leader) {
   const bonusRatesByMember = new Map(members.map((member) => [member.id, { p: 0, t: 0, s: 0 }]));
   const supportByMember = new Map(members.map((member) => [member.id, 0]));
   const activationRateByMember = new Map();
@@ -297,11 +309,11 @@ function passiveEvaluation(members) {
   for (const owner of members) {
     const passive = owner.passive;
     if (!passive) continue;
-    const active = staticConditionState(passive.condition, members) !== false;
+    const active = staticConditionState(passive.condition, members, leader) !== false;
     activeStates.push({ cardId: owner.id, active, label: active ? "활성" : "비활성" });
     const effects = [];
     if (active && passive.effect) effects.push(passive.effect);
-    if (passive.additionalEffect && staticConditionState(passive.additionalCondition, members) !== false) effects.push(passive.additionalEffect);
+    if (passive.additionalEffect && staticConditionState(passive.additionalCondition, members, leader) !== false) effects.push(passive.additionalEffect);
     for (const effect of effects) {
       const targets = eligibleTargets(effect.target, owner, members)
         // Observation C supports base-total selection for single-stat buffs.
@@ -418,6 +430,7 @@ function activeDetails(members, context, activationRateAveragePct, maximize = fa
       expectedActivations,
       coverage,
       scoreUpPct: resolvedActiveScore(active, members, context, maximize, allowCombo),
+      activeSupportPct: finite(active.conditionalActiveSupport) * dynamicConditionAvailability(active.condition, members, context, allowCombo),
     };
   });
 }
@@ -450,6 +463,7 @@ function unitScoreBonusBreakdown(members, passive, leaderSupportPct, maximize, a
       probability: active.probability, interval: active.interval, duration: active.duration,
       value: unitDisplayConditionMet(active.condition, members) ? active.conditionalScoreUp : active.baseScoreUp,
       support: passive.supportByMember[member.id] ?? 0,
+      activeSupport: unitDisplayConditionMet(active.condition, members) ? finite(active.conditionalActiveSupport) : 0,
       rate: board?.activationRatePct ?? 0,
       frequency: board?.activationFrequencyPct ?? 0,
       passiveRate: passive.activationRateByMember[member.id] ?? 0,
@@ -490,6 +504,10 @@ function exactSameIntervalExpected(group, liveDuration) {
 }
 
 function aggregateActiveScore(details, context) {
+  if (details.some(detail => detail.activeSupportPct > 0)) {
+    const { active } = uniformSongActiveEvaluation(details, context);
+    return { ...active, duplicateGroups: details.length - new Set(details.map(d => d.interval)).size };
+  }
   const independentPct = expectedMaximum(details, "coverage");
   const groups = new Map();
   for (const detail of details) {
@@ -656,19 +674,25 @@ function uniformSongActiveEvaluation(details, context) {
     .sort((a, b) => b.scoreUpPct - a.scoreUpPct);
   const coverage = details.map(() => 0);
   let correctedPct = 0;
+  const hasSupport = details.some(detail => detail.activeSupportPct > 0);
   for (const window of windows) {
     let noStronger = 1;
+    const events = [];
     for (const detail of sorted) {
       const count = window.counts[detail.index];
       const probability = count === 1 ? detail.effectiveProbability
         : count > 1 ? 1 - (1 - detail.effectiveProbability) ** count : 0;
-      correctedPct += window.weight * detail.scoreUpPct * probability * noStronger;
+      if (hasSupport && probability > 0) events.push({ ...detail, probability });
+      if (!hasSupport) correctedPct += window.weight * detail.scoreUpPct * probability * noStronger;
       coverage[detail.index] += window.weight * probability;
       noStronger *= 1 - probability;
     }
+    if (hasSupport) correctedPct += window.weight * expectedSupportedMaximum(events);
   }
   const resolved = details.map((detail, index) => ({ ...detail, coverage: coverage[index] }));
-  const independentPct = expectedMaximum(resolved, "coverage");
+  const independentPct = hasSupport
+    ? expectedSupportedMaximum(resolved.map(detail => ({ ...detail, probability: detail.coverage })))
+    : expectedMaximum(resolved, "coverage");
   return {
     details: resolved,
     active: { independentPct, correctedPct, collisionLossPct: Math.max(0, independentPct - correctedPct) },
@@ -811,15 +835,27 @@ function buildDeckComposition({ leader, members, separateRole = true, includePot
     t: total.t + member.stats.t,
     s: total.s + member.stats.s,
   }), { p: 0, t: 0, s: 0 });
-  const passive = passiveEvaluation(members);
+  const passive = passiveEvaluation(members, leader);
   const leaderEffects = { p: 0, t: 0, s: 0, support: 0 };
   if (primaryMet) addEffects(leaderEffects, leader.leader.primaryEffects);
   const additionalMet = primaryMet && allConditionsMet(leader.leader.additionalCondition, members);
   if (additionalMet) addEffects(leaderEffects, leader.leader.additionalEffects);
+  const targetedRates = new Map();
+  const applyTargets = (effects) => {
+    for (const { target, value } of effects?.targeted ?? []) {
+      const eligible = eligibleTargets(target, leader, members).sort((a, b) =>
+        (b.stats.p + b.stats.t + b.stats.s) - (a.stats.p + a.stats.t + a.stats.s));
+      for (const member of eligible.slice(0, target.count)) {
+        targetedRates.set(member.id, (targetedRates.get(member.id) ?? 0) + value);
+      }
+    }
+  };
+  if (primaryMet) applyTargets(leader.leader.primaryEffects);
+  if (additionalMet) applyTargets(leader.leader.additionalEffects);
   const leaderBonusStats = { p: 0, t: 0, s: 0 };
   for (const member of members) {
     for (const stat of ["p", "t", "s"]) {
-      leaderBonusStats[stat] += Math.ceil(member.stats[stat] * finite(leaderEffects[stat]) / 100);
+      leaderBonusStats[stat] += Math.ceil(member.stats[stat] * (finite(leaderEffects[stat]) + (targetedRates.get(member.id) ?? 0)) / 100);
     }
   }
   const boardStats = boardStatBonuses(members, normalizedAccountBonuses);
@@ -1048,7 +1084,7 @@ export function evaluateDeck({
 
 export function memberIntrinsicValue(member) {
   const parameter = member.stats.p + member.stats.t + member.stats.s;
-  const active = member.active.conditionalScoreUp || member.active.baseScoreUp;
+  const active = (member.active.conditionalScoreUp || member.active.baseScoreUp) * (1 + finite(member.active.conditionalActiveSupport) / 100);
   const uptime = member.active.probability * Math.min(member.active.duration / member.active.interval, 1);
   return parameter * (1 + active * uptime / 100);
 }
@@ -1074,7 +1110,7 @@ export function withBoardHeuristic(member, leader, accountBonuses, music = null)
 
 export function memberPotentialValue(member) {
   const parameter = member.stats.p + member.stats.t + member.stats.s;
-  const active = member.active.conditionalScoreUp || member.active.baseScoreUp;
+  const active = (member.active.conditionalScoreUp || member.active.baseScoreUp) * (1 + finite(member.active.conditionalActiveSupport) / 100);
   const uptime = Math.min(member.active.duration / member.active.interval, 1);
   return parameter * (1 + active * uptime / 100);
 }
@@ -1083,5 +1119,8 @@ export function leaderPotential(leader) {
   const effects = { p: 0, t: 0, s: 0, support: 0 };
   addEffects(effects, leader.leader.primaryEffects);
   addEffects(effects, leader.leader.additionalEffects);
-  return effects.p + effects.t + effects.s + effects.support * 1.5;
+  const targeted = [leader.leader.primaryEffects, leader.leader.additionalEffects]
+    .flatMap(group => group.targeted ?? [])
+    .reduce((sum, item) => sum + 3 * item.value * item.target.count / 5, 0);
+  return effects.p + effects.t + effects.s + effects.support * 1.5 + targeted;
 }

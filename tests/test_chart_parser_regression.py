@@ -190,3 +190,15 @@ def test_offline_audit_requires_the_pinned_installed_tool_revisions(monkeypatch)
     monkeypatch.setattr(module, "distribution", lambda name: WrongDistribution())
     with pytest.raises(ValueError, match="tool revision"):
         module.require_pinned_toolchain()
+
+def test_visual_guides_need_independent_stream_equivalence():
+    parser = pytest.importorskip("holodori.scores")
+    from holodori_decksim.chart_assets import verified_source_timeline
+    raw = sus_fixture(ghost=2)
+    values = headers(raw, "m9999", 9)
+    score, lengths = parser.load_sus(StringIO(raw.decode()))
+    result, _ = verified_source_timeline(raw, score, lengths, {**CHART, "difficulty": "EXPERT"}, values, parser.load_sus, parser.chart_metadata)
+    assert len(result["skills"]) == 5 and len(result["notes"]) == 9
+    with pytest.raises(ValueError, match="unsupported damage/ghost"):
+        verified_source_timeline(raw, score, lengths, {**CHART, "difficulty": "EXPERT"}, {**values, "GHOST_NOTE_COUNT": "3"},
+                                 parser.load_sus, parser.chart_metadata)

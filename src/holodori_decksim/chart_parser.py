@@ -27,7 +27,7 @@ def repair_verified_chart(score, raw, bar_lengths, chart):
     return repair_overlapping_flick_ends(score, raw.decode("utf-8-sig"), bar_lengths)
 
 
-def repair_overlapping_flick_ends(score, text, bar_lengths):
+def repair_overlapping_flick_ends(score, text, bar_lengths, *, strict=False):
     from sonolus_converters.holodori_sus.loader import _holodori_notes
     from sonolus_converters.sus.loader import _get_bars, TICKS_PER_BEAT
     from sonolus_converters.notes.slide import Slide, SlideEndPoint
@@ -64,6 +64,9 @@ def repair_overlapping_flick_ends(score, text, bar_lengths):
         matching = [end for end in group if round(end.size * 2) == marker.width]
         if not matching:
             continue  # no candidate repair without a width-matched endpoint
+        if strict and (len({getattr(end, "critical", None) for end in matching}) != 1
+                       or any(getattr(end, "direction", None) is None for end in group)):
+            continue
         selected = matching[0]  # stable original parser order for identical ends
         for end in group:
             end.direction = {1: "up", 3: "left", 4: "right"}[marker.type] if end is selected else None

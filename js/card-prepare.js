@@ -1,4 +1,4 @@
-import { prepareScoreCards as legacyPrepareScoreCards } from "./score.js?v=1.3.1";
+import { conditionFromId, conditionFromTrigger, parseLeaderEffects, prepareScoreCards as legacyPrepareScoreCards } from "./score.js?v=1.3.1";
 import {
   POTENTIAL_EFFECT_TYPE as POTENTIAL_TYPE,
   auditPotentialSupport,
@@ -63,31 +63,6 @@ function skillLevel(skill, requestedLevel) {
     ?? levels[0];
 }
 
-function conditionFromId(groupId) {
-  const value = String(groupId ?? "");
-  let match = value.match(/deck_card_attribute-attribute_(\d+)-(\d+)$/);
-  if (match) return { kind: "attribute", value: Number(match[1]), count: Number(match[2]) };
-  match = value.match(/deck_card_character_grouping-(.+)-(\d+)$/);
-  if (match) return { kind: "group", value: match[1], count: Number(match[2]) };
-  match = value.match(/combo_gte-(\d+)$/);
-  if (match) return { kind: "combo", threshold: Number(match[1]) };
-  match = value.match(/life_gte-(\d+)$/);
-  if (match) return { kind: "life", threshold: Number(match[1]) };
-  return null;
-}
-
-function conditionFromTrigger(trigger) {
-  if (!trigger) return null;
-  if (trigger.cardAttributeType) {
-    const match = String(trigger.cardAttributeType).match(/ATTRIBUTE_(\d+)$/);
-    return match ? { kind: "attribute", value: Number(match[1]), count: finite(trigger.threshold) } : null;
-  }
-  if (trigger.characterGroupingId) {
-    return { kind: "group", value: trigger.characterGroupingId, count: finite(trigger.threshold) };
-  }
-  return conditionFromId(trigger.groupId);
-}
-
 function conditionFromMaster(masterRefs, groupId) {
   const structured = masterRefs?.triggers?.[groupId] ?? [];
   return structured.map(conditionFromTrigger).find(Boolean) ?? conditionFromId(groupId);
@@ -123,7 +98,7 @@ function passiveEffects(masterRefs, groupId) {
 function scoreUpPct(masterRefs, groupId) {
   const effect = activeEffects(masterRefs, groupId)
     .find((row) => String(row?.type ?? "").includes("SCORE_UP_PERMIL_UP"));
-  return effectPct(effect) ?? permilValueFromId(groupId);
+  return effectPct(effect) ?? (String(groupId).includes("score_up_permil_up") ? permilValueFromId(groupId) : 0);
 }
 
 function parseActive(skill, requestedLevel, masterRefs) {
@@ -138,6 +113,7 @@ function parseActive(skill, requestedLevel, masterRefs) {
   const conditionalId = level.additionalLiveActiveSkillEffectGroupId ?? "";
   const baseScoreUp = scoreUpPct(masterRefs, baseId);
   const conditionalScoreUp = scoreUpPct(masterRefs, conditionalId);
+  const conditionalSupport = structuredSpecialPct(masterRefs, conditionalId, "SCORE_UP_EFFECT_UP");
   return {
     level: finite(level.level, 1),
     interval: Math.max(0.001, finite(level.coolTimeMillisecond, 30000) / 1000),
@@ -145,6 +121,7 @@ function parseActive(skill, requestedLevel, masterRefs) {
     duration: Math.max(0, finite(level.effectDurationMillisecond) / 1000),
     baseScoreUp,
     conditionalScoreUp: conditionalScoreUp || baseScoreUp,
+    ...(conditionalSupport && { conditionalActiveSupport: conditionalSupport }),
     activationCondition: conditionFromMaster(masterRefs, level.liveSkillTriggerGroupId),
     condition: conditionFromMaster(masterRefs, level.additionalLiveSkillTriggerGroupId),
     description: cleanDescription(level.description),
@@ -213,23 +190,6 @@ function parseSpecial(skill, requestedLevel, masterRefs) {
     condition: conditionFromMaster(masterRefs, level.additionalLiveSkillTriggerGroupId),
     description: cleanDescription(level.description),
   };
-}
-
-function parseLeaderEffects(effects) {
-  const parsed = { p: 0, t: 0, s: 0, support: 0 };
-  for (const effect of effects ?? []) {
-    const value = finite(effect.value) / 10;
-    const type = String(effect.type ?? "");
-    if (type.includes("ALL_PARAMETER")) {
-      parsed.p += value;
-      parsed.t += value;
-      parsed.s += value;
-    } else if (type.includes("PERFORMANCE")) parsed.p += value;
-    else if (type.includes("TECHNIQUE")) parsed.t += value;
-    else if (type.includes("SENSE")) parsed.s += value;
-    else if (type.includes("LIVE_ACTIVE_SKILL_EFFECT")) parsed.support += value;
-  }
-  return parsed;
 }
 
 function distributeStats(card, parameterBaseValue, parameterPermilUp) {

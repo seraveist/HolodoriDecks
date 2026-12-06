@@ -26,26 +26,17 @@ assert.deepEqual(
   "in-game Bijou Lv60 P/T/S fixture requires independent per-stat ceil rounding",
 );
 
-assert.equal(auditPotentialEffects(cards).length, 0, "unexpected CardPotential effect type");
 const leaderAudit = auditLeaderSupport(selectable);
-assert.equal(
-  leaderAudit.understood,
-  true,
-  `unsupported leader mechanics detected: ${JSON.stringify({
-    issues: leaderAudit.issues,
-    cards: leaderAudit.unknownCards.slice(0, 10),
-  })}`,
-);
-
 const skillAudit = auditCardSkillSupport(selectable, masterRefs);
-assert.equal(
-  skillAudit.understood,
-  true,
-  `unsupported card skill mechanics detected: ${JSON.stringify({
-    issues: skillAudit.issues.slice(0, 20),
-    cards: skillAudit.unknownCards.slice(0, 10),
-  })}`,
-);
+const unsupported = [
+  ...auditPotentialEffects(cards),
+  ...leaderAudit.unknownCards.map(card => ({ ...card, section: "leader" })),
+  ...skillAudit.unknownCards.map(card => ({ ...card, section: "member" })),
+];
+if (unsupported.length) {
+  for (const row of unsupported) console.error(JSON.stringify(row));
+  throw new Error(`Unsupported scoring mechanics in ${new Set(unsupported.map(row => row.cardId)).size} cards`);
+}
 
 const syntheticUnknownLeader = {
   trigger: [{ type: "LiveSkillTriggerType_FUTURE_UNKNOWN" }],
