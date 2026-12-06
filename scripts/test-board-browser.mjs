@@ -251,11 +251,12 @@ try{
   async function replaceFromAnotherTab(next){
     await evaluate(`localStorage.setItem(${JSON.stringify(boardKey)},${JSON.stringify(JSON.stringify(next))});window.dispatchEvent(new StorageEvent('storage',{key:${JSON.stringify(boardKey)},storageArea:localStorage}))`);
   }
-  await replaceFromAnotherTab({...savedBoard,memoryCount:51});
+  const unknownCount=(await read('memory-bonuses.json')).rows.at(-1).count+1;
+  await replaceFromAnotherTab({...savedBoard,memoryCount:unknownCount});
   assert.equal(await evaluate(`document.querySelectorAll('.recommendation-result-card').length`),0,'external board edit must invalidate results');
   await click('#auto-compose');
   await until(()=>evaluate(`document.body.textContent.includes('보드 설정을 계산에 적용하지 못했습니다')`),'unknown memory must block calculation');
-  assert.equal((await boardState()).memoryCount,51,'failed calculation must preserve inputs');
+  assert.equal((await boardState()).memoryCount,unknownCount,'failed calculation must preserve inputs');
   assert.equal(await evaluate(`document.querySelectorAll('.recommendation-result-card').length`),0);
   await replaceFromAnotherTab(savedBoard);
   await navigateBoard('chr-00002');

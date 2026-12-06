@@ -105,7 +105,9 @@ test('memory table, per-stat rounding, empty profile and changed profile cache',
   assert.equal(withMemory.detail.power.memory, expected);
   assert.equal(withMemory.overallPower - original.overallPower, expected);
   assert.equal(compile({ ...state, memoryCount: 50 }).memoryPct, 8);
-  assert.throws(() => compile({ ...state, memoryCount: 51 }), /BOARD_MEMORY_UNKNOWN/);
+  const last = catalog.memory.rows.at(-1);
+  assert.equal(compile({ ...state, memoryCount: last.count }).memoryPct, last.parameterPermil / 10);
+  assert.throws(() => compile({ ...state, memoryCount: last.count + 1 }), /BOARD_MEMORY_UNKNOWN/);
   const preparedComposition = prepareDeckComposition({ ...args, accountBonuses: bonuses });
   assert.deepEqual(evaluateDeck({ ...args, preparedComposition }), original, 'changed board invalidates prepared score');
   assert.deepEqual(boardStatBonuses([{ characterId: 'a', stats: { p: 101, t: 202, s: 303 } }], {

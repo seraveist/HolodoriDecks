@@ -191,10 +191,13 @@ def test_offline_audit_requires_the_pinned_installed_tool_revisions(monkeypatch)
     with pytest.raises(ValueError, match="tool revision"):
         module.require_pinned_toolchain()
 
-def test_visual_guides_need_independent_stream_equivalence():
+@pytest.mark.parametrize("encoded", [False, True])
+def test_visual_guides_need_independent_stream_equivalence(encoded):
     parser = pytest.importorskip("holodori.scores")
     from holodori_decksim.chart_assets import verified_source_timeline
     raw = sus_fixture(ghost=2)
+    if encoded:
+        raw = raw.replace(b"0009200001:11", b"0009200001:0x0A1105").replace(b"0019200001:21", b"0019200001:210x0b")
     values = headers(raw, "m9999", 9)
     score, lengths = parser.load_sus(StringIO(raw.decode()))
     result, _ = verified_source_timeline(raw, score, lengths, {**CHART, "difficulty": "EXPERT"}, values, parser.load_sus, parser.chart_metadata)
@@ -202,3 +205,19 @@ def test_visual_guides_need_independent_stream_equivalence():
     with pytest.raises(ValueError, match="unsupported damage/ghost"):
         verified_source_timeline(raw, score, lengths, {**CHART, "difficulty": "EXPERT"}, {**values, "GHOST_NOTE_COUNT": "3"},
                                  parser.load_sus, parser.chart_metadata)
+
+
+@pytest.mark.parametrize("grid", [False, True])
+def test_short_chart_sp_markers_match_both_independent_encodings(grid):
+    from holodori_decksim.chart_assets import short_chart_sp_slots
+    text = "#0000B:010xA002" if grid else "#SP_SKILL 000 0/4 1\n#SP_SKILL 000 1/4 2"
+    slots = short_chart_sp_slots(text, "m9999")
+    assert slots == [1, 2]
+    meta = valid_metadata()
+    meta["skills"] = meta["skills"][:2]
+    values = headers(sus_fixture(), "m9999", 9)
+    assert validate_timeline(meta, CHART, values, source_slots=slots)["sourceSpSlots"] == [1, 2]
+    with pytest.raises(ValueError, match="SP"):
+        validate_timeline(meta, CHART, values, source_slots=[1])
+    assert short_chart_sp_slots("", "m9999") == []
+    assert short_chart_sp_slots(text, "m0001") is None

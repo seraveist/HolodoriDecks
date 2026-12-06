@@ -33,7 +33,7 @@ export function runOptimization({
     ? Math.max(finalCount, exactShortlistSize(noteCount, ownedCardIds?.length ?? 0))
     : finalCount;
   const canExpandShortlist = Boolean(exactMusic?._chart?.metadata?.notes?.length
-    && exactMusic._chart.metadata.skills?.length && shortlistCount < MAX_RESULT_COUNT);
+    && Array.isArray(exactMusic._chart.metadata.skills) && shortlistCount < MAX_RESULT_COUNT);
 
   let result = optimizeOwnedDeck({
     preparedCards,
