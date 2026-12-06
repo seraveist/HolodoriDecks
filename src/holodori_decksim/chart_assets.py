@@ -166,18 +166,25 @@ def verified_source_timeline(raw, score, lengths, chart, values, load_sus, chart
         # Remove the pinned parser’s color-tagged guide channels. Account for every ghost
         # token and require identical ordered scoring, SP and fever timelines.
         kept = []
-        count = 0
+        kinds = Counter()
         for line in text.splitlines():
             channel = re.fullmatch(r"#\d{3}[0-9a-z]{2}[0-9a-zA-Z][0-9a-fA-F]{4}:\s*([0-9A-Za-z]+)", line.strip())
             if channel:
-                count += sum(cell[0] != "0" for cell in sus_cells(channel[1]))
+                kinds.update(cell[0] for cell in sus_cells(channel[1]) if cell[0] != "0")
             else:
                 kept.append(line)
-        if count == ghosts:
+        # The official ghost count includes starts (1), ends (2) and relays (3).
+        # Controls (4, 7) shape the curve and must still be present in the Guide.
+        count = sum(kinds[kind] for kind in "123")
+        guides = [note for note in score.notes if type(note).__name__ == "Guide"]
+        if (count == ghosts and set(kinds) <= set("12347")
+                and kinds["1"] == kinds["2"] == len(guides)
+                and sum(len(guide.midpoints) for guide in guides) == sum(kinds.values())):
             stripped, stripped_lengths = load_sus(StringIO("\n".join(kept) + "\n"))
             stripped, _ = repair_verified_chart(stripped, raw, stripped_lengths, chart)
             control = chart_metadata(stripped, stripped_lengths)
-            visual = all(control.get(field) == meta.get(field) for field in ("notes", "skills", "fever"))
+            visual = (not any(type(note).__name__ == "Guide" for note in stripped.notes)
+                      and all(control.get(field) == meta.get(field) for field in ("notes", "skills", "fever")))
     try:
         return validate_timeline(meta, chart, values, visual_guides_verified=visual, source_slots=source_slots), repairs
     except ValueError as error:
