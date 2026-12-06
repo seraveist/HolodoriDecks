@@ -229,7 +229,7 @@ def test_guide_controls_are_preserved_but_do_not_count_as_ghost_notes():
     raw = sus_fixture(ghost=3).replace(b"#0009200001:11", b"#0009200001:11413171")
     def evaluate(source):
         score, lengths = parser.load_sus(StringIO(source.decode()))
-        return verified_source_timeline(source, score, lengths, CHART, headers(source, "m9999", 9),
+        return verified_source_timeline(source, score, lengths, {**CHART, "difficulty": "EXPERT"}, headers(source, "m9999", 9),
                                         parser.load_sus, parser.chart_metadata)[0]
     assert len(evaluate(raw)["notes"]) == 9
     for invalid in (raw.replace(b"GHOST_NOTE_COUNT 3", b"GHOST_NOTE_COUNT 5"),
