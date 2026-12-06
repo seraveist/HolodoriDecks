@@ -10,7 +10,7 @@ on:
       - 'js/score.js'
       - 'js/chart-score.js'
       - 'js/unit-score.js'
-      - 'src/holodori_decksim/chart_*.py'
+      - 'src/holodori_decksim/*.py'
       - '.github/workflows/sync-master-data.yml'
   workflow_dispatch:
     inputs:

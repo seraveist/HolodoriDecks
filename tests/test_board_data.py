@@ -106,6 +106,19 @@ def test_board_gate_checks_semantics_not_just_counts(catalog):
     assert any('unknown' in reason for reason in board_change_reasons(b,changed,m,m))
 
 
+def test_memory_gate_allows_only_a_contiguous_extension_of_the_same_rate(catalog):
+    board, _ = catalog
+    base = {'rows': [{'count': n, 'parameterPermil': 30 + n} for n in range(1, 51)]}
+    rows = base['rows']
+    def gate(current):
+        return board_change_reasons(board, board, base, {'rows': current})
+    assert not gate(rows + [{'count': n, 'parameterPermil': 30 + n} for n in range(51, 171)])
+    assert gate(rows[:-1])
+    assert gate(rows[:-1] + [{'count': 50, 'parameterPermil': 81}])
+    assert gate(rows + [{'count': 52, 'parameterPermil': 82}])
+    assert gate(rows + [{'count': 51, 'parameterPermil': 82}])
+
+
 def test_normalizer_roundtrip_is_deterministic_and_does_not_mutate_inputs(catalog):
     b,m=catalog
     tables={
