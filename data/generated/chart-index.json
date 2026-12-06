@@ -1,9 +1,9 @@
 {
   "version": 1,
   "source_repository": "holodori-net/android-database",
-  "source_commit": "92c5edb60f41a57ea43b8f015a705f0a6ae49c18",
-  "chart_count": 984,
-  "exact_metadata_count": 238,
+  "source_commit": "9fcaad708b7ea0151738dd183db845f13cd9b598",
+  "chart_count": 1004,
+  "exact_metadata_count": 284,
   "stale_metadata_count": 0,
   "stale_metadata": [],
   "charts": {
@@ -8537,7 +8537,7 @@
       "normalNoteCount": 339,
       "maxComboCountRewardThreshold": 600,
       "chartHash": "d8650c327d3827d6434d2665f5c67127",
-      "metadataPath": null
+      "metadataPath": "./charts/m0332-HARD.json"
     },
     "m0332:EXPERT": {
       "musicId": "m0332",
@@ -8549,7 +8549,7 @@
       "normalNoteCount": 389,
       "maxComboCountRewardThreshold": 750,
       "chartHash": "35444810fec46cef69bf22342b7f4057",
-      "metadataPath": null
+      "metadataPath": "./charts/m0332-EXPERT.json"
     },
     "m0333:EASY": {
       "musicId": "m0333",
@@ -8645,7 +8645,7 @@
       "normalNoteCount": 338,
       "maxComboCountRewardThreshold": 600,
       "chartHash": "87e4f81f200893f7f8f0584fc87a3d7d",
-      "metadataPath": null
+      "metadataPath": "./charts/m0334-EXPERT.json"
     },
     "m0335:EASY": {
       "musicId": "m0335",
@@ -8693,7 +8693,7 @@
       "normalNoteCount": 561,
       "maxComboCountRewardThreshold": 950,
       "chartHash": "b16b007a69e1fa61f1f79a0de995ede3",
-      "metadataPath": null
+      "metadataPath": "./charts/m0335-EXPERT.json"
     },
     "m0336:EASY": {
       "musicId": "m0336",
@@ -8741,7 +8741,7 @@
       "normalNoteCount": 354,
       "maxComboCountRewardThreshold": 700,
       "chartHash": "1c4471f21fa2f9dc19caf7c057a20749",
-      "metadataPath": null
+      "metadataPath": "./charts/m0336-EXPERT.json"
     },
     "m0337:EASY": {
       "musicId": "m0337",
@@ -8885,7 +8885,7 @@
       "normalNoteCount": 223,
       "maxComboCountRewardThreshold": 800,
       "chartHash": "6724066ab1e877f9163da8227c4911fe",
-      "metadataPath": null
+      "metadataPath": "./charts/m0339-EXPERT.json"
     },
     "m0340:EASY": {
       "musicId": "m0340",
@@ -8981,7 +8981,7 @@
       "normalNoteCount": 464,
       "maxComboCountRewardThreshold": 750,
       "chartHash": "06db834c1bfdeba2568134625d28c361",
-      "metadataPath": null
+      "metadataPath": "./charts/m0341-EXPERT.json"
     },
     "m0342:EASY": {
       "musicId": "m0342",
@@ -9077,7 +9077,7 @@
       "normalNoteCount": 674,
       "maxComboCountRewardThreshold": 900,
       "chartHash": "1d7f7c11e4073f8f5c6be011f2dde0db",
-      "metadataPath": null
+      "metadataPath": "./charts/m0344-EXPERT.json"
     },
     "m0346:EASY": {
       "musicId": "m0346",
@@ -9221,7 +9221,7 @@
       "normalNoteCount": 423,
       "maxComboCountRewardThreshold": 700,
       "chartHash": "16c09e5e4d16e1d49eef2fe8c393447a",
-      "metadataPath": null
+      "metadataPath": "./charts/m0348-EXPERT.json"
     },
     "m0349:EASY": {
       "musicId": "m0349",
@@ -9353,7 +9353,7 @@
       "normalNoteCount": 218,
       "maxComboCountRewardThreshold": 400,
       "chartHash": "aee4a98df3d5ca92a34181a9950915d5",
-      "metadataPath": null
+      "metadataPath": "./charts/m0351-HARD.json"
     },
     "m0351:EXPERT": {
       "musicId": "m0351",
@@ -9401,7 +9401,7 @@
       "normalNoteCount": 321,
       "maxComboCountRewardThreshold": 500,
       "chartHash": "4b7f9316a20308813b2cbf8a7c3cb9d7",
-      "metadataPath": null
+      "metadataPath": "./charts/m0352-HARD.json"
     },
     "m0352:EXPERT": {
       "musicId": "m0352",
@@ -9497,7 +9497,7 @@
       "normalNoteCount": 245,
       "maxComboCountRewardThreshold": 450,
       "chartHash": "99930ac17143b6e9b9a0a9a4bc04a932",
-      "metadataPath": null
+      "metadataPath": "./charts/m0354-HARD.json"
     },
     "m0354:EXPERT": {
       "musicId": "m0354",
@@ -9509,7 +9509,7 @@
       "normalNoteCount": 368,
       "maxComboCountRewardThreshold": 750,
       "chartHash": "fe987b4dc43ff4b21a2802c65d87782a",
-      "metadataPath": null
+      "metadataPath": "./charts/m0354-EXPERT.json"
     },
     "m0357:EASY": {
       "musicId": "m0357",
@@ -9701,7 +9701,7 @@
       "normalNoteCount": 684,
       "maxComboCountRewardThreshold": 1000,
       "chartHash": "ce5774fdbf2ea2f40629569902e7850d",
-      "metadataPath": null
+      "metadataPath": "./charts/m0360-EXPERT.json"
     },
     "m0361:EASY": {
       "musicId": "m0361",
@@ -9977,7 +9977,7 @@
       "normalNoteCount": 377,
       "maxComboCountRewardThreshold": 650,
       "chartHash": "6cbf46329bed95923b6ef67bab6d93f8",
-      "metadataPath": null
+      "metadataPath": "./charts/m0367-HARD.json"
     },
     "m0367:EXPERT": {
       "musicId": "m0367",
@@ -10085,7 +10085,7 @@
       "normalNoteCount": 468,
       "maxComboCountRewardThreshold": 850,
       "chartHash": "6b67c51a23e5663dc87da0b3149d94d9",
-      "metadataPath": null
+      "metadataPath": "./charts/m0369-EXPERT.json"
     },
     "m0371:EASY": {
       "musicId": "m0371",
@@ -10325,7 +10325,7 @@
       "normalNoteCount": 265,
       "maxComboCountRewardThreshold": 650,
       "chartHash": "074b38413e6a7931a2cf9a264b2210ec",
-      "metadataPath": null
+      "metadataPath": "./charts/m0376-EXPERT.json"
     },
     "m0377:EASY": {
       "musicId": "m0377",
@@ -10373,7 +10373,7 @@
       "normalNoteCount": 264,
       "maxComboCountRewardThreshold": 800,
       "chartHash": "88559e3779e142d0cf7157ee2c8111f3",
-      "metadataPath": null
+      "metadataPath": "./charts/m0377-EXPERT.json"
     },
     "m0378:EASY": {
       "musicId": "m0378",
@@ -10409,7 +10409,7 @@
       "normalNoteCount": 346,
       "maxComboCountRewardThreshold": 600,
       "chartHash": "7783becc9b08b39c742cf0be362effa4",
-      "metadataPath": null
+      "metadataPath": "./charts/m0378-HARD.json"
     },
     "m0378:EXPERT": {
       "musicId": "m0378",
@@ -10517,7 +10517,7 @@
       "normalNoteCount": 523,
       "maxComboCountRewardThreshold": 800,
       "chartHash": "5cf10a9d1f58c85a53134d33e49eeb5d",
-      "metadataPath": null
+      "metadataPath": "./charts/m0384-EXPERT.json"
     },
     "m0385:EASY": {
       "musicId": "m0385",
@@ -10757,7 +10757,7 @@
       "normalNoteCount": 370,
       "maxComboCountRewardThreshold": 650,
       "chartHash": "a652cad77d4a9a307c70163cf3f1a49a",
-      "metadataPath": null
+      "metadataPath": "./charts/m0394-EXPERT.json"
     },
     "m0396:EASY": {
       "musicId": "m0396",
@@ -10805,7 +10805,7 @@
       "normalNoteCount": 256,
       "maxComboCountRewardThreshold": 700,
       "chartHash": "e456cc28228847e6798c5815c7617700",
-      "metadataPath": null
+      "metadataPath": "./charts/m0396-EXPERT.json"
     },
     "m0398:EASY": {
       "musicId": "m0398",
@@ -10841,7 +10841,7 @@
       "normalNoteCount": 153,
       "maxComboCountRewardThreshold": 700,
       "chartHash": "65f52ab3754128dda456d130aa2f140b",
-      "metadataPath": null
+      "metadataPath": "./charts/m0398-HARD.json"
     },
     "m0398:EXPERT": {
       "musicId": "m0398",
@@ -10949,7 +10949,7 @@
       "normalNoteCount": 459,
       "maxComboCountRewardThreshold": 900,
       "chartHash": "fc3db2493e1fe5df136e1b2b733f4a87",
-      "metadataPath": null
+      "metadataPath": "./charts/m0404-EXPERT.json"
     },
     "m0405:EASY": {
       "musicId": "m0405",
@@ -11143,6 +11143,150 @@
       "chartHash": "20c250c350350fc8bd4c974a1c6157e7",
       "metadataPath": "./charts/m0409-EXPERT.json"
     },
+    "m0410:EASY": {
+      "musicId": "m0410",
+      "difficulty": "EASY",
+      "difficultyType": 1,
+      "difficultyLevel": 1,
+      "chartAssetId": "chart_m0410_easy",
+      "fullComboNoteCount": 217,
+      "normalNoteCount": 43,
+      "maxComboCountRewardThreshold": 150,
+      "chartHash": "0f03c120265b66011e9cd901e48041d0",
+      "metadataPath": "./charts/m0410-EASY.json"
+    },
+    "m0410:NORMAL": {
+      "musicId": "m0410",
+      "difficulty": "NORMAL",
+      "difficultyType": 2,
+      "difficultyLevel": 9,
+      "chartAssetId": "chart_m0410_normal",
+      "fullComboNoteCount": 379,
+      "normalNoteCount": 127,
+      "maxComboCountRewardThreshold": 300,
+      "chartHash": "3add08ec860b8a69815cfe185a7937a0",
+      "metadataPath": "./charts/m0410-NORMAL.json"
+    },
+    "m0410:HARD": {
+      "musicId": "m0410",
+      "difficulty": "HARD",
+      "difficultyType": 3,
+      "difficultyLevel": 15,
+      "chartAssetId": "chart_m0410_hard",
+      "fullComboNoteCount": 614,
+      "normalNoteCount": 175,
+      "maxComboCountRewardThreshold": 500,
+      "chartHash": "89ff3588560e684824bfeeadc0decd28",
+      "metadataPath": "./charts/m0410-HARD.json"
+    },
+    "m0410:EXPERT": {
+      "musicId": "m0410",
+      "difficulty": "EXPERT",
+      "difficultyType": 4,
+      "difficultyLevel": 23,
+      "chartAssetId": "chart_m0410_expert",
+      "fullComboNoteCount": 664,
+      "normalNoteCount": 343,
+      "maxComboCountRewardThreshold": 550,
+      "chartHash": "4555997876f313b6d487cae24cce4934",
+      "metadataPath": "./charts/m0410-EXPERT.json"
+    },
+    "m0411:EASY": {
+      "musicId": "m0411",
+      "difficulty": "EASY",
+      "difficultyType": 1,
+      "difficultyLevel": 6,
+      "chartAssetId": "chart_m0411_easy",
+      "fullComboNoteCount": 330,
+      "normalNoteCount": 112,
+      "maxComboCountRewardThreshold": 250,
+      "chartHash": "e0172e7f6e720a7149adf6ab44a3c271",
+      "metadataPath": null
+    },
+    "m0411:NORMAL": {
+      "musicId": "m0411",
+      "difficulty": "NORMAL",
+      "difficultyType": 2,
+      "difficultyLevel": 14,
+      "chartAssetId": "chart_m0411_normal",
+      "fullComboNoteCount": 529,
+      "normalNoteCount": 252,
+      "maxComboCountRewardThreshold": 400,
+      "chartHash": "ddf1281d671e86ba8b82c028f193744e",
+      "metadataPath": null
+    },
+    "m0411:HARD": {
+      "musicId": "m0411",
+      "difficulty": "HARD",
+      "difficultyType": 3,
+      "difficultyLevel": 19,
+      "chartAssetId": "chart_m0411_hard",
+      "fullComboNoteCount": 729,
+      "normalNoteCount": 396,
+      "maxComboCountRewardThreshold": 600,
+      "chartHash": "c09f8823a6d60dc51079785797221e6d",
+      "metadataPath": null
+    },
+    "m0411:EXPERT": {
+      "musicId": "m0411",
+      "difficulty": "EXPERT",
+      "difficultyType": 4,
+      "difficultyLevel": 27,
+      "chartAssetId": "chart_m0411_expert",
+      "fullComboNoteCount": 1213,
+      "normalNoteCount": 633,
+      "maxComboCountRewardThreshold": 950,
+      "chartHash": "c6eafc9f56d79ad9b09c036fcb3944a3",
+      "metadataPath": null
+    },
+    "m0412:EASY": {
+      "musicId": "m0412",
+      "difficulty": "EASY",
+      "difficultyType": 1,
+      "difficultyLevel": 5,
+      "chartAssetId": "chart_m0412_easy",
+      "fullComboNoteCount": 324,
+      "normalNoteCount": 70,
+      "maxComboCountRewardThreshold": 250,
+      "chartHash": "264a095500a8e18e54c3ebac622dc71d",
+      "metadataPath": "./charts/m0412-EASY.json"
+    },
+    "m0412:NORMAL": {
+      "musicId": "m0412",
+      "difficulty": "NORMAL",
+      "difficultyType": 2,
+      "difficultyLevel": 10,
+      "chartAssetId": "chart_m0412_normal",
+      "fullComboNoteCount": 456,
+      "normalNoteCount": 109,
+      "maxComboCountRewardThreshold": 350,
+      "chartHash": "161115c335786bf764f321f279a47951",
+      "metadataPath": "./charts/m0412-NORMAL.json"
+    },
+    "m0412:HARD": {
+      "musicId": "m0412",
+      "difficulty": "HARD",
+      "difficultyType": 3,
+      "difficultyLevel": 19,
+      "chartAssetId": "chart_m0412_hard",
+      "fullComboNoteCount": 662,
+      "normalNoteCount": 211,
+      "maxComboCountRewardThreshold": 550,
+      "chartHash": "c309b17b1d07e83450bfc1c3ad590460",
+      "metadataPath": "./charts/m0412-HARD.json"
+    },
+    "m0412:EXPERT": {
+      "musicId": "m0412",
+      "difficulty": "EXPERT",
+      "difficultyType": 4,
+      "difficultyLevel": 26,
+      "chartAssetId": "chart_m0412_expert",
+      "fullComboNoteCount": 991,
+      "normalNoteCount": 347,
+      "maxComboCountRewardThreshold": 800,
+      "chartHash": "d00b165fd5cc5ced20b8a822edafd809",
+      "metadataPath": "./charts/m0412-EXPERT.json"
+    },
     "m0413:EASY": {
       "musicId": "m0413",
       "difficulty": "EASY",
@@ -11237,7 +11381,7 @@
       "normalNoteCount": 387,
       "maxComboCountRewardThreshold": 700,
       "chartHash": "70dbc47c759293f479e85e1978d427c2",
-      "metadataPath": null
+      "metadataPath": "./charts/m0459-EXPERT.json"
     },
     "m0462:EASY": {
       "musicId": "m0462",
@@ -11383,6 +11527,54 @@
       "chartHash": "8ad3680f19803518e6a9d50a6bc27d6a",
       "metadataPath": null
     },
+    "m0526:EASY": {
+      "musicId": "m0526",
+      "difficulty": "EASY",
+      "difficultyType": 1,
+      "difficultyLevel": 5,
+      "chartAssetId": "chart_m0526_easy",
+      "fullComboNoteCount": 369,
+      "normalNoteCount": 82,
+      "maxComboCountRewardThreshold": 300,
+      "chartHash": "3ab3c88a368047adf996a20d89cee0dc",
+      "metadataPath": "./charts/m0526-EASY.json"
+    },
+    "m0526:NORMAL": {
+      "musicId": "m0526",
+      "difficulty": "NORMAL",
+      "difficultyType": 2,
+      "difficultyLevel": 11,
+      "chartAssetId": "chart_m0526_normal",
+      "fullComboNoteCount": 577,
+      "normalNoteCount": 152,
+      "maxComboCountRewardThreshold": 450,
+      "chartHash": "f862c00e3f7dc52cca38a0bf20aa6187",
+      "metadataPath": "./charts/m0526-NORMAL.json"
+    },
+    "m0526:HARD": {
+      "musicId": "m0526",
+      "difficulty": "HARD",
+      "difficultyType": 3,
+      "difficultyLevel": 19,
+      "chartAssetId": "chart_m0526_hard",
+      "fullComboNoteCount": 792,
+      "normalNoteCount": 282,
+      "maxComboCountRewardThreshold": 650,
+      "chartHash": "bc3c39fcb8f793d99a0ebdcb79f6edff",
+      "metadataPath": "./charts/m0526-HARD.json"
+    },
+    "m0526:EXPERT": {
+      "musicId": "m0526",
+      "difficulty": "EXPERT",
+      "difficultyType": 4,
+      "difficultyLevel": 26,
+      "chartAssetId": "chart_m0526_expert",
+      "fullComboNoteCount": 1015,
+      "normalNoteCount": 451,
+      "maxComboCountRewardThreshold": 800,
+      "chartHash": "b0a0791391ee29dff598f07513caf6ec",
+      "metadataPath": "./charts/m0526-EXPERT.json"
+    },
     "m0527:EASY": {
       "musicId": "m0527",
       "difficulty": "EASY",
@@ -11465,7 +11657,7 @@
       "normalNoteCount": 239,
       "maxComboCountRewardThreshold": 500,
       "chartHash": "f54500b7d21d988203abc8e66408853e",
-      "metadataPath": null
+      "metadataPath": "./charts/m0528-HARD.json"
     },
     "m0528:EXPERT": {
       "musicId": "m0528",
@@ -11478,6 +11670,54 @@
       "maxComboCountRewardThreshold": 700,
       "chartHash": "124328a47c6abf92edd3a5cc183fcaf0",
       "metadataPath": "./charts/m0528-EXPERT.json"
+    },
+    "m0530:EASY": {
+      "musicId": "m0530",
+      "difficulty": "EASY",
+      "difficultyType": 1,
+      "difficultyLevel": 5,
+      "chartAssetId": "chart_m0530_easy",
+      "fullComboNoteCount": 377,
+      "normalNoteCount": 91,
+      "maxComboCountRewardThreshold": 300,
+      "chartHash": "5272d04c8aa954c1b6d246f4ce1e1dc7",
+      "metadataPath": "./charts/m0530-EASY.json"
+    },
+    "m0530:NORMAL": {
+      "musicId": "m0530",
+      "difficulty": "NORMAL",
+      "difficultyType": 2,
+      "difficultyLevel": 12,
+      "chartAssetId": "chart_m0530_normal",
+      "fullComboNoteCount": 483,
+      "normalNoteCount": 162,
+      "maxComboCountRewardThreshold": 400,
+      "chartHash": "934619dc3d01dd76e9ccb5a25e1d1365",
+      "metadataPath": "./charts/m0530-NORMAL.json"
+    },
+    "m0530:HARD": {
+      "musicId": "m0530",
+      "difficulty": "HARD",
+      "difficultyType": 3,
+      "difficultyLevel": 19,
+      "chartAssetId": "chart_m0530_hard",
+      "fullComboNoteCount": 960,
+      "normalNoteCount": 302,
+      "maxComboCountRewardThreshold": 750,
+      "chartHash": "925d3dcb94de0015e6922a30e3597188",
+      "metadataPath": "./charts/m0530-HARD.json"
+    },
+    "m0530:EXPERT": {
+      "musicId": "m0530",
+      "difficulty": "EXPERT",
+      "difficultyType": 4,
+      "difficultyLevel": 27,
+      "chartAssetId": "chart_m0530_expert",
+      "fullComboNoteCount": 1403,
+      "normalNoteCount": 388,
+      "maxComboCountRewardThreshold": 1100,
+      "chartHash": "4915827f6450bfbab57408f613dbac4f",
+      "metadataPath": null
     },
     "m0548:EASY": {
       "musicId": "m0548",
@@ -11765,7 +12005,7 @@
       "normalNoteCount": 285,
       "maxComboCountRewardThreshold": 750,
       "chartHash": "05b1e666328f6307589c4e01e1164aa0",
-      "metadataPath": null
+      "metadataPath": "./charts/m0726-EXPERT.json"
     },
     "m9999:EASY": {
       "musicId": "m9999",
@@ -11777,7 +12017,7 @@
       "normalNoteCount": 18,
       "maxComboCountRewardThreshold": 50,
       "chartHash": "dfce5cb4193a3e5490201c9f7c2d2c77",
-      "metadataPath": null
+      "metadataPath": "./charts/m9999-EASY.json"
     },
     "m9999:NORMAL": {
       "musicId": "m9999",
@@ -11789,7 +12029,7 @@
       "normalNoteCount": 29,
       "maxComboCountRewardThreshold": 100,
       "chartHash": "8e9fdbb3545362a4c708a041bcb0b9ad",
-      "metadataPath": null
+      "metadataPath": "./charts/m9999-NORMAL.json"
     },
     "m9999:HARD": {
       "musicId": "m9999",
@@ -11801,7 +12041,7 @@
       "normalNoteCount": 70,
       "maxComboCountRewardThreshold": 150,
       "chartHash": "c80cf700983e2f73f8589f34d6165200",
-      "metadataPath": null
+      "metadataPath": "./charts/m9999-HARD.json"
     },
     "m9999:EXPERT": {
       "musicId": "m9999",
@@ -11813,7 +12053,7 @@
       "normalNoteCount": 94,
       "maxComboCountRewardThreshold": 200,
       "chartHash": "f67e9f3a96a07f502bb5b3bbcabba854",
-      "metadataPath": null
+      "metadataPath": "./charts/m9999-EXPERT.json"
     }
   }
 }

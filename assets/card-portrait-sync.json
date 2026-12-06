@@ -245,6 +245,17 @@
       "unity_object_type": "Texture2D",
       "width": 2048
     },
+    "card-00030-5-uniq-0125-00": {
+      "asset_id": "00030-5-uniq-0125-00",
+      "catalog_entry": "img_card_full_00030-5-uniq-0125-00",
+      "catalog_object_name": "myOBhL",
+      "catalog_revision": 124,
+      "height": 1024,
+      "sha256": "039e06c1c811dc1b7598281615084403fd46b2475d48e7048d7c3f8251396781",
+      "unity_object": "img_card_full_00030-5-uniq-0125-00",
+      "unity_object_type": "Texture2D",
+      "width": 2048
+    },
     "card-00031-5-uniq-0105-00": {
       "asset_id": "00031-5-uniq-0105-00",
       "catalog_entry": "img_card_full_00031-5-uniq-0105-00",
@@ -328,6 +339,17 @@
       "height": 1024,
       "sha256": "9087c190b680454c2c0cb2946e85fc6632314025b61c87f125a53e83e68dad79",
       "unity_object": "img_card_full_00037-5-uniq-0086-00",
+      "unity_object_type": "Texture2D",
+      "width": 2048
+    },
+    "card-00037-5-uniq-0124-00": {
+      "asset_id": "00037-5-uniq-0124-00",
+      "catalog_entry": "img_card_full_00037-5-uniq-0124-00",
+      "catalog_object_name": "nNYQyq",
+      "catalog_revision": 124,
+      "height": 1024,
+      "sha256": "03e3d2366a9bb051ec320884859f0f543a262d5dcca752f96cd666b59b78b88d",
+      "unity_object": "img_card_full_00037-5-uniq-0124-00",
       "unity_object_type": "Texture2D",
       "width": 2048
     },
@@ -731,7 +753,7 @@
       "width": 768
     }
   },
-  "catalog_revision": 119,
+  "catalog_revision": 124,
   "source": "Holodori game Octo CDN",
   "tool_commit": "13f150fe9dfbd367be53e5ea1c0a4ceb258b74f2",
   "tool_repository": "HolodoriDB/holodori-asset-tools",
