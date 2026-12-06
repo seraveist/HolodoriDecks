@@ -1,14 +1,14 @@
 {
   "source_repository": "holodori-net/android-database",
-  "source_commit": "92c5edb60f41a57ea43b8f015a705f0a6ae49c18",
+  "source_commit": "9fcaad708b7ea0151738dd183db845f13cd9b598",
   "source_format": "android-database-v1",
   "contract_commit": "571bde69d60210e76ca723ecdcf326f2fdd96a1b",
   "contract_sha256": "397d8301fbc6fe7f2f826c48f6259364ef3773145e18dd94a716e4b7a2fd546b",
-  "master_version": "98c733bd600f31ff29c85939f9d3515879b2c4255f22b533e9075d58f8477bdc",
+  "master_version": "e3c663d672b9f9f8eeb87eec60115f4ce37bc4de43ff405fcd1557242395dd54",
   "character_count": 62,
-  "card_count": 213,
-  "music_count": 246,
-  "leader_card_count": 213,
+  "card_count": 215,
+  "music_count": 251,
+  "leader_card_count": 215,
   "board_schema_version": 1,
   "board_counts": {
     "characters": 54,
@@ -22,28 +22,28 @@
     "connect_levels": 46,
     "connect_ranges": 20,
     "related_skills": 2,
-    "memory_thresholds": 50
+    "memory_thresholds": 170
   },
   "raden_card_count": 4,
   "raden_leader_card_count": 4,
   "locales": {
     "ko": {
       "repository": "holodori-net/android-database",
-      "commit": "92c5edb60f41a57ea43b8f015a705f0a6ae49c18",
+      "commit": "9fcaad708b7ea0151738dd183db845f13cd9b598",
       "suffix": "Kor",
       "language": "kor",
       "format": "android-database-v1"
     },
     "en": {
       "repository": "holodori-net/android-database",
-      "commit": "92c5edb60f41a57ea43b8f015a705f0a6ae49c18",
+      "commit": "9fcaad708b7ea0151738dd183db845f13cd9b598",
       "suffix": "Eng",
       "language": "eng",
       "format": "android-database-v1"
     },
     "ja": {
       "repository": "holodori-net/android-database",
-      "commit": "92c5edb60f41a57ea43b8f015a705f0a6ae49c18",
+      "commit": "9fcaad708b7ea0151738dd183db845f13cd9b598",
       "suffix": "Jpn",
       "language": "jpn",
       "format": "android-database-v1"
