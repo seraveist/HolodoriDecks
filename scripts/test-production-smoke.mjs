@@ -7,7 +7,7 @@ const productionUrl = process.env.PRODUCTION_URL || "https://holosims.net/";
 const deploymentSha = String(process.env.DEPLOYMENT_SHA || "").trim();
 const base = new URL(productionUrl);
 const canonicalOrigin = new URL(process.env.PRODUCTION_CANONICAL_URL || "https://holosims.net/").origin;
-const knownPortrait = "card-00010-5-uniq-0069-00";
+const portraitIds = new Set(["card-00010-5-uniq-0069-00"]);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 if (!deploymentSha) throw new Error("DEPLOYMENT_SHA is required");
@@ -92,6 +92,11 @@ for (const name of ["cards", "music"]) {
   const rows = name === "cards" ? decodeCards(payload) : payload;
   const expected = JSON.parse(await readFile(new URL(`../data/generated/${name}.json`, import.meta.url), "utf8"));
   assert.deepEqual(rows.map(row => row.id), expected.map(row => row.id));
+  if (name === "cards") {
+    const latest = expected.filter(card => Number(card.rarity) >= 4)
+      .sort((a, b) => b.order - a.order).slice(0, 4);
+    for (const card of latest) portraitIds.add(card.id);
+  }
 }
 
 const dataResponse = await request(withRevision("/js/data.js"));
@@ -114,11 +119,24 @@ assert.equal(cardsResponse.ok, true, `cards.js request failed: ${cardsResponse.s
 const cardsJs = await cardsResponse.text();
 assert.ok(cardsJs.includes("dataset.cardAssetRevision"), "card portrait revision hook missing in production");
 
-const portraitResponse = await request(withRevision(`/assets/cards/${knownPortrait}.webp`));
-assert.equal(portraitResponse.ok, true, `known card portrait request failed: ${portraitResponse.status}`);
-const portrait = Buffer.from(await portraitResponse.arrayBuffer());
-assert.ok(portrait.length > 12, "known card portrait is empty");
-assert.equal(portrait.subarray(0, 4).toString("ascii"), "RIFF");
-assert.equal(portrait.subarray(8, 12).toString("ascii"), "WEBP");
+for (const id of portraitIds) {
+  const path = `assets/cards/${id}.webp`;
+  let expected;
+  try {
+    expected = await readFile(new URL(`../${path}`, import.meta.url));
+  } catch (error) {
+    if (error.code !== "ENOENT" || id === "card-00010-5-uniq-0069-00") throw error;
+    console.log(`[production-art] pending portrait sync: ${id}`);
+    continue;
+  }
+  const response = await request(withRevision(`/${path}`));
+  assert.ok(response.ok, `portrait request failed: ${id} HTTP ${response.status}`);
+  const portrait = Buffer.from(await response.arrayBuffer());
+  assert.ok(portrait.length > 12);
+  assert.equal(portrait.subarray(0, 4).toString("ascii"), "RIFF");
+  assert.equal(portrait.subarray(8, 12).toString("ascii"), "WEBP");
+  assert.ok(portrait.equals(expected), `production portrait differs from checkout: ${id}`);
+  console.log(`[production-art] ${id} · ${portrait.length} bytes verified`);
+}
 
 console.log(`[production-smoke] OK ${base.origin} · ${deploymentSha.slice(0, 12)} · cards=${manifest.card_count} songs=${manifest.music_count}`);

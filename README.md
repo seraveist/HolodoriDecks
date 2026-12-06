@@ -142,19 +142,11 @@ Estimated
   → 난이도별 노트 밀도 추정
 ```
 
-현재 snapshot (2026-09-08):
-
-- 악곡: 199
-- Master 난이도별 채보: 796
-- Local Exact 파일: 1 (`m0049 / EXPERT`)
-- 현재 Master와 호환되는 Runtime Exact: **699 / 796**
-- Runtime source에서 사용 불가로 기록된 채보: 25 (현재 전체 Master 796개 중 호환되지 않는 나머지 항목까지 모두 센 값은 아님)
-
-`chart-index.json`의 `exact_metadata_count`는 저장소에 직접 포함된 **Local Exact 파일만** 계산합니다. Runtime Exact 커버리지는 `data/generated/exact-runtime-index.json`의 `runtimeExactCount`를 사용합니다.
+운영 중인 카드·악곡 수와 Master 버전은 [운영 manifest](https://holosims.net/data/generated/manifest.json)에서 확인할 수 있습니다. [채보 인덱스](data/generated/chart-index.json)의 `metadataPath`가 있는 키와 [Runtime Exact 인덱스](data/generated/exact-runtime-index.json)의 `charts` 키를 합치고 중복을 제거하면 정밀 채보 수가 됩니다. 정밀 시간축이 없는 난이도는 Master 노트 수로 계산합니다.
 
 ### Runtime Exact 안전장치
 
-Runtime Exact는 699개의 변환 timeline JSON을 이 저장소에 bulk-publish하지 않습니다. 약 0.28MB의 range index만 포함하며 사용자가 선택한 채보 객체만 가져옵니다.
+Runtime Exact는 고정된 외부 채보 데이터의 범위 인덱스를 사용합니다. 사용자가 선택한 채보 객체만 가져옵니다.
 
 사용 전 다음을 검증합니다.
 
