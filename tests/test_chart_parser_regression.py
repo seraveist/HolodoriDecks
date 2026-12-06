@@ -221,3 +221,18 @@ def test_short_chart_sp_markers_match_both_independent_encodings(grid):
         validate_timeline(meta, CHART, values, source_slots=[1])
     assert short_chart_sp_slots("", "m9999") == []
     assert short_chart_sp_slots(text, "m0001") is None
+
+
+def test_guide_controls_are_preserved_but_do_not_count_as_ghost_notes():
+    parser = pytest.importorskip("holodori.scores")
+    from holodori_decksim.chart_assets import verified_source_timeline
+    raw = sus_fixture(ghost=3).replace(b"#0009200001:11", b"#0009200001:11413171")
+    def evaluate(source):
+        score, lengths = parser.load_sus(StringIO(source.decode()))
+        return verified_source_timeline(source, score, lengths, {**CHART, "difficulty": "EXPERT"}, headers(source, "m9999", 9),
+                                        parser.load_sus, parser.chart_metadata)[0]
+    assert len(evaluate(raw)["notes"]) == 9
+    for invalid in (raw.replace(b"GHOST_NOTE_COUNT 3", b"GHOST_NOTE_COUNT 5"),
+                    raw.replace(b"11413171", b"11613171")):
+        with pytest.raises(ValueError, match="unsupported damage/ghost"):
+            evaluate(invalid)
