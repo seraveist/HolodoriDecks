@@ -1,4 +1,5 @@
-import { evaluateDeck, prepareDeckComposition } from "./score.js?v=1.3.1";
+import { orderIndependentTargets } from "./search-order-bounds.js";
+import { evaluateDeck, prepareDeckComposition, prepareScoringAccount } from "./score.js?v=1.3.1";
 import { ORDER_REFERENCE, ORDER_REFERENCE_MUSIC } from "./order-reference.js?v=1.3.1";
 
 const finite = (value, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback;
@@ -23,7 +24,7 @@ function compareOrders(left, right, generic) {
     || compareResults(left, right);
 }
 
-function compositionKey(result) {
+export function compositionKey(result) {
   const leaderId = result?.members?.[0] ?? "";
   const memberIds = result?.members?.slice?.(1, 6) ?? [];
   return `${leaderId}::${[...memberIds].sort().join("|")}`;
@@ -101,24 +102,26 @@ export function optimizeRecommendationOrders({
     if (generic && Number.isFinite(result.orderScoreUpperBound)
       && orderedCandidates.length >= resultCount) {
       const cutoff = [...orderedCandidates].sort(compareResults)[resultCount - 1];
-      if (result.orderScoreUpperBound < cutoff.rankingValue
-        || (result.orderScoreUpperBound === cutoff.rankingValue
-          && result.orderUnitUpperBound <= cutoff.score.unitScore)) continue;
+      if (result.orderScoreUpperBound < cutoff.rankingValue) continue;
     }
     const leader = preparedCards.get(result.members[0]);
     if (!leader) continue;
     const selectedMemberIds = orderableMemberIds(result);
     if (selectedMemberIds.length !== 5 || new Set(selectedMemberIds).size !== 5) continue;
+    const selectedMembers = selectedMemberIds.map(id => preparedCards.get(id));
+    if (selectedMembers.some(member => !member)) continue;
+    // Only share stat and passive calculations when changing slot order cannot
+    // change a capped target. The song projection always receives the actual order.
+    const scoringAccount = prepareScoringAccount(accountBonuses, leader, orderMusic);
+    const sharedComposition = orderIndependentTargets(selectedMembers, leader)
+      ? prepareDeckComposition({ leader, members: selectedMembers, separateRole, accountBonuses, scoringAccount }) : null;
     let best = null;
 
     for (const memberIds of permutations(selectedMemberIds)) {
       const members = memberIds.map((id) => preparedCards.get(id));
       if (members.some((member) => !member)) continue;
 
-      // Passive target selection can be order-sensitive when target stats tie.
-      // Rebuild the composition for every permutation; reusing the composition
-      // prepared for the first order leaks its passive target map into later orders.
-      const preparedComposition = prepareDeckComposition({ leader, members, separateRole, accountBonuses });
+      const preparedComposition = sharedComposition ?? prepareDeckComposition({ leader, members, separateRole, accountBonuses, scoringAccount });
       if (!preparedComposition) continue;
 
       const score = evaluateDeck({
@@ -130,7 +133,7 @@ export function optimizeRecommendationOrders({
         playMode,
         separateRole,
         evaluationTarget: generic ? "potential" : simulationTarget,
-        preparedComposition,
+        preparedComposition, scoringAccount,
       });
       evaluatedCount += 1;
       if (!score) continue;
@@ -142,7 +145,6 @@ export function optimizeRecommendationOrders({
           ? finite(simulationTarget === "potential" ? score.potentialUnitScore : score.unitScore)
           : rankingValue(score, simulationTarget),
         _orderPotential: generic ? score.potentialRankingScore : null,
-        _preparedComposition: preparedComposition,
         ...(generic ? { orderEvaluation: {
           basis: "reference",
           referenceId: ORDER_REFERENCE.id,
@@ -160,7 +162,7 @@ export function optimizeRecommendationOrders({
   }
 
   const dedupedCandidates = dedupeRecommendationResults(orderedCandidates);
-  const finalResults = dedupedCandidates.slice(0, Math.max(1, resultCount)).map((result) => {
+  const finalResults = dedupedCandidates.map((result) => {
     const leader = preparedCards.get(result.members[0]);
     const members = result.members.slice(1).map((id) => preparedCards.get(id));
     const score = evaluateDeck({
@@ -173,15 +175,14 @@ export function optimizeRecommendationOrders({
       separateRole,
       includeDiagnostics: true,
       evaluationTarget: "both",
-      preparedComposition: result._preparedComposition,
     });
-    const { _preparedComposition, _orderPotential, ...publicResult } = result;
+    const { _orderPotential, ...publicResult } = result;
     return {
       ...publicResult,
       score,
       rankingValue: rankingValue(score, simulationTarget),
     };
-  }).sort(compareResults);
+  }).sort(compareResults).slice(0, Math.max(1, resultCount));
 
   if (!finalResults.length) return recommendation;
   return {

@@ -109,6 +109,18 @@ try {
   assert.equal(HangingWorker.instances.length, 1);
   assert.equal(HangingWorker.instances[0].terminated, true, "timed-out Worker should terminate before fallback result is used");
 
+  const checkpoint = { ok: true, results: [{ rankingValue: 123 }], searchComplete: false };
+  const updates = [];
+  const interrupted = runOptimizationAsync({}, { timeoutMs: 1000, onProgress: row => updates.push(row) });
+  const partialWorker = HangingWorker.instances.at(-1);
+  for (const listener of partialWorker.listeners.get("message")) {
+    listener({ data: { id: partialWorker.message.id, ok: true, progress: true, result: checkpoint } });
+  }
+  assert.deepEqual(updates, [checkpoint]);
+  assert.equal(partialWorker.terminated, false);
+  assert.equal(await interrupted, checkpoint);
+  assert.equal(partialWorker.terminated, true);
+
   for (const event of ["error", "message"]) {
     const promise = runOptimizationAsync({});
     const worker = HangingWorker.instances.at(-1);

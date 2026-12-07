@@ -819,16 +819,17 @@ function normalizeAccountBonuses(accountBonuses = null, leader = null, music = n
   };
 }
 
-function accountBonusKey(accountBonuses, leader = null) {
-  const normalized = normalizeAccountBonuses(accountBonuses, leader);
-  return JSON.stringify(normalized);
+// A search uses one immutable account snapshot. Resolve each leader/song once.
+export function prepareScoringAccount(accountBonuses, leader, music = null) {
+  const unit = normalizeAccountBonuses(accountBonuses, leader);
+  return { unit, key: JSON.stringify(unit), song: music ? normalizeAccountBonuses(accountBonuses, leader, music) : unit };
 }
 
-function buildDeckComposition({ leader, members, separateRole = true, includePotential = true, accountBonuses = null }) {
+function buildDeckComposition({ leader, members, separateRole = true, includePotential = true, accountBonuses = null, scoringAccount = null }) {
   if (!leader || members.length !== 5 || members.some((member) => !member)) return null;
   if (separateRole && members.some((member) => member.characterId === leader.characterId)) return null;
 
-  const normalizedAccountBonuses = normalizeAccountBonuses(accountBonuses, leader);
+  const normalizedAccountBonuses = scoringAccount?.unit ?? normalizeAccountBonuses(accountBonuses, leader);
   const primaryMet = allConditionsMet(leader.leader.primaryCondition, members);
   const baseStats = members.reduce((total, member) => ({
     p: total.p + member.stats.p,
@@ -918,7 +919,7 @@ function buildDeckComposition({ leader, members, separateRole = true, includePot
   return {
     potentialComputed: includePotential,
     unitBonusModel: leaderEffects.support > 0 ? UNIT_SUPPORT_DISPLAY_MODEL : UNIT_DISPLAY_MODEL,
-    accountBonusKey: accountBonusKey(normalizedAccountBonuses),
+    accountBonusKey: scoringAccount?.key ?? JSON.stringify(normalizedAccountBonuses),
     accountBonuses: normalizedAccountBonuses,
     primaryMet,
     baseStats,
@@ -967,8 +968,8 @@ function withActiveModifiers(members, passive) {
   });
 }
 
-export function prepareDeckComposition({ leader, members, separateRole = true, accountBonuses = null }) {
-  return buildDeckComposition({ leader, members, separateRole, includePotential: true, accountBonuses });
+export function prepareDeckComposition(options) {
+  return buildDeckComposition(options);
 }
 
 export function evaluateDeck({
@@ -982,24 +983,25 @@ export function evaluateDeck({
   evaluationTarget = "both",
   accountBonuses = null,
   preparedComposition = null,
+  scoringAccount = null,
 }) {
   const needPotential = evaluationTarget !== "score";
-  const requestedAccountBonusKey = accountBonusKey(accountBonuses, leader);
+  scoringAccount ??= prepareScoringAccount(accountBonuses, leader, music);
   let composition = preparedComposition;
   if (!composition
     || (needPotential && !composition.potentialComputed)
-    || composition.accountBonusKey !== requestedAccountBonusKey) {
+    || composition.accountBonusKey !== scoringAccount.key) {
     composition = buildDeckComposition({
       leader,
       members,
       separateRole,
       includePotential: needPotential,
-      accountBonuses,
+      accountBonuses, scoringAccount,
     });
   }
   if (!composition) return null;
 
-  const songBonuses = music ? normalizeAccountBonuses(accountBonuses, leader, music) : composition.accountBonuses;
+  const songBonuses = scoringAccount.song;
   const adjustedMembers = withActiveModifiers(members, composition.passive);
   const songMembers = music ? adjustedMembers.map(member => {
     const board = songBonuses.memberBoards[member.characterId];

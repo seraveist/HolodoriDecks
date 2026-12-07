@@ -276,7 +276,14 @@ async function start() {
       separateRole: state.separateRole,
       hasExactOrder,
       resultCount: RESULT_COUNT,
-    }, { signal: request.signal });
+    }, {
+      signal: request.signal,
+      onProgress: partial => {
+        if (!optimizationSession.isCurrent(request) || recommendationSignature(store.getState()) !== signature) return;
+        lastRecommendation = { ...partial, signature };
+        renderResult(data, store.getState(), lastRecommendation);
+      },
+    });
 
     // Only the request that is still current may touch button/status/result UI.
     if (!optimizationSession.finish(request)) return false;

@@ -108,7 +108,7 @@ function rankingValue(score, target) {
 
 const allCombinations = combinations(rows, 5);
 assert.equal(allCombinations.length, 252);
-assert.ok(allCombinations.length > 30, "fixture must actually prune stage-one candidates");
+assert.ok(allCombinations.length > 30, "fixture must exceed the old shortlist");
 
 for (const simulationTarget of ["score", "potential"]) {
   const staged = runOptimization({
@@ -126,9 +126,9 @@ for (const simulationTarget of ["score", "potential"]) {
     resultCount: 1,
   });
   assert.equal(staged.ok, true);
-  assert.equal(staged.stageOneShortlistCount, 30);
+  assert.equal(staged.stageOneShortlistCount, allCombinations.length);
   assert.equal(staged.orderOptimization.mode, "exact");
-  assert.equal(staged.orderOptimization.shortlistedCount, 30);
+  assert.equal(staged.orderOptimization.shortlistedCount, allCombinations.length);
 
   let exhaustiveBest = -Infinity;
   for (const combination of allCombinations) {

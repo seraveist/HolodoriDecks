@@ -57,7 +57,7 @@ function hasDuplicateMemberCharacters(members) {
   return new Set(keys).size !== keys.length;
 }
 
-function combinationCountByCharacter(rows, selected, cap = Number.MAX_SAFE_INTEGER) {
+export function combinationCountByCharacter(rows, selected, cap = Number.MAX_SAFE_INTEGER) {
   if (selected < 0) return 0;
   if (selected === 0) return 1;
   const variantCounts = new Map();
@@ -77,7 +77,7 @@ function combinationCountByCharacter(rows, selected, cap = Number.MAX_SAFE_INTEG
   return Math.min(cap, Math.round(ways[selected]));
 }
 
-function forEachCombination(rows, size, callback, fixedMembers = []) {
+export function forEachCombination(rows, size, callback, fixedMembers = []) {
   if (size === 0) {
     callback([]);
     return 1;
@@ -120,7 +120,7 @@ function memberConditionProgress(condition, selected) {
   return Math.min(matched, condition.count) / Math.max(1, condition.count);
 }
 
-function conceptMemberValue(member, concept) {
+export function conceptMemberValue(member, concept) {
   if (member._boardHeuristic?.[concept] != null) return member._boardHeuristic[concept];
   if (concept === "potential") return memberPotentialValue(member);
   const stat = CONCEPT_STAT[concept];
@@ -141,7 +141,7 @@ function optimisticSpecialSupport(special) {
   return Math.max(Number(special?.support) || 0, Number(special?.conditionalSupport) || 0);
 }
 
-function partialHeuristic(leader, selected, concept) {
+export function partialHeuristic(leader, selected, concept) {
   let value = selected.reduce((sum, member) => sum + conceptMemberValue(member, concept), 0);
   for (const condition of leader.leader.primaryCondition) {
     value += memberConditionProgress(condition, selected) * 24_000;
@@ -185,7 +185,7 @@ function memberRarity(member) {
   return Number.isFinite(rarity) && rarity > 0 ? rarity : 5;
 }
 
-function memberMatchesStaticCondition(member, condition) {
+export function memberMatchesStaticCondition(member, condition) {
   if (condition?.kind === "attribute") return member.attribute === condition.value;
   if (condition?.kind === "group") return member.groupings.has(condition.value);
   return false;
@@ -407,6 +407,53 @@ function keepTopResults(results, candidate, limit) {
   results.sort(compareResults);
 }
 
+export function deckSearchSpace({ preparedCards, ownedCardIds, currentMembers, lockedSlots, separateRole = true }) {
+  // Selection/import order is not a search signal. Use the catalog's stable
+  // order and set semantics so toggling ownership cannot change the beam path.
+  const ownedIds = new Set(ownedCardIds);
+  const owned = [...preparedCards.values()].filter((card) => ownedIds.has(card.id));
+  const locked = Array.from({ length: 6 }, (_, index) => Boolean(lockedSlots?.[index] && currentMembers?.[index]));
+  const fixedMemberIdList = currentMembers.slice(1, 6).filter((id, index) => locked[index + 1] && id);
+  const fixedMemberIds = new Set(fixedMemberIdList);
+  const fixedMembers = fixedMemberIdList.map((id) => preparedCards.get(id)).filter(Boolean);
+  const fixedMemberCharacters = new Set(fixedMembers.map(memberCharacterKey));
+  const fixedLeader = locked[0] ? preparedCards.get(currentMembers[0]) : null;
+
+  if (owned.length < 6) {
+    return { ok: false, reason: "리더 1장과 멤버 5장을 구성하려면 보유 카드가 최소 6장 필요합니다." };
+  }
+
+  if (fixedMembers.length !== fixedMemberIdList.length || fixedMemberIdList.some(id => !ownedIds.has(id))
+    || (locked[0] && (!fixedLeader || !ownedIds.has(fixedLeader.id) || fixedMemberIds.has(fixedLeader.id)))) {
+    return { ok: false, reason: "고정 프리셋을 만족하는 유효한 편성을 찾지 못했습니다." };
+  }
+  if (fixedMemberIds.size !== fixedMemberIdList.length) {
+    return { ok: false, reason: "같은 카드를 멤버 슬롯에 두 번 고정할 수 없습니다." };
+  }
+  if (hasDuplicateMemberCharacters(fixedMembers)) {
+    return { ok: false, reason: "같은 홀로멤의 다른 카드를 멤버 슬롯에 동시에 고정할 수 없습니다." };
+  }
+  if (separateRole && fixedLeader && fixedMembers.some((card) => card.characterId === fixedLeader.characterId)) {
+    return { ok: false, reason: "리더/멤버 분리 조건 때문에 고정 리더와 같은 홀로멤을 멤버로 사용할 수 없습니다." };
+  }
+
+  const leaders = fixedLeader
+    ? [fixedLeader]
+    : owned.filter((card) => !fixedMemberIds.has(card.id));
+  if (!leaders.length) {
+    return { ok: false, reason: "리더로 사용할 수 있는 보유 카드가 없습니다." };
+  }
+  const need = 5 - fixedMembers.length;
+  if (need < 0) return { ok: false, reason: "고정 멤버가 5장을 초과했습니다." };
+  function memberPool(leader) {
+    if (separateRole && fixedMembers.some(member => member.characterId === leader.characterId)) return [];
+    return owned.filter(card => card.id !== leader.id && !fixedMemberIds.has(card.id)
+      && !fixedMemberCharacters.has(memberCharacterKey(card))
+      && (!separateRole || card.characterId !== leader.characterId));
+  }
+  return { ok: true, owned, locked, leaders, fixedMembers, fixedMemberIdList, fixedMemberIds, fixedLeader, need, memberPool };
+}
+
 export function optimizeOwnedDeck({
   preparedCards,
   accountBonuses = null,
@@ -429,39 +476,9 @@ export function optimizeOwnedDeck({
     ? simulationTarget
     : "score";
   let normalizedExactCaseLimit = Math.max(1, Math.round(Number(exactCaseLimit) || EXACT_CASE_LIMIT));
-  // Selection/import order is not a search signal. Use the catalog's stable
-  // order and set semantics so toggling ownership cannot change the beam path.
-  const ownedIds = new Set(ownedCardIds);
-  const owned = [...preparedCards.values()].filter((card) => ownedIds.has(card.id));
-  const locked = Array.from({ length: 6 }, (_, index) => Boolean(lockedSlots?.[index] && currentMembers?.[index]));
-  const fixedMemberIdList = currentMembers.slice(1, 6).filter((id, index) => locked[index + 1] && id);
-  const fixedMemberIds = new Set(fixedMemberIdList);
-  const fixedMembers = fixedMemberIdList.map((id) => preparedCards.get(id)).filter(Boolean);
-  const fixedMemberCharacters = new Set(fixedMembers.map(memberCharacterKey));
-  const fixedLeader = locked[0] ? preparedCards.get(currentMembers[0]) : null;
-
-  if (owned.length < 6) {
-    return { ok: false, reason: "리더 1장과 멤버 5장을 구성하려면 보유 카드가 최소 6장 필요합니다." };
-  }
-
-  if (fixedMemberIds.size !== fixedMemberIdList.length) {
-    return { ok: false, reason: "같은 카드를 멤버 슬롯에 두 번 고정할 수 없습니다." };
-  }
-  if (hasDuplicateMemberCharacters(fixedMembers)) {
-    return { ok: false, reason: "같은 홀로멤의 다른 카드를 멤버 슬롯에 동시에 고정할 수 없습니다." };
-  }
-  if (separateRole && fixedLeader && fixedMembers.some((card) => card.characterId === fixedLeader.characterId)) {
-    return { ok: false, reason: "리더/멤버 분리 조건 때문에 고정 리더와 같은 홀로멤을 멤버로 사용할 수 없습니다." };
-  }
-
-  let leaders = fixedLeader
-    ? [fixedLeader]
-    : owned.filter((card) => !fixedMemberIds.has(card.id));
-  if (!leaders.length) {
-    return { ok: false, reason: "리더로 사용할 수 있는 보유 카드가 없습니다." };
-  }
-  const need = 5 - fixedMembers.length;
-  if (need < 0) return { ok: false, reason: "고정 멤버가 5장을 초과했습니다." };
+  const space = deckSearchSpace({ preparedCards, ownedCardIds, currentMembers, lockedSlots, separateRole });
+  if (!space.ok) return space;
+  const { locked, leaders, fixedMembers, fixedMemberIdList, need } = space;
   // Bound the cost of the entire request, not just each individual leader.
   normalizedExactCaseLimit = Math.min(normalizedExactCaseLimit,
     Math.max(1, Math.floor(exactTotalCaseLimit / leaders.length)));
@@ -571,10 +588,7 @@ export function optimizeOwnedDeck({
 
   for (const leader of leaders) {
     if (separateRole && fixedMembers.some((member) => member.characterId === leader.characterId)) continue;
-    const rawMemberPool = owned.filter((card) => card.id !== leader.id
-      && !fixedMemberIds.has(card.id)
-      && !fixedMemberCharacters.has(memberCharacterKey(card))
-      && (!separateRole || card.characterId !== leader.characterId))
+    const rawMemberPool = space.memberPool(leader)
       .map(card => withBoardHeuristic(card, leader, accountBonuses, music));
     if (rawMemberPool.length < need) continue;
 

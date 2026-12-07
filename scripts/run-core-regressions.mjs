@@ -23,6 +23,7 @@ const tests = [
   "scripts/test-collision-choice.mjs",
   "scripts/test-exact-global-search.mjs",
   "scripts/test-exact-pruning.mjs",
+  "scripts/test-top-five-search.mjs",
   "scripts/test-beam-search.mjs",
   "scripts/test-exact-runtime-source.mjs",
   "scripts/test-master-source.mjs",
