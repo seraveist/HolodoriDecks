@@ -36,8 +36,7 @@ assert.ok(exactShortlistSize(2_022, 50) >= 12);
 assert.ok(exactShortlistSize(700, 50) > 10);
 console.log(`exact global-search regression: ${best}, shortlist ${shortlist}`);
 
-// A large tie at the window boundary expands the shortlist without redoing
-// the composition search. A clear score separation keeps the original budget.
+// All small legal spaces are refined, including decks outside the old window.
 {
   const fixed = rows.slice(0, 4);
   const replacements = Array.from({ length: 26 }, (_, index) => member(`R${index}`, 60, 100, 10));
@@ -50,13 +49,13 @@ console.log(`exact global-search regression: ${best}, shortlist ${shortlist}`);
     searchMusic, exactMusic, difficulty: "EXPERT", playMode: "manual", resultCount: 5,
   });
   const tied = run(cards);
-  assert.equal(tied.shortlistExpanded, true);
+  assert.equal(tied.searchComplete, true);
   assert.equal(tied.stageOneShortlistCount, 26);
   assert.equal(tied.orderOptimization.evaluatedCount, 26 * 120);
   assert.equal(tied.results.length, 5);
   const separated = run(cards.map((row, index) =>
     index >= 5 && index < 10 ? { ...row, stats: { p: 5000, t: 5000, s: 5000 } } : row));
-  assert.equal(separated.shortlistExpanded, false);
-  assert.equal(separated.stageOneShortlistCount, 24);
-  assert.equal(separated.orderOptimization.evaluatedCount, 24 * 120);
+  assert.equal(separated.searchComplete, true);
+  assert.equal(separated.stageOneShortlistCount, 26);
+  assert.equal(separated.orderOptimization.evaluatedCount, 26 * 120);
 }

@@ -4,12 +4,13 @@ export async function runOptimizationAsync(payload, {
   preferWorker = true,
   timeoutMs = 120_000,
   signal = null,
+  onProgress,
 } = {}) {
   if (signal?.aborted) return { ok: false, cancelled: true };
   if (!preferWorker) {
     const { runOptimization } = await import("./optimizer-core.js?v=1.3.1");
     if (signal?.aborted) return { ok: false, cancelled: true };
-    return runOptimization(payload);
+    return runOptimization(payload, { onProgress });
   }
   const failed = () => ({ ok: false, reason: "계산을 완료하지 못했습니다. 다시 시도해 주세요." });
   if (typeof Worker === "undefined") return failed();
@@ -22,6 +23,8 @@ export async function runOptimizationAsync(payload, {
   const id = ++requestId;
   return await new Promise((resolve) => {
     let settled = false;
+    let latest = null;
+    const budget = Math.max(1_000, Number(timeoutMs) || 120_000);
     let timer = null;
     const cancel = () => finish({ ok: false, cancelled: true });
     const finish = (result) => {
@@ -37,12 +40,17 @@ export async function runOptimizationAsync(payload, {
         cancel();
         return;
       }
-      finish(failed());
+      finish(latest ?? failed());
     };
     worker.addEventListener("message", (event) => {
       if (event.data?.id !== id || settled) return;
       if (!event.data?.ok) {
         fail();
+        return;
+      }
+      if (event.data.progress) {
+        latest = event.data.result;
+        onProgress?.(latest);
         return;
       }
       finish(event.data.result);
@@ -51,9 +59,9 @@ export async function runOptimizationAsync(payload, {
     signal?.addEventListener?.("abort", cancel, { once: true });
     // A deadline ends this request. Never restart the same expensive search on
     // the UI thread while a worker is still computing it.
-    timer = setTimeout(fail, Math.max(1_000, Number(timeoutMs) || 120_000));
+    timer = setTimeout(fail, budget);
     try {
-      worker.postMessage({ id, payload });
+      worker.postMessage({ id, payload, budget });
     } catch {
       fail();
     }

@@ -1,7 +1,7 @@
 // Unit scores can change with order only when a capped passive target has a
 // tie in base total parameters. Enumerate those relative orders before pruning;
 // the final representative still uses the existing full 120-order comparison.
-export function unitScoreOrders(members, leader) {
+function tiedTargetPowers(members, leader) {
   const power = (member) => member.stats.p + member.stats.t + member.stats.s;
   const tiedPowers = new Set();
   const targets = members.flatMap(owner => [owner.passive?.effect?.target, owner.passive?.additionalEffect?.target]);
@@ -20,6 +20,16 @@ export function unitScoreOrders(members, leader) {
       tiedPowers.add(power(eligible[count]));
     }
   }
+  return tiedPowers;
+}
+
+export function orderIndependentTargets(members, leader) {
+  return tiedTargetPowers(members, leader).size === 0;
+}
+
+export function unitScoreOrders(members, leader) {
+  const power = member => member.stats.p + member.stats.t + member.stats.s;
+  const tiedPowers = tiedTargetPowers(members, leader);
   if (!tiedPowers.size) return [members];
   let orders = [members];
   for (const total of tiedPowers) {
