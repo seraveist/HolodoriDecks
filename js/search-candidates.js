@@ -185,23 +185,44 @@ export function exploreCore(state, core, goal, propose) {
   }
 }
 
-export function visitNeighbors(results, states, space, options, visit, pairs = false) {
+function eligibleFor(state, members, space) {
+  return members.every(card => space.fixedMemberIds.has(card.id) || state.byId.has(card.id));
+}
+
+export function* singleCardExchanges(state, states, space, members, role) {
+  if (role === "leader") {
+    for (const other of states) {
+      if (eligibleFor(other, members, space)) yield [other.leader, members];
+    }
+    return;
+  }
+  for (const [slot, old] of members.entries()) {
+    if (space.fixedMemberIds.has(old.id)) continue;
+    const core = members.filter((_, index) => index !== slot);
+    for (const replacement of available(state.pool, core)) {
+      const next = members.slice();
+      next[slot] = replacement;
+      yield [state.leader, next];
+    }
+  }
+}
+
+export function visitNeighbors(results, states, space, options, visit, pairs = false, expired = () => false) {
   const stateById = new Map(states.map(state => [state.leader.id, state]));
   for (const result of results) {
+    if (expired()) return;
     const [leaderId, ...ids] = result.members;
     const state = stateById.get(leaderId);
     const members = ids.map(id => options.preparedCards.get(id));
     const flexible = members.filter(c => !space.fixedMemberIds.has(c.id));
-    const eligibleFor = (other, core) => core.every(c => space.fixedMemberIds.has(c.id) || other.byId.has(c.id));
     if (!pairs) {
-      for (const other of states) if (eligibleFor(other, members)) visit(other.leader, members);
-      for (const old of flexible) {
-        const core = members.filter(c => c !== old);
-        for (const c of available(state.pool, core)) visit(state.leader, [...core, c]);
+      for (const role of ["leader", "member"]) {
+        for (const [leader, next] of singleCardExchanges(state, states, space, members, role)) visit(leader, next);
       }
       continue;
     }
     forEachCombination(flexible, 2, removed => {
+      if (expired()) return;
       const core = members.filter(c => !removed.includes(c));
       fillCore(state, core, options.simulationTarget, ms => visit(state.leader, ms));
     });
@@ -209,7 +230,8 @@ export function visitNeighbors(results, states, space, options, visit, pairs = f
     for (const old of flexible) {
       const core = members.filter(c => c !== old);
       for (const other of states) {
-        if (other === state || !eligibleFor(other, core)) continue;
+        if (expired()) return;
+        if (other === state || !eligibleFor(other, core, space)) continue;
         const { shortlist } = partners(other, core, options.simulationTarget);
         for (const c of shortlist) visit(other.leader, [...core, c]);
       }
