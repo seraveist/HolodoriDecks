@@ -4,6 +4,7 @@ import { compositionKey, dedupeRecommendationResults, optimizeRecommendationOrde
 import { evaluateDeck, prepareDeckComposition, prepareScoringAccount } from "./score.js?v=1.3.1";
 import { unitScoreOrders } from "./search-order-bounds.js";
 import { exploreCore, leaderCores, leaderSeeds, prepareLeaderPools, remainingDecks, visitNeighbors } from "./search-candidates.js?v=1.3.1";
+import { recheckFinalists } from "./finalist-exchanges.js?v=1.3.1";
 
 const UNIT_EXHAUSTIVE_LIMIT = 120_000;
 const SONG_NOTE_BUDGET = 40_000_000;
@@ -30,7 +31,12 @@ export function runOptimization(payload, { onProgress, deadline = Infinity } = {
   let best = [], evaluations = 0, orderCount = 0, orderInfo, lastReport = 0, complete = false;
   let guaranteed = [];
   const cutoff = () => guaranteed.length === limit ? guaranteed[limit - 1] : -Infinity;
-  const done = () => best.length >= Math.min(limit, total) && performance.now() >= deadline;
+  // Leave a small part of a finite hybrid search for the actual finalists.
+  // The worker and the client still share the original request's hard deadline.
+  const reserveMs = Math.min(6000, exactMusic ? 1200 + 3 * noteCount : 1000,
+    Math.max(0, deadline - performance.now()) * 0.08);
+  let stageDeadline = exhaustive ? deadline : deadline - reserveMs;
+  const done = () => best.length >= Math.min(limit, total) && performance.now() >= stageDeadline;
   function snapshot() {
     return { ok: true, results: best, members: best[0].members, score: best[0].score, simulationTarget,
       searchMode: complete ? "exact" : "hybrid", searchComplete: complete,
@@ -61,6 +67,7 @@ export function runOptimization(payload, { onProgress, deadline = Infinity } = {
       const key = compositionKey(row);
       if (verified.has(key)) continue;
       verified.add(key);
+      pending.delete(key);
       batch.push(row);
       if (batch.length === ORDER_BATCH) flush();
     }
@@ -149,7 +156,7 @@ export function runOptimization(payload, { onProgress, deadline = Infinity } = {
   // They provide additional starting decks, never an upper bound on unseen decks.
   if (space.owned.length <= 80 && !done()) {
     const baseline = optimizeOwnedDeck({ ...options, music: searchMusic, resultCount: exactMusic ? MAX_RESULT_COUNT : limit,
-      exactTotalCaseLimit: UNIT_EXHAUSTIVE_LIMIT, retainOrderBounds: !exactMusic });
+      exactTotalCaseLimit: UNIT_EXHAUSTIVE_LIMIT, retainOrderBounds: !exactMusic, deadline: stageDeadline - 250 });
     if (baseline.ok) {
       evaluations += baseline.evaluatedCount;
       rank(baseline.results);
@@ -173,7 +180,7 @@ export function runOptimization(payload, { onProgress, deadline = Infinity } = {
   publish(true);
 
   if (!done()) {
-    visitNeighbors(best, states, space, options, propose, true);
+    visitNeighbors(best, states, space, options, propose, true, done);
     refine(window);
   }
 
@@ -212,8 +219,34 @@ export function runOptimization(payload, { onProgress, deadline = Infinity } = {
   }
   if (extra.length) rank(extra);
   if (!exactMusic && !done()) refine();
-  // Only an exhausted space earns exact status.
   if (exactMusic && !done()) refine(window * 2);
+
+  stageDeadline = deadline;
+  publish(true);
+  if (!done()) {
+    const songAccounts = new Map();
+    recheckFinalists({ states, space, preparedCards, verified, getBest: () => best, expired: done,
+      tryAlternateOrders: Boolean(exactMusic),
+      scoreOrder(leader, members) {
+        if (!exactMusic) return propose(leader, members);
+        if (!songAccounts.has(leader.id)) {
+          songAccounts.set(leader.id, prepareScoringAccount(options.accountBonuses, leader, exactMusic));
+        }
+        const score = evaluateDeck({ leader, members, music: exactMusic, evaluationTarget: simulationTarget,
+          separateRole: options.separateRole, playMode: options.playMode, difficulty: options.difficulty,
+          scoringAccount: songAccounts.get(leader.id) });
+        evaluations++;
+        return recommendationValue(score, simulationTarget);
+      },
+      confirm(row) {
+        const previous = best;
+        rank([row]);
+        // Preserve each improvement even if the client watchdog fires during the next deck.
+        if (best.some((result, index) => result !== previous[index])) publish(true);
+      },
+    });
+  }
+  // Only an exhausted space earns exact status.
   complete = exactMusic ? verified.size === total : seen.size === total && !pending.size;
   return snapshot();
 }

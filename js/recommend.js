@@ -469,6 +469,7 @@ export function optimizeOwnedDeck({
   exactCaseLimit = EXACT_CASE_LIMIT,
   exactTotalCaseLimit = Infinity,
   retainOrderBounds = false,
+  deadline = Infinity,
 }) {
   const normalizedResultCount = Math.max(1, Math.min(MAX_RESULT_COUNT, Number(resultCount) || DEFAULT_RESULT_COUNT));
   retainOrderBounds = retainOrderBounds && !music;
@@ -503,7 +504,9 @@ export function optimizeOwnedDeck({
   let orderCutoff = -Infinity;
   let lastPrunedCutoff = -Infinity;
 
+  const expired = () => Number.isFinite(deadline) && performance.now() >= deadline;
   const evaluateFill = (leader, fill, refinement = false) => {
+    if (expired()) return;
     const memberSlotIds = composeMemberIds(fixedMemberIdList, fill);
     const members = memberSlotIds.map((id) => preparedCards.get(id)).filter(Boolean);
     if (members.length !== 5 || hasDuplicateMemberCharacters(members)) return;
@@ -587,6 +590,7 @@ export function optimizeOwnedDeck({
   };
 
   for (const leader of leaders) {
+    if (expired()) break;
     if (separateRole && fixedMembers.some((member) => member.characterId === leader.characterId)) continue;
     const rawMemberPool = space.memberPool(leader)
       .map(card => withBoardHeuristic(card, leader, accountBonuses, music));
@@ -623,7 +627,7 @@ export function optimizeOwnedDeck({
 
   const exploreReplacements = (state, anchorCount) => {
     const { leader, rawMemberPool } = state;
-    for (let round = 0; round < REFINE_LOCAL_ROUNDS; round += 1) {
+    for (let round = 0; round < REFINE_LOCAL_ROUNDS && !expired(); round += 1) {
       const anchors = [...(leaderCandidateResults.get(leader.id) ?? [])].slice(0, anchorCount);
       const before = evaluatedCount;
       for (const anchor of anchors) {
@@ -645,6 +649,7 @@ export function optimizeOwnedDeck({
   // which leaders receive the wider, more expensive beam pass.
   let exploredLeaderCount = 0;
   for (const state of leaderSearchState.values()) {
+    if (expired()) break;
     if (state.leaderExact && !state.shouldPrune) continue;
     exploredLeaderCount += 1;
     exploreReplacements(state, EXPLORE_LOCAL_ANCHORS);
@@ -657,6 +662,7 @@ export function optimizeOwnedDeck({
   let refinedLeaderCount = 0;
 
   for (const leaderId of refineLeaderIds) {
+    if (expired()) break;
     const state = leaderSearchState.get(leaderId);
     if (!state || (state.leaderExact && !state.shouldPrune)) continue;
     const { leader, rawMemberPool, memberPool } = state;
@@ -713,6 +719,7 @@ export function optimizeOwnedDeck({
     }
   }
   for (const state of leaderSearchState.values()) {
+    if (expired()) break;
     if (state.leaderExact && !state.shouldPrune) continue;
     const eligible = new Set(state.rawMemberPool.map((member) => member.id));
     for (const fill of sharedFills.values()) {
@@ -758,7 +765,7 @@ export function optimizeOwnedDeck({
     score: results[0].score,
     simulationTarget: normalizedSimulationTarget,
     evaluatedCount,
-    searchMode: beamLeaderCount === 0 && prunedLeaderCount === 0
+    searchMode: expired() ? "hybrid" : beamLeaderCount === 0 && prunedLeaderCount === 0
       ? "exact"
       : exactLeaderCount === 0 ? "beam" : "hybrid",
     fixedCount: locked.filter(Boolean).length,
