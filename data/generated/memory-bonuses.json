@@ -2,8 +2,8 @@
   "format": "holodori-memory-bonuses",
   "version": 1,
   "source_repository": "holodori-net/android-database",
-  "source_commit": "afd86a2f4c3d4ebd788ab64a250de274f6ee3de3",
-  "master_version": "92db6503322b911e6941052ec66d4a10bcc753f3cdb11889c7c7efc90989c78c",
+  "source_commit": "f7bab8d80cdb8b314000979c4b6f7e2008233e80",
+  "master_version": "f3183ebf39419e79f16f3aed9b85300922023160b207dc90f12c39e8a4314f99",
   "rows": [
     {
       "count": 1,

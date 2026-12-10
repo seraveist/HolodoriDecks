@@ -1,8 +1,8 @@
 {
   "repository": "holodori-net/android-database",
   "ref": "main",
-  "commit": "afd86a2f4c3d4ebd788ab64a250de274f6ee3de3",
-  "master_version": "92db6503322b911e6941052ec66d4a10bcc753f3cdb11889c7c7efc90989c78c",
+  "commit": "f7bab8d80cdb8b314000979c4b6f7e2008233e80",
+  "master_version": "f3183ebf39419e79f16f3aed9b85300922023160b207dc90f12c39e8a4314f99",
   "normalizerVersion": 4,
   "format": "android-database-v1",
   "contract_commit": "571bde69d60210e76ca723ecdcf326f2fdd96a1b",
@@ -10,21 +10,21 @@
   "locales": {
     "ko": {
       "repository": "holodori-net/android-database",
-      "commit": "afd86a2f4c3d4ebd788ab64a250de274f6ee3de3",
+      "commit": "f7bab8d80cdb8b314000979c4b6f7e2008233e80",
       "suffix": "Kor",
       "language": "kor",
       "format": "android-database-v1"
     },
     "en": {
       "repository": "holodori-net/android-database",
-      "commit": "afd86a2f4c3d4ebd788ab64a250de274f6ee3de3",
+      "commit": "f7bab8d80cdb8b314000979c4b6f7e2008233e80",
       "suffix": "Eng",
       "language": "eng",
       "format": "android-database-v1"
     },
     "ja": {
       "repository": "holodori-net/android-database",
-      "commit": "afd86a2f4c3d4ebd788ab64a250de274f6ee3de3",
+      "commit": "f7bab8d80cdb8b314000979c4b6f7e2008233e80",
       "suffix": "Jpn",
       "language": "jpn",
       "format": "android-database-v1"
@@ -75,7 +75,7 @@
     "Character.json": "46b6515cce4bb77ff52c369031d68301936eabaa3297787b1b0992928610cf74",
     "LangCard_Kor.json": "2544bad0e88113aa864aeb212863ccdaaf217c51eeaf8e08d69633d487eafa41",
     "LangCharacter_Kor.json": "12adab4f1e0e215aa6517d4d9f6a3026440a43b7dfc4113a4b569f649f5c4a86",
-    "Music.json": "004b9afe730db78f4084ecbb579e241e97c4d452820905dc88f91e053f517422",
+    "Music.json": "7fa3368c8125fbf3f07d89d32e67553b4281af9cd5d645e88219426b890f79cf",
     "LangMusic_Kor.json": "c097667e895e0dc97021c3c14823bc5193bf2717402b75ef5329d0048e2955bb",
     "CardLevel.json": "19c0deb8d0bddfab99f5f61cf3853d37547f42d63f6e15e14281cc11432f3e9e",
     "CardLevelLimit.json": "0057ae9a1fbdb6aa742e13a649de612a20dd0258a7130937d19cf6616c6479fe",
