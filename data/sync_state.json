@@ -1,14 +1,15 @@
 {
-  "master_version": "92db6503322b911e6941052ec66d4a10bcc753f3cdb11889c7c7efc90989c78c",
-  "upstream_commit": "afd86a2f4c3d4ebd788ab64a250de274f6ee3de3",
+  "master_version": "f3183ebf39419e79f16f3aed9b85300922023160b207dc90f12c39e8a4314f99",
+  "upstream_commit": "f7bab8d80cdb8b314000979c4b6f7e2008233e80",
   "normalizer_version": 4,
   "locales": {
-    "ko": "afd86a2f4c3d4ebd788ab64a250de274f6ee3de3",
-    "en": "afd86a2f4c3d4ebd788ab64a250de274f6ee3de3",
-    "ja": "afd86a2f4c3d4ebd788ab64a250de274f6ee3de3"
+    "ko": "f7bab8d80cdb8b314000979c4b6f7e2008233e80",
+    "en": "f7bab8d80cdb8b314000979c4b6f7e2008233e80",
+    "ja": "f7bab8d80cdb8b314000979c4b6f7e2008233e80"
   },
   "changed_refs": [
     "master_version",
+    "core_master_files",
     "locale:ko",
     "locale:en",
     "locale:ja",
