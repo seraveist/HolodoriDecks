@@ -13,6 +13,7 @@ const preparedCards = prepareScoreCards(cards,
   Object.fromEntries(cards.map((card) => [card.id, { level: 80, potential: 0 }])),
   { levelMode: "max", masterRefs: read("../data/generated/master_refs.json") });
 const common = { preparedCards, currentMembers: Array(6).fill(null),
+  accountBonuses: { memberEnhancementPermyriad: 0 }, // historical inventory snapshots exclude growth
   lockedSlots: Array(6).fill(false), playMode: "auto", separateRole: true, resultCount: 5 };
 const key = (ids) => `${ids[0]}::${ids.slice(1).sort().join("|")}`;
 
@@ -30,7 +31,7 @@ for (const test of fixture.cases) {
       assert.ok(index === 0 || row.rankingValue <= result.results[index - 1].rankingValue);
       assert.equal(row.rankingValue, simulationTarget === "score" ? row.score.unitScore : row.score.potentialUnitScore);
       // Re-evaluate all 120 orders for the actual winning composition. Search
-      // bounds must not replace the user's potential-based representative rule.
+      // bounds must retain the unit optimum and the reference tie-break.
       const ordered = optimizeRecommendationOrders({ ...common, simulationTarget,
         recommendation: { ok: true, results: [row] }, resultCount: 1 });
       assert.deepEqual(row.members, ordered.members);

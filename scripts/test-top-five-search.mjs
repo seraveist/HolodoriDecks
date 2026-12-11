@@ -15,7 +15,9 @@ const exactMusic = { ...song, _chart: { ...chart, metadata: generated("charts/m9
 const searchMusic = { ...song, _chart: { ...chart, metadata: null } };
 
 for (const [type, { owned, top }] of Object.entries(fixture)) {
+  // These historical scores exclude account-wide growth.
   const result = runOptimization({ preparedCards, ownedCardIds: owned, difficulty: "EASY",
+    accountBonuses: { memberEnhancementPermyriad: 0 },
     ...(type === "song" ? { exactMusic, searchMusic } : {}) });
   assert.equal(result.searchComplete, true);
   assert.deepEqual(result.results.map(r => [r.rankingValue, r.members]), top.map(r => [r.score, r.slots.map(i => owned[i])]));

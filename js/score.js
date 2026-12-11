@@ -300,7 +300,7 @@ function addEffects(target, source) {
   for (const key of ["p", "t", "s", "support"]) target[key] += finite(source?.[key]);
 }
 
-function passiveEvaluation(members, leader) {
+function passiveEvaluation(members, leader, powerBeforeBoard) {
   const bonusRatesByMember = new Map(members.map((member) => [member.id, { p: 0, t: 0, s: 0 }]));
   const supportByMember = new Map(members.map((member) => [member.id, 0]));
   const activationRateByMember = new Map();
@@ -346,9 +346,13 @@ function passiveEvaluation(members, leader) {
   // up. Rounding every effect separately overcounts overlapping stat buffs.
   for (const member of members) {
     const rates = bonusRatesByMember.get(member.id);
+    let power = 0;
     for (const stat of ["p", "t", "s"]) {
-      bonusStats[stat] += Math.ceil(member.stats[stat] * rates[stat] / 100);
+      const gain = Math.ceil(member.stats[stat] * rates[stat] / 100);
+      bonusStats[stat] += gain;
+      power += member.stats[stat] + gain;
     }
+    powerBeforeBoard?.set(member.id, power);
   }
   const supportPoints = [...supportByMember.values()].reduce((sum, value) => sum + value, 0) / Math.max(1, members.length);
   return {
@@ -836,7 +840,10 @@ function buildDeckComposition({ leader, members, separateRole = true, includePot
     t: total.t + member.stats.t,
     s: total.s + member.stats.s,
   }), { p: 0, t: 0, s: 0 });
-  const passive = passiveEvaluation(members, leader);
+  // Generic and song orders may reuse this composition with different slots.
+  // Key member power by card, never by the current position.
+  const powerBeforeBoard = normalizedAccountBonuses.memberEnhancementPermyriad > 0 ? new Map() : null;
+  const passive = passiveEvaluation(members, leader, powerBeforeBoard);
   const leaderEffects = { p: 0, t: 0, s: 0, support: 0 };
   if (primaryMet) addEffects(leaderEffects, leader.leader.primaryEffects);
   const additionalMet = primaryMet && allConditionsMet(leader.leader.additionalCondition, members);
@@ -855,21 +862,19 @@ function buildDeckComposition({ leader, members, separateRole = true, includePot
   if (additionalMet) applyTargets(leader.leader.additionalEffects);
   const leaderBonusStats = { p: 0, t: 0, s: 0 };
   for (const member of members) {
+    let outfit = 0;
     for (const stat of ["p", "t", "s"]) {
-      leaderBonusStats[stat] += Math.ceil(member.stats[stat] * (finite(leaderEffects[stat]) + (targetedRates.get(member.id) ?? 0)) / 100);
+      const gain = Math.ceil(member.stats[stat] * (finite(leaderEffects[stat]) + (targetedRates.get(member.id) ?? 0)) / 100);
+      leaderBonusStats[stat] += gain;
+      outfit += gain;
     }
+    if (powerBeforeBoard) powerBeforeBoard.set(member.id, powerBeforeBoard.get(member.id) + outfit);
   }
-  const boardStats = boardStatBonuses(members, normalizedAccountBonuses);
+  const boardStats = boardStatBonuses(members, normalizedAccountBonuses, powerBeforeBoard);
   const preEnhancementStats = {
     p: baseStats.p + leaderBonusStats.p + passive.bonusStats.p + boardStats.board.p + boardStats.memory.p,
     t: baseStats.t + leaderBonusStats.t + passive.bonusStats.t + boardStats.board.t + boardStats.memory.t,
     s: baseStats.s + leaderBonusStats.s + passive.bonusStats.s + boardStats.board.s + boardStats.memory.s,
-  };
-  const enhancementRate = normalizedAccountBonuses.memberEnhancementPermyriad / 10000;
-  const deckStats = {
-    p: Math.round(preEnhancementStats.p * (1 + enhancementRate)),
-    t: Math.round(preEnhancementStats.t * (1 + enhancementRate)),
-    s: Math.round(preEnhancementStats.s * (1 + enhancementRate)),
   };
   const baseParameter = baseStats.p + baseStats.t + baseStats.s;
   const leaderPower = leaderBonusStats.p + leaderBonusStats.t + leaderBonusStats.s;
@@ -877,8 +882,8 @@ function buildDeckComposition({ leader, members, separateRole = true, includePot
   const boardPower = boardStats.board.p + boardStats.board.t + boardStats.board.s;
   const memoryPower = boardStats.memory.p + boardStats.memory.t + boardStats.memory.s;
   const preEnhancementPower = preEnhancementStats.p + preEnhancementStats.t + preEnhancementStats.s;
-  const overallPower = deckStats.p + deckStats.t + deckStats.s;
-  const enhancementPower = Math.max(0, overallPower - preEnhancementPower);
+  const enhancementPower = boardStats.enhancement ?? 0;
+  const overallPower = preEnhancementPower + enhancementPower;
 
   // Unit Score detail is decomposed by mechanic category without double-counting.
   // The legacy same-cycle loss diagnostic is separate from the new display
@@ -926,8 +931,9 @@ function buildDeckComposition({ leader, members, separateRole = true, includePot
     passive,
     leaderEffects,
     additionalMet,
-    deckStats,
-    preEnhancementStats,
+    // Enhancement is a separate power bonus, not three independent stat gains.
+    deckStats: preEnhancementStats,
+    powerBeforeBoard,
     boardStats,
     baseParameter,
     leaderPower,
@@ -1010,10 +1016,11 @@ export function evaluateDeck({
       boardActivationRatePct: board.activationRatePct,
       interval: member.active.interval / (1 + board.activationFrequencyPct / 100) } };
   }) : adjustedMembers;
-  const songStats = music ? boardStatBonuses(members, songBonuses) : null;
-  const songPower = songStats ? ['p', 't', 's'].reduce((sum, stat) => sum + Math.round((composition.preEnhancementStats[stat]
-    - composition.boardStats.board[stat] - composition.boardStats.memory[stat] + songStats.board[stat] + songStats.memory[stat])
-    * (1 + songBonuses.memberEnhancementPermyriad / 10000)), 0) : composition.overallPower;
+  const songStats = music ? boardStatBonuses(members, songBonuses, composition.powerBeforeBoard) : null;
+  const songPower = songStats ? composition.baseParameter + composition.leaderPower + composition.passivePower
+    + songStats.board.p + songStats.board.t + songStats.board.s
+    + songStats.memory.p + songStats.memory.t + songStats.memory.s
+    + (songStats.enhancement ?? 0) : composition.overallPower;
   const songSupport = { ...composition.supportProfile,
     leaderSupportPct: composition.supportProfile.leaderSupportPct + songBonuses.leaderBoardSupportPct,
     directScoreBonusPct: songBonuses.directScorePct + songBonuses.boardScoreBonusPct };

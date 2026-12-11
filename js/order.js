@@ -18,9 +18,10 @@ function compareResults(left, right) {
 }
 
 function compareOrders(left, right, generic) {
-  // Generic units retain their normal ranking; only their representative order
-  // is selected by the common chart's potential score, for either search goal.
-  return (generic ? right._orderPotential - left._orderPotential : 0)
+  // A capped passive can change targets when members tie on base power.
+  // Never trade unit score for a better placement on the reference chart.
+  return right.rankingValue - left.rankingValue
+    || (generic ? right._orderPotential - left._orderPotential : 0)
     || compareResults(left, right);
 }
 
@@ -193,7 +194,8 @@ export function optimizeRecommendationOrders({
     orderOptimization: {
       mode: "exact",
       chartMode,
-      target: generic ? "potential" : simulationTarget,
+      target: simulationTarget,
+      ...(generic ? { tieBreaker: "referencePotential" } : {}),
       evaluatedCount,
       shortlistedCount: compositions.length,
     },

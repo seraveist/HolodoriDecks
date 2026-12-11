@@ -41,7 +41,8 @@ for (const simulationTarget of ["score", "potential"]) {
   assert.equal(optimized.results.length, 1, "A composition must occupy only one result");
   assert.equal(optimized.orderOptimization.evaluatedCount, 120, "Deduplicate before searching orders");
   assert.equal(optimized.orderOptimization.chartMode, "reference");
-  assert.equal(optimized.orderOptimization.target, "potential", "Both generic goals use potential for representative order");
+  assert.equal(optimized.orderOptimization.target, simulationTarget);
+  assert.equal(optimized.orderOptimization.tieBreaker, "referencePotential");
   const best = optimized.results[0];
   assert.equal(best.members[0], "L");
   assert.equal(best.members[1], "Z", "The strongest SP belongs in the best-supported window, despite its preset slot");

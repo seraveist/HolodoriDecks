@@ -8,6 +8,7 @@ const RATE = 'LIVE_ACTIVE_SKILL_ACTIVATION_PROBABILITY_UP_PERMIL_UP';
 const FREQUENCY = 'LIVE_ACTIVE_SKILL_COOL_TIME_SHORTEN_PERMIL_UP';
 const SUPPORT = 'LIVE_ACTIVE_SKILL_EFFECT_UP_PERMIL_UP';
 const SONG_BONUS = 'LIVE_SCORE_BONUS_ADD_PERMIL_UP_BY_MUSIC_SKILL_TREE_CHARACTER_AND_MUSIC_SINGER_TYPE';
+const GROUP_STATS = 'ALL_PARAMETER_UP_FOR_CHARACTER_GROUPING';
 const CACHE = new WeakMap();
 
 // Shared by the editor and compiler; never replace the catalog's raw effects.
@@ -68,7 +69,12 @@ export function compileBoardProfile(catalog, state, { characters, ownedCardIds, 
       effects.push({ owner, nodeId, type, role, targets, conditions, value });
     }
   }
-  return { version: 1, memoryPct: memory.percent ?? 0, effects, groups };
+  const limits = Object.fromEntries(Object.entries(catalog.raw.limits ?? {})
+    .map(([type, value]) => [suffix(type, '_SKILL_TREE_EFFECT_TYPE_'), Number(value)]));
+  for (const type of [GROUP_STATS, SONG_BONUS]) {
+    if (!Number.isFinite(limits[type]) || limits[type] <= 0) throw new Error('BOARD_LIMIT_UNSUPPORTED');
+  }
+  return { version: 1, memoryPct: memory.percent ?? 0, effects, groups, limits };
 }
 
 function matchesCondition(condition, owner, music, groups) {
@@ -102,14 +108,17 @@ export function resolveBoardProfile(profile, leaderId, music = null) {
   const key = JSON.stringify([leaderId, music?.id, music?.music_singer_type, music?.character_ids]);
   if (cache.has(key)) return cache.get(key);
   const result = { memberBoards: {}, leaderBoardSupportPct: 0, directScorePct: 0, memoryPct: profile.memoryPct };
+  const groupStats = new Map();
+  let songBonusPermil = 0;
   for (const effect of profile.effects) {
     if (effect.role === 'SET_LIVE_LEADER' && effect.owner !== leaderId) continue;
     if (!effect.conditions.every(c => matchesCondition(c, effect.owner, music, profile.groups))) continue;
     if (effect.type === SUPPORT) { result.leaderBoardSupportPct += effect.value / 10; continue; }
-    if (effect.type === SONG_BONUS) { result.directScorePct += effect.value / 10; continue; }
+    if (effect.type === SONG_BONUS) { songBonusPermil += effect.value; continue; }
     for (const id of effect.targets) {
       const member = result.memberBoards[id] ??= emptyMember();
-      if (effect.type === RATE) member.activationRatePct += effect.value / 10;
+      if (effect.type === GROUP_STATS) groupStats.set(id, (groupStats.get(id) ?? 0) + effect.value);
+      else if (effect.type === RATE) member.activationRatePct += effect.value / 10;
       else if (effect.type === FREQUENCY) member.activationFrequencyPct += effect.value / 10;
       else {
         const statType = effect.type.replace('_FOR_CHARACTER_GROUPING', '').replace(/_UP(?:_PERMIL_UP)?$/, '');
@@ -118,19 +127,35 @@ export function resolveBoardProfile(profile, leaderId, music = null) {
       }
     }
   }
+  // Apply limits after Connect and condition filtering. Both groups share
+  // one allowance per recipient. Unrelated flat/percent effects stay intact.
+  result.directScorePct = Math.min(songBonusPermil, profile.limits[SONG_BONUS]) / 10;
+  for (const [id, total] of groupStats) {
+    const capped = Math.min(total, profile.limits[GROUP_STATS]);
+    for (const stat of STATS) result.memberBoards[id].flat[stat] += capped;
+  }
   if (cache.size >= 256) cache.clear();
   cache.set(key, result);
   return result;
 }
 
-export function boardStatBonuses(members, bonuses = {}) {
+export function boardStatBonuses(members, bonuses = {}, powerBeforeBoard = null) {
   const board = { p: 0, t: 0, s: 0 }, memory = { p: 0, t: 0, s: 0 };
+  let enhancement = 0;
   for (const member of members) {
     const inputs = bonuses.memberBoards?.[member.characterId];
+    let memberBoard = 0;
     for (const stat of STATS) {
-      board[stat] += Math.ceil((inputs?.flat?.[stat] ?? 0) + member.stats[stat] * (inputs?.percent?.[stat] ?? 0) / 100 - 1e-8);
+      const gain = Math.ceil((inputs?.flat?.[stat] ?? 0) + member.stats[stat] * (inputs?.percent?.[stat] ?? 0) / 100 - 1e-8);
+      board[stat] += gain;
+      memberBoard += gain;
       memory[stat] += Math.ceil(member.stats[stat] * (bonuses.memoryPct ?? 0) / 100 - 1e-8);
     }
+    // Round once per member, across all three stats. Memory is added separately.
+    if (powerBeforeBoard) {
+      const power = powerBeforeBoard.get(member.id) + memberBoard;
+      enhancement += Math.ceil(power * bonuses.memberEnhancementPermyriad / 10000 - 1e-8);
+    }
   }
-  return { board, memory };
+  return powerBeforeBoard ? { board, memory, enhancement } : { board, memory };
 }
