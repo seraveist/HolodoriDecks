@@ -73,6 +73,7 @@ for (const [mode, selected] of [["exact", exact], ["master", master], ["estimate
       // Presets constrain membership; they must not disable SP order search.
       const ids = [leader.id, ...e.map(m => m.id)];
       const integrated = runOptimization({ preparedCards: prepared, ownedCardIds: ids,
+        accountBonuses: { memberEnhancementPermyriad: 0 }, // match the account-free exhaustive scores
         currentMembers: ids, lockedSlots: Array(6).fill(true),
         searchMusic: mode === "exact" ? master : selected, exactMusic: selected,
         playMode, simulationTarget, resultCount: 5 });

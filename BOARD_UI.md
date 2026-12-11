@@ -110,9 +110,11 @@ Raw values retain precision until the score/stat rounding step.
   Positive probability affects expectation; maximum assumes every possible
   activation succeeds. Song-category score additions reach both goals.
 - Add flat and percentage board stats and table-based memory bonuses to power.
-  Current rounding is a ceiling per member/stat bucket; then existing member
-  enhancement rounding applies. Account-wide effects from other members' boards
-  remain eligible when their Master target/role allows it.
+  Round each member/stat bucket up. Apply the Master group cap per recipient
+  across all groups, and the song-score cap across all matching yellow effects.
+  Round the enhancement bonus up once per member after adding board power.
+  Memory does not contribute to enhancement. Other members' boards remain
+  eligible when their Master target and role allow it.
 - Invalidate results on board edits, imports, external-tab updates and Connect
   ownership/awakening changes. Reloaded profiles work without visiting the Board
   tab. Invalid or unsupported saved inputs block calculation rather than silently

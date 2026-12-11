@@ -24,6 +24,7 @@ const tests = [
   "scripts/test-exact-global-search.mjs",
   "scripts/test-exact-pruning.mjs",
   "scripts/test-top-five-search.mjs",
+  "scripts/test-account-top-five.mjs",
   "scripts/test-finalist-exchanges.mjs",
   "scripts/test-beam-search.mjs",
   "scripts/test-exact-runtime-source.mjs",

@@ -16,6 +16,12 @@ export function runOptimization(payload, { onProgress, deadline = Infinity } = {
     separateRole: true, ...payload };
   const space = deckSearchSpace(options);
   if (!space.ok) return space;
+  // Growth rows contain cumulative per-card values. Count the whole distinct
+  // inventory once, including unselected cards. Explicit account rates win.
+  if (options.accountBonuses?.memberEnhancementPermyriad == null && options.accountBonuses?.memberEnhancementPct == null) {
+    const rate = space.owned.reduce((sum, card) => sum + (card.enhancementPermyriad ?? 0), 0);
+    if (rate > 0) options.accountBonuses = { ...options.accountBonuses, memberEnhancementPermyriad: rate };
+  }
   const { preparedCards, simulationTarget, exactMusic, searchMusic } = options;
   const limit = Math.max(1, Math.min(MAX_RESULT_COUNT, Math.round(Number(options.resultCount) || 5)));
   const noteCount = exactMusic?._chart?.metadata?.notes?.length || exactMusic?._chart?.fullComboNoteCount || 800;

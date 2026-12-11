@@ -170,15 +170,17 @@ const permutations = xs => xs.length < 2 ? [xs] : xs.flatMap((x, i) => permutati
 test('Worker entry, candidate selection and final 120-order search retain board effects', () => {
   const args = input('AP'), state = stateWith({ 'chr-06003': leaderBoard(), 'chr-00022': board('chr-00022', ['B-001', 'B-007', 'B-010']) });
   state.memoryCount = 31;
-  const accountBonuses = structuredClone({ boardProfile: compile(state) });
+  const boardOnly = structuredClone({ boardProfile: compile(state) });
   const song = { ...read('music').find(m => m.id === 'm0049'), _scoreRules: read('live-score-rules') };
   const entry = read('chart-index').charts['m0049:EXPERT'];
   const exact = { ...song, _chart: { ...entry, metadata: read('charts/m0049-EXPERT') } };
   const ids = [args.leader.id, ...args.members.map(m => m.id)];
   const alternate = 'card-00018-5-uniq-0068-00';
   const candidates = [...args.members, args.prepared.get(alternate)];
+  const accountBonuses = { ...boardOnly, memberEnhancementPermyriad:
+    [args.leader, ...candidates].reduce((sum, card) => sum + card.enhancementPermyriad, 0) };
   for (const music of [null, exact]) for (const simulationTarget of ['score', 'potential']) {
-    const result = runOptimization({ preparedCards: args.prepared, accountBonuses,
+    const result = runOptimization({ preparedCards: args.prepared, accountBonuses: boardOnly,
       ownedCardIds: [...ids, alternate], currentMembers: ids, lockedSlots: [true, false, false, false, false, false],
       searchMusic: music, exactMusic: music, simulationTarget, resultCount: 5 });
     assert.equal(result.ok, true);
@@ -198,4 +200,52 @@ test('Worker entry, candidate selection and final 120-order search retain board 
   assert.deepEqual(adjusted.stats, noel.stats);
   assert.deepEqual(adjusted.active, noel.active);
   assert.ok(adjusted._boardHeuristic.performance > noel.stats.p);
+});
+
+test('Master caps only the shared green bucket per recipient and matching yellow effects per song', () => {
+  const branch = (type, ids) => compile(stateWith(Object.fromEntries(ids.map(id => [id,
+    board(id, catalog.board(id).nodes.filter(n => n.type === type).map(n => n.id))]))));
+  const fubuki = 'chr-00006';
+  const green = branch('G', ['chr-00004', 'chr-00005', fubuki, 'chr-00007']);
+  const resolve = profile => resolveBoardProfile(profile, 'chr-00001').memberBoards;
+  const byMember = resolve(structuredClone(green));
+  const group = 'ALL_PARAMETER_UP_FOR_CHARACTER_GROUPING';
+  const plain = resolve({ ...green, effects: green.effects.filter(e => e.type !== group) });
+  const groupGain = (id, stat) => byMember[id].flat[stat] - plain[id].flat[stat];
+  for (const stat of ['p', 't', 's']) {
+    assert.equal(groupGain(fubuki, stat), 900); // 1st gen and GAMERS share one cap
+    assert.equal(groupGain('chr-00004', stat), 900);
+    assert.equal(groupGain('chr-00014', stat), 300);
+    assert.equal(groupGain('chr-00001', stat), 0);
+  }
+  const yellow = branch('Y', Object.keys(raw.resolved).slice(0, 15));
+  const all = read('music').find(song => song.id === 'm9999');
+  assert.equal(resolveBoardProfile(yellow, fubuki).directScorePct, 0);
+  assert.equal(resolveBoardProfile(structuredClone(yellow), fubuki, all).directScorePct, 10);
+  const limit = Object.keys(yellow.limits).find(k => k.startsWith('LIVE_SCORE_BONUS_ADD'));
+  const lower = { ...yellow, limits: { ...yellow.limits, [limit]: 87 } };
+  assert.equal(resolveBoardProfile(lower, fubuki, all).directScorePct, 8.7);
+  assert.equal(resolveBoardProfile(yellow, fubuki, { music_singer_type: 'SOLO', character_ids: ['absent'] }).directScorePct, 0);
+});
+
+test('enhancement rounds per member after outfit, passive and board, excluding memory', () => {
+  const args = input('AP');
+  const leader = { ...args.leader, leader: { primaryCondition: [], primaryEffects: { p: 50 },
+    additionalCondition: [], additionalEffects: {} } };
+  const members = args.members.map((m, i) => ({ ...m, stats: { p: 101, t: 102, s: 103 + i },
+    passive: { effect: { kind: 'stat', stat: 't', value: 10, target: { kind: 'self' } } } }));
+  const memberBoards = { [members[0].characterId]: { flat: { p: 100, t: 200, s: 300 } } };
+  const accountBonuses = { memberEnhancementPermyriad: 100, memoryPct: 50, memberBoards };
+  const score = evaluateDeck({ leader, members, accountBonuses });
+  // Base 306..310, outfit +51, passive +11, first member alone gets +600.
+  // ceil(968 * .01) + 4 * ceil(369..372 * .01) = 26.
+  assert.deepEqual(score.detail.power, { memberParameter: 1540, outfit: 255, passive: 55,
+    board: 600, memory: 774, enhancement: 26 });
+  assert.equal(score.overallPower, 3250);
+  const withoutMemory = evaluateDeck({ leader, members, accountBonuses: { ...accountBonuses, memoryPct: 0 } });
+  assert.equal(withoutMemory.detail.power.enhancement, 26);
+  assert.equal(score.overallPower - withoutMemory.overallPower, score.detail.power.memory);
+  const music = read('music').find(m => m.id === 'm0049');
+  const withSong = evaluateDeck({ leader, members, music, accountBonuses });
+  assert.equal(withSong.estimatedSongScore, Math.round(3250 * 2.037342 * withSong.songKernelRatio * withSong.songProjection.skillRatio));
 });

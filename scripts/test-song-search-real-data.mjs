@@ -146,6 +146,7 @@ const masterPoolRaw = shuffled.slice(0, 27);
 assert.equal(masterPoolRaw.length, 27);
 const masterOwned = [leader.id, ...masterPoolRaw.map((card) => card.id)];
 const commonMaster = {
+  accountBonuses: { memberEnhancementPermyriad: 0 }, // same neutral account as the standalone oracle
   preparedCards,
   ownedCardIds: masterOwned,
   currentMembers: [leader.id, null, null, null, null, null],
@@ -210,6 +211,7 @@ for (const simulationTarget of ["score", "potential"]) {
   const optimized = runOptimization({
     preparedCards,
     ownedCardIds: smallOwned,
+    accountBonuses: { memberEnhancementPermyriad: 0 },
     currentMembers: [leader.id, null, null, null, null, null],
     lockedSlots: [true, false, false, false, false, false],
     searchMusic: smallSong,
