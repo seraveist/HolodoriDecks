@@ -34,7 +34,7 @@ let variable = 0;
 for (const [leader, ...members] of cases) {
   const before = members.map((m) => m.id);
   const fullOrders = permutations(members);
-  const boundedOrders = unitScoreOrders(members);
+  const boundedOrders = unitScoreOrders(members, leader);
   assert.deepEqual(members.map((m) => m.id), before, "Search must not reorder its inputs");
   reduced += fullOrders.length - boundedOrders.length;
   const scores = (orders) => orders.map((order) => evaluateDeck({ leader, members: order }));
@@ -49,4 +49,7 @@ for (const [leader, ...members] of cases) {
 }
 assert.ok(reduced > 0, "Order compression must actually reduce search work");
 assert.ok(variable > 0, "Fixtures must exercise order-dependent passive targeting");
+const tied = [0, 1, 2, 3, 4].map(i => ({ id: String(i), stats: { p: 100, t: 100, s: 100 },
+  passive: i === 0 ? { effect: { target: { kind: "all", count: 3 } } } : null }));
+assert.equal(unitScoreOrders(tied).length, 10, "Five tied cards have ten distinct top-three target sets, not 120");
 console.log(`[order bounds] ${cases.length} decks matched exhaustive 120-order minima and maxima for both goals`);

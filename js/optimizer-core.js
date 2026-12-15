@@ -1,16 +1,16 @@
-import { combinationCountByCharacter, deckSearchSpace, exactShortlistSize, forEachCombination,
-  MAX_RESULT_COUNT, optimizeOwnedDeck, recommendationValue } from "./recommend.js?v=1.3.1";
+import { combinationCountByCharacter, combinedBeamCandidates, deckSearchSpace, exactShortlistSize, forEachCombination,
+  MAX_RESULT_COUNT, recommendationValue } from "./search-model.js?v=1.3.1";
 import { compositionKey, dedupeRecommendationResults, optimizeRecommendationOrders } from "./order.js?v=1.3.1";
 import { evaluateDeck, prepareDeckComposition, prepareScoringAccount } from "./score.js?v=1.3.1";
 import { unitScoreOrders } from "./search-order-bounds.js";
-import { exploreCore, leaderCores, leaderSeeds, prepareLeaderPools, remainingDecks, visitNeighbors } from "./search-candidates.js?v=1.3.1";
+import { exploreCore, leaderCores, leaderSeeds, prepareLeaderPools, remainingDecks, singleCardExchanges, visitNeighbors } from "./search-candidates.js?v=1.3.1";
 import { recheckFinalists } from "./finalist-exchanges.js?v=1.3.1";
 
 const UNIT_EXHAUSTIVE_LIMIT = 120_000;
 const SONG_NOTE_BUDGET = 40_000_000;
 const ORDER_BATCH = 12;
 
-export function runOptimization(payload, { onProgress, deadline = Infinity } = {}) {
+export function runOptimization(payload, { onProgress, deadline = Infinity, maxExactCases = Infinity } = {}) {
   const options = { accountBonuses: null, currentMembers: Array(6).fill(null), lockedSlots: Array(6).fill(false),
     searchMusic: null, exactMusic: null, difficulty: "EXPERT", playMode: "auto", simulationTarget: "score",
     separateRole: true, ...payload };
@@ -30,25 +30,46 @@ export function runOptimization(payload, { onProgress, deadline = Infinity } = {
     .map(s => ({ ...s, count: combinationCountByCharacter(s.pool, space.need) })).filter(s => s.count);
   const total = legal.reduce((n, state) => n + state.count, 0);
   if (!total) return { ok: false, reason: "고정 프리셋을 만족하는 유효한 편성을 찾지 못했습니다." };
-  const exhaustive = total <= (exactMusic
+  const exhaustive = total <= Math.min(maxExactCases, exactMusic
     ? Math.min(1500, Math.floor(SONG_NOTE_BUDGET / (120 * Math.max(64, noteCount)))) : UNIT_EXHAUSTIVE_LIMIT);
   const accounts = new Map(legal.map(({leader}) => [leader.id, prepareScoringAccount(options.accountBonuses, leader, searchMusic)]));
+  const orderAccounts = new Map(), displayAccounts = new Map(), displayed = new WeakMap();
+  // Encode six request-local card indices exactly. Larger future catalogs use
+  // delimited strings instead of exceeding JavaScript's safe integer range.
+  const keyBase = space.owned.length;
+  const numericKeys = keyBase ** 6 <= Number.MAX_SAFE_INTEGER;
+  const cardKeys = new Map(space.owned.map((card, i) => [card.id, i]));
   const seen = new Map(), verified = new Set(), pending = new Map();
+  const leaderCandidates = new Map();
   let best = [], evaluations = 0, orderCount = 0, orderInfo, lastReport = 0, complete = false;
   let guaranteed = [];
-  const cutoff = () => guaranteed.length === limit ? guaranteed[limit - 1] : -Infinity;
+  const cutoff = () => Math.max(guaranteed.length === limit ? guaranteed[limit - 1] : -Infinity,
+    best.length === limit ? best[limit - 1].rankingValue : -Infinity);
   // Leave a small part of a finite hybrid search for the actual finalists.
   // The worker and the client still share the original request's hard deadline.
   const reserveMs = Math.min(6000, exactMusic ? 1200 + 3 * noteCount : 1000,
     Math.max(0, deadline - performance.now()) * 0.08);
   let stageDeadline = exhaustive ? deadline : deadline - reserveMs;
-  const done = () => best.length >= Math.min(limit, total) && performance.now() >= stageDeadline;
+  const done = () => performance.now() >= stageDeadline;
   function snapshot() {
-    return { ok: true, results: best, members: best[0].members, score: best[0].score, simulationTarget,
+    // Search rows carry scores only. Build UI details once for each published winner.
+    const results = best.map(row => {
+      if (!displayed.has(row)) {
+        const leader = preparedCards.get(row.members[0]);
+        if (!displayAccounts.has(leader.id)) displayAccounts.set(leader.id,
+          prepareScoringAccount(options.accountBonuses, leader, exactMusic));
+        const score = evaluateDeck({ ...options, leader, members: row.members.slice(1).map(id => preparedCards.get(id)),
+          music: exactMusic, scoringAccount: displayAccounts.get(leader.id), includeDiagnostics: true });
+        displayed.set(row, { ...row, score });
+      }
+      return displayed.get(row);
+    });
+    return { ok: true, results, members: results[0].members, score: results[0].score, simulationTarget,
       searchMode: complete ? "exact" : "hybrid", searchComplete: complete,
       fixedCount: space.locked.filter(Boolean).length, eligibleLeaderCount: legal.length, estimatedCases: total,
       evaluatedCount: evaluations, stageOneShortlistCount: verified.size,
-      orderOptimization: { ...orderInfo, shortlistedCount: verified.size, evaluatedCount: orderCount } };
+      orderOptimization: { ...orderInfo, mode: best.every(row => verified.has(compositionKey(row))) ? "exact" : "partial",
+        shortlistedCount: verified.size, evaluatedCount: orderCount } };
   }
   function publish(force = false) {
     if (onProgress && best.length && (force || performance.now() - lastReport >= 1200)) {
@@ -61,8 +82,11 @@ export function runOptimization(payload, { onProgress, deadline = Infinity } = {
     function flush() {
       if (!batch.length) return;
       const res = optimizeRecommendationOrders({ ...options, music: exactMusic, resultCount: limit,
+        deadline: stageDeadline, includeDiagnostics: false, scoringAccounts: orderAccounts,
         recommendation: { ok: true, results: batch } });
-      orderInfo = res.orderOptimization;
+      const { completed, ...info } = res.orderOptimization;
+      orderInfo = info;
+      for (const key of completed) { verified.add(key); pending.delete(key); }
       orderCount += orderInfo.evaluatedCount;
       best = dedupeRecommendationResults([...best, ...res.results]).slice(0, limit);
       batch = [];
@@ -72,8 +96,6 @@ export function runOptimization(payload, { onProgress, deadline = Infinity } = {
       if (done()) break;
       const key = compositionKey(row);
       if (verified.has(key)) continue;
-      verified.add(key);
-      pending.delete(key);
       batch.push(row);
       if (batch.length === ORDER_BATCH) flush();
     }
@@ -82,18 +104,21 @@ export function runOptimization(payload, { onProgress, deadline = Infinity } = {
   function propose(leader, members) {
     const ids = members.map(c => c.id).sort();
     const row = { members: [leader.id, ...ids], rankingValue: 0 };
-    const key = compositionKey(row);
+    const indices = [cardKeys.get(leader.id), ...ids.map(id => cardKeys.get(id))];
+    const key = numericKeys ? indices.reduce((value, index) => value * keyBase + index, 0) : indices.join(".");
     if (done()) return;
     if (seen.has(key)) return seen.get(key);
     const ordered = ids.map(id => preparedCards.get(id));
     const orders = exactMusic ? [ordered] : unitScoreOrders(ordered, leader);
-    let low = Infinity, high = -Infinity;
+    let high = -Infinity;
     for (const slots of orders) {
+      if (done()) return;
       const scoringAccount = accounts.get(leader.id);
       let value;
       if (exactMusic) {
         const score = evaluateDeck({ leader, members: slots, music: searchMusic, evaluationTarget: simulationTarget,
-          separateRole: options.separateRole, difficulty: options.difficulty, playMode: options.playMode, scoringAccount });
+          separateRole: options.separateRole, difficulty: options.difficulty, playMode: options.playMode, scoringAccount,
+          includeTimelineDetails: false });
         value = recommendationValue(score, simulationTarget);
       } else {
         const potential = simulationTarget === "potential";
@@ -102,20 +127,29 @@ export function runOptimization(payload, { onProgress, deadline = Infinity } = {
         value = potential ? composition.potentialUnitScore : composition.unitScore;
       }
       evaluations++;
-      low = Math.min(low, value);
       high = Math.max(high, value);
     }
     seen.set(key, high);
+    row.rankingValue = high;
+    // Preserve promising starting decks for every leader before the global
+    // cutoff. A below-TOP5 deck may reach TOP5 after changing one member.
+    const candidates = leaderCandidates.get(leader.id) ?? [];
+    if (candidates.length < limit || high >= candidates.at(-1).rankingValue) {
+      candidates.push(row);
+      candidates.sort((a, b) => b.rankingValue - a.rankingValue || compositionKey(a).localeCompare(compositionKey(b)));
+      candidates.length = Math.min(candidates.length, limit);
+      leaderCandidates.set(leader.id, candidates);
+    }
     if (!exactMusic) {
       if (high < cutoff()) return high;
-      if (low > cutoff()) {
-        guaranteed.push(low);
+      if (high > cutoff()) {
+        guaranteed.push(high);
         guaranteed.sort((a, b) => b - a);
         guaranteed.length = Math.min(guaranteed.length, limit);
       }
+      row.orderScoreUpperBound = high;
     }
-    row.rankingValue = high;
-    pending.set(key, row);
+    pending.set(compositionKey(row), row);
     return high;
   }
   function refine(count = Infinity) {
@@ -124,24 +158,39 @@ export function runOptimization(payload, { onProgress, deadline = Infinity } = {
     rank(rows.filter(r => !verified.has(compositionKey(r))).slice(0, count));
     for (const [key, row] of pending) if (verified.has(key) || (!exactMusic && row.rankingValue < cutoff())) pending.delete(key);
   }
-  function direct(leader, members, target) {
-    const row = { members: [leader.id, ...members.map(c => c.id).sort()], rankingValue: 0 };
-    const key = compositionKey(row);
-    if (!verified.has(key)) target.set(key, row);
+
+  // A bounded bootstrap always publishes legal results, even if preparation used
+  // the entire budget. These rows remain unverified until their orders are searched.
+  for (const { leader, pool } of legal) {
+    forEachCombination(pool, space.need, fill => {
+      const members = space.fixedMembers.concat(fill);
+      const score = evaluateDeck({ ...options, leader, members, music: exactMusic, includeTimelineDetails: false });
+      evaluations++;
+      best.push({ members: [leader.id, ...members.map(c => c.id)], score,
+        rankingValue: recommendationValue(score, simulationTarget) });
+      return best.length < limit;
+    }, space.fixedMembers);
+    if (best.length >= limit) break;
   }
+  best = dedupeRecommendationResults(best);
+  publish(true);
 
   if (exhaustive) {
-    // The cutoff is a lower bound from K distinct decks. Preserve equal scores for tie-breaking.
+    let batchCount = 0;
     for (const { leader, pool } of legal) {
+      if (done()) break;
       const songs = [];
       forEachCombination(pool, space.need, fill => {
-        if (done()) return;
+        if (done()) return false;
         const members = space.fixedMembers.concat(fill);
         if (exactMusic) {
           songs.push({ members: [leader.id, ...members.map(c => c.id)], rankingValue: 0 });
           if (songs.length === ORDER_BATCH) rank(songs.splice(0));
-        } else propose(leader, members);
-      });
+        } else {
+          propose(leader, members);
+          if (++batchCount % 128 === 0) refine();
+        }
+      }, space.fixedMembers);
       if (songs.length) rank(songs);
     }
     if (!exactMusic) refine();
@@ -149,39 +198,59 @@ export function runOptimization(payload, { onProgress, deadline = Infinity } = {
     return snapshot();
   }
 
+  if (done()) return snapshot();
   const states = prepareLeaderPools(space, options);
   const window = exactMusic ? Math.max(limit, exactShortlistSize(noteCount, space.owned.length)) : Infinity;
   for (const state of states) {
+    if (done()) break;
     const members = leaderSeeds(state, space.fixedMembers, simulationTarget);
     for (const ms of members) propose(state.leader, ms);
   }
   refine(window);
   publish(true);
 
-  // Keep the existing wide beam and cross-leader candidates on medium collections.
-  // They provide additional starting decks, never an upper bound on unseen decks.
-  if (space.owned.length <= 80 && !done()) {
-    const baseline = optimizeOwnedDeck({ ...options, music: searchMusic, resultCount: exactMusic ? MAX_RESULT_COUNT : limit,
-      exactTotalCaseLimit: UNIT_EXHAUSTIVE_LIMIT, retainOrderBounds: !exactMusic, deadline: stageDeadline - 250 });
-    if (baseline.ok) {
-      evaluations += baseline.evaluatedCount;
-      rank(baseline.results);
-    }
-  }
-
-  if (!done()) visitNeighbors(best, states, space, options, propose);
+  if (!done()) visitNeighbors(best, states, space, options, propose, false, done);
   refine(window);
   publish(true);
   for (const state of states) {
     if (done()) break;
     for (const core of leaderCores(state, space.fixedMembers, simulationTarget)) {
-      exploreCore(state, core, simulationTarget, propose);
+      exploreCore(state, core, simulationTarget, propose, done);
     }
   }
   refine(window);
+  // Reuse the broad candidate generator, not a second optimizer with separate
+  // scoring, caches and refinements. Every collection follows this same pipeline.
+  for (const state of states) {
+    if (done()) break;
+    for (const fill of combinedBeamCandidates(state.pool, space.need, state.leader,
+      space.fixedMembers, simulationTarget, 0.25, done)) {
+      if (done()) break;
+      propose(state.leader, space.fixedMembers.concat(fill));
+    }
+  }
+  refine(window);
+  const exchanged = new Set();
+  let improved = true;
+  while (improved && !done()) {
+    improved = false;
+    for (const state of states) {
+      if (done()) break;
+      const seed = (leaderCandidates.get(state.leader.id) ?? []).find(row => !exchanged.has(compositionKey(row)));
+      if (!seed) continue;
+      improved = true;
+      exchanged.add(compositionKey(seed));
+      const members = seed.members.slice(1).map(id => preparedCards.get(id));
+      for (const [leader, next] of singleCardExchanges(state, states, space, members, "member")) {
+        if (done()) break;
+        propose(leader, next);
+      }
+    }
+    refine(window);
+  }
   // First evaluate a cheap exchange pass across all leaders, then compare surviving
   // single exchanges on the real timeline, including alternatives below the old TOP 1.
-  if (!done()) visitNeighbors(best, states, space, options, propose);
+  if (!done()) visitNeighbors(best, states, space, options, propose, false, done);
   refine(window);
   publish(true);
 
@@ -190,22 +259,6 @@ export function runOptimization(payload, { onProgress, deadline = Infinity } = {
     refine(window);
   }
 
-  const orderBudget = Math.max(180, Math.min(5200, Math.floor(480000 / Math.max(80, noteCount))));
-  for (let round = 0; round < 2 && !done(); round++) {
-    const before = best.map(compositionKey).join("/");
-    if (exactMusic) {
-      const neighbors = new Map();
-      visitNeighbors(best, states, space, options, (leader, ms) => direct(leader, ms, neighbors));
-      // Test exchanges of each finalist in turn, so a dense chart's budget is not consumed by one leader.
-      const rows = [...neighbors.values()];
-      const width = Math.min(rows.length, orderBudget);
-      rank(Array.from({ length: width }, (_, i) => rows[Math.floor(i * rows.length / width)]));
-    } else {
-      visitNeighbors(best, states, space, options, propose);
-      refine();
-    }
-    if (best.map(compositionKey).join("/") === before) break;
-  }
   // Keep candidates outside heuristic windows reachable. Without a valid song
   // upper bound, even a low proxy score cannot certify exclusion.
   const extra = [];
@@ -240,6 +293,7 @@ export function runOptimization(payload, { onProgress, deadline = Infinity } = {
         }
         const score = evaluateDeck({ leader, members, music: exactMusic, evaluationTarget: simulationTarget,
           separateRole: options.separateRole, playMode: options.playMode, difficulty: options.difficulty,
+          includeTimelineDetails: false,
           scoringAccount: songAccounts.get(leader.id) });
         evaluations++;
         return recommendationValue(score, simulationTarget);

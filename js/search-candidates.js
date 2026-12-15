@@ -1,7 +1,7 @@
 import {
   conceptMemberValue, forEachCombination, memberMatchesStaticCondition, partialHeuristic,
-} from "./recommend.js?v=1.3.1";
-import { withBoardHeuristic } from "./score.js?v=1.3.1";
+} from "./search-model.js?v=1.3.1";
+import { prepareScoringAccount, withBoardHeuristic } from "./score.js?v=1.3.1";
 
 const stats = ["p", "t", "s"];
 const styles = ["performance", "technique", "sense"];
@@ -36,8 +36,9 @@ export function prepareLeaderPools(space, options) {
   }
   return space.leaders.flatMap(leader => {
     if (options.separateRole && space.fixedMembers.some(c => c.characterId === leader.characterId)) return [];
+    const scoringAccount = prepareScoringAccount(options.accountBonuses, leader, options.exactMusic);
     const pool = space.memberPool(leader).map(card =>
-      withBoardHeuristic(card, leader, options.accountBonuses, options.exactMusic));
+      withBoardHeuristic(card, leader, options.accountBonuses, options.exactMusic, scoringAccount));
     if (new Set(pool.map(card => card.characterId)).size < space.need) return [];
     const effects = leader.leader;
     const rates = stats.map(k => effects.primaryEffects[k] + effects.additionalEffects[k]);
@@ -149,12 +150,16 @@ function partners(state, core, goal) {
   return { solo, shortlist: [...shortlist] };
 }
 
-export function fillCore(state, core, goal, visit) {
+export function fillCore(state, core, goal, visit, expired = () => false) {
   const { solo, shortlist } = partners(state, core, goal);
-  forEachCombination(shortlist, 5 - core.length, fill => visit([...core, ...fill]));
+  forEachCombination(shortlist, 5 - core.length, fill => {
+    if (expired()) return false;
+    visit([...core, ...fill]);
+  });
   if (core.length !== 3) return;
   // Two weak individual cards may jointly complete a strong member's skill.
   for (const card of solo) {
+    if (expired()) return;
     const partial = [...core, card];
     const gates = [card.passive?.condition, card.passive?.additionalCondition, card.active?.condition, card.special?.condition];
     for (const gate of gates) {
@@ -166,7 +171,7 @@ export function fillCore(state, core, goal, visit) {
   }
 }
 
-export function exploreCore(state, core, goal, propose) {
+export function exploreCore(state, core, goal, propose, expired = () => false) {
   const bestPairs = [];
   fillCore(state, core, goal, members => {
     const score = propose(state.leader, members);
@@ -177,11 +182,14 @@ export function exploreCore(state, core, goal, propose) {
     bestPairs.push({ key, pair, score });
     bestPairs.sort((a, b) => b.score - a.score || a.key.localeCompare(b.key));
     bestPairs.length = Math.min(2, bestPairs.length);
-  });
+  }, expired);
   const anchors = new Set(bestPairs.flatMap(row => row.pair));
   for (const anchor of anchors) {
     const four = [...core, anchor];
-    for (const card of available(state.pool, four)) propose(state.leader, [...four, card]);
+    for (const card of available(state.pool, four)) {
+      if (expired()) return;
+      propose(state.leader, [...four, card]);
+    }
   }
 }
 
@@ -217,14 +225,17 @@ export function visitNeighbors(results, states, space, options, visit, pairs = f
     const flexible = members.filter(c => !space.fixedMemberIds.has(c.id));
     if (!pairs) {
       for (const role of ["leader", "member"]) {
-        for (const [leader, next] of singleCardExchanges(state, states, space, members, role)) visit(leader, next);
+        for (const [leader, next] of singleCardExchanges(state, states, space, members, role)) {
+          if (expired()) return;
+          visit(leader, next);
+        }
       }
       continue;
     }
     forEachCombination(flexible, 2, removed => {
-      if (expired()) return;
+      if (expired()) return false;
       const core = members.filter(c => !removed.includes(c));
-      fillCore(state, core, options.simulationTarget, ms => visit(state.leader, ms));
+      fillCore(state, core, options.simulationTarget, ms => visit(state.leader, ms), expired);
     });
     // A new leader and a new member can improve together even if neither single move does.
     for (const old of flexible) {
