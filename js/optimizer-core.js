@@ -38,8 +38,9 @@ export function runOptimization(payload, { onProgress, deadline = Infinity, maxE
   // delimited strings instead of exceeding JavaScript's safe integer range.
   const keyBase = space.owned.length;
   const numericKeys = keyBase ** 6 <= Number.MAX_SAFE_INTEGER;
-  const cardKeys = new Map(space.owned.map((card, i) => [card.id, i]));
-  const seen = new Map(), verified = new Set(), pending = new Map();
+  const cardIds = space.owned.map(card => card.id);
+  const cardKeys = new Map(cardIds.map((id, i) => [id, i]));
+  const seen = new Map(), verified = new Set(), pending = new Set();
   const leaderCandidates = new Map();
   let best = [], evaluations = 0, orderCount = 0, orderInfo, lastReport = 0, complete = false;
   let guaranteed = [];
@@ -51,6 +52,18 @@ export function runOptimization(payload, { onProgress, deadline = Infinity, maxE
     Math.max(0, deadline - performance.now()) * 0.08);
   let stageDeadline = exhaustive ? deadline : deadline - reserveMs;
   const done = () => performance.now() >= stageDeadline;
+  function cacheKey(leaderId, ids) {
+    const indices = [cardKeys.get(leaderId), ...ids.map(id => cardKeys.get(id))];
+    return numericKeys ? indices.reduce((value, index) => value * keyBase + index, 0) : indices.join(".");
+  }
+  function cachedMembers(key) {
+    const indices = numericKeys ? Array(6) : key.split(".").map(Number);
+    if (numericKeys) for (let slot = 5; slot >= 0; slot--) {
+      indices[slot] = key % keyBase;
+      key = Math.floor(key / keyBase);
+    }
+    return indices.map(index => cardIds[index]);
+  }
   function snapshot() {
     // Search rows carry scores only. Build UI details once for each published winner.
     const results = best.map(row => {
@@ -86,7 +99,10 @@ export function runOptimization(payload, { onProgress, deadline = Infinity, maxE
         recommendation: { ok: true, results: batch } });
       const { completed, ...info } = res.orderOptimization;
       orderInfo = info;
-      for (const key of completed) { verified.add(key); pending.delete(key); }
+      for (const key of completed) verified.add(key);
+      for (const row of batch) if (verified.has(compositionKey(row))) {
+        pending.delete(cacheKey(row.members[0], row.members.slice(1).sort()));
+      }
       orderCount += orderInfo.evaluatedCount;
       best = dedupeRecommendationResults([...best, ...res.results]).slice(0, limit);
       batch = [];
@@ -104,8 +120,7 @@ export function runOptimization(payload, { onProgress, deadline = Infinity, maxE
   function propose(leader, members) {
     const ids = members.map(c => c.id).sort();
     const row = { members: [leader.id, ...ids], rankingValue: 0 };
-    const indices = [cardKeys.get(leader.id), ...ids.map(id => cardKeys.get(id))];
-    const key = numericKeys ? indices.reduce((value, index) => value * keyBase + index, 0) : indices.join(".");
+    const key = cacheKey(leader.id, ids);
     if (done()) return;
     if (seen.has(key)) return seen.get(key);
     const ordered = ids.map(id => preparedCards.get(id));
@@ -149,14 +164,32 @@ export function runOptimization(payload, { onProgress, deadline = Infinity, maxE
       }
       row.orderScoreUpperBound = high;
     }
-    pending.set(compositionKey(row), row);
+    pending.add(key);
     return high;
   }
   function refine(count = Infinity) {
-    const rows = [...pending.values()].filter(r => exactMusic || r.rankingValue >= cutoff())
-      .sort((a, b) => b.rankingValue - a.rankingValue);
-    rank(rows.filter(r => !verified.has(compositionKey(r))).slice(0, count));
-    for (const [key, row] of pending) if (verified.has(key) || (!exactMusic && row.rankingValue < cutoff())) pending.delete(key);
+    // Keep the entire unverified queue as compact keys. Materialize only the
+    // next batch; allocating full rows for every song candidate costs gigabytes.
+    const selected = [];
+    let scanned = 0;
+    for (const key of pending) {
+      if (++scanned % 1024 === 0 && done()) return;
+      const value = seen.get(key);
+      if (!exactMusic && value < cutoff()) { pending.delete(key); continue; }
+      if (selected.length >= count && value <= selected.at(-1).value) continue;
+      selected.push({ key, value });
+      if (Number.isFinite(count)) {
+        selected.sort((a, b) => b.value - a.value);
+        if (selected.length > count) selected.pop();
+      }
+    }
+    selected.sort((a, b) => b.value - a.value);
+    function* rows() {
+      for (const { key, value } of selected) yield { members: cachedMembers(key), rankingValue: value,
+        ...(!exactMusic ? { orderScoreUpperBound: value } : {}) };
+    }
+    rank(rows());
+    if (!exactMusic) for (const key of pending) if (seen.get(key) < cutoff()) pending.delete(key);
   }
 
   // A bounded bootstrap always publishes legal results, even if preparation used
