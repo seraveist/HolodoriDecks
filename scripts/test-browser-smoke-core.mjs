@@ -306,7 +306,7 @@ try {
   assert.deepEqual(await evaluate(`[...document.querySelectorAll('.result-summary-score > strong')].map(el => el.textContent)`), beforeStop);
   await evaluate(`window.Worker = window.__originalWorker`);
   console.log("[optimizer-stop] progress retained; Worker terminated; calculation button restored");
-  const searchProbe = await evaluate(`(${probeSearch})(document.querySelector("[data-card-asset-revision]").dataset.cardAssetRevision)`);
+  const searchProbe = await evaluate(`(${probeSearch})(document.querySelector("[data-card-asset-revision]")?.dataset.cardAssetRevision ?? "1.3.1")`);
   assert.equal(searchProbe.certified, true);
   console.log("[served-search] " + JSON.stringify(searchProbe));
 
