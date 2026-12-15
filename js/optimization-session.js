@@ -31,6 +31,14 @@ export function createOptimizationSession() {
       return true;
     },
 
+    cancel() {
+      if (!active) return false;
+      active.controller.abort();
+      active = null;
+      generation += 1;
+      return true;
+    },
+
     isCurrent,
 
     finish(request) {

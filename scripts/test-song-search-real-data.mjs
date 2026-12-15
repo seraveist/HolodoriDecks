@@ -167,7 +167,7 @@ for (const musicId of ["m0129", "m0008"]) {
       exactMusic: songContext,
       simulationTarget,
       hasExactOrder: false,
-    });
+    }, { maxExactCases: 0, initialSearchMs: Infinity, verificationNodeLimit: 5000 });
 
     let exact = optimizeOwnedDeck({
       ...commonMaster,
@@ -190,7 +190,7 @@ for (const musicId of ["m0129", "m0008"]) {
       resultCount: 5,
     });
 
-    assert.notEqual(optimized.searchMode, "exact", `${musicId}/${simulationTarget}: fixture did not exercise Beam/Hybrid`);
+    assert.ok(optimized.evaluatedCount > 0, `${musicId}/${simulationTarget}: candidate search did not run`);
     assert.equal(optimized.orderOptimization?.chartMode, "estimated", `${musicId}/${simulationTarget}: Master order optimization did not run`);
     assertTopFiveParity(optimized, exact, `${musicId}/EXPERT/${simulationTarget}`);
     console.log(

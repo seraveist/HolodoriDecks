@@ -257,7 +257,7 @@ try {
   await waitFor(() => evaluate(`document.querySelector("#owned-tab-count")?.textContent === "12"`),
     20_000, "owned state did not reload");
   await evaluate(`document.querySelector("#auto-compose").click(); true`);
-  await waitFor(() => evaluate(`Boolean(!document.querySelector("#auto-compose").disabled
+  await waitFor(() => evaluate(`Boolean(!document.querySelector("#auto-compose").disabled && document.querySelector('#auto-compose').getAttribute('aria-busy') !== 'true'
     && document.querySelectorAll(".recommendation-result-card").length === 5)`),
   30_000, "generic TOP 5 calculation did not complete");
 
@@ -270,6 +270,42 @@ try {
   assert.equal(genericDisplay.projectionPanels, 0, 'Generic results must not show reference-chart panels');
   assert.equal(genericDisplay.estimateNotes, 0, 'Do not prepend estimate disclaimers');
   await assertCardTypography();
+  // Keep the real Worker and its progress messages, holding only final delivery
+  // so user cancellation cannot race an already-completed small fixture.
+  await evaluate(`(() => {
+    window.__originalWorker = window.Worker;
+    window.Worker = class extends EventTarget {
+      constructor(...args) {
+        super();
+        this.inner = new window.__originalWorker(...args);
+        window.__heldOptimizer = this;
+        this.inner.addEventListener('message', event => {
+          if (event.data.progress) {
+            this.progressReceived = true;
+            this.dispatchEvent(new MessageEvent('message', { data: event.data }));
+          }
+        });
+        this.inner.addEventListener('error', () => this.dispatchEvent(new Event('error')));
+      }
+      postMessage(message) { this.inner.postMessage(message); }
+      terminate() { this.terminated = true; this.inner.terminate(); }
+    };
+    document.querySelector('#auto-compose').click();
+  })()`);
+  await waitFor(() => evaluate(`document.querySelector('#auto-compose').getAttribute('aria-busy') === 'true'
+    && window.__heldOptimizer?.progressReceived
+    && document.querySelectorAll('.recommendation-result-card').length === 5`), 30_000, "cancellable progress unavailable");
+  const beforeStop = await evaluate(`[...document.querySelectorAll('.result-summary-score > strong')].map(el => el.textContent)`);
+  await evaluate(`document.querySelector('#auto-compose').click()`);
+  assert.deepEqual(await evaluate(`({
+    busy: document.querySelector('#auto-compose').getAttribute('aria-busy'),
+    terminated: window.__heldOptimizer.terminated,
+    count: document.querySelectorAll('.recommendation-result-card').length
+  })`), { busy: "false", terminated: true, count: 5 });
+  assert.deepEqual(await evaluate(`[...document.querySelectorAll('.result-summary-score > strong')].map(el => el.textContent)`), beforeStop);
+  await evaluate(`window.Worker = window.__originalWorker`);
+  console.log("[optimizer-stop] progress retained; Worker terminated; calculation button restored");
+
 
   assert.equal(await evaluate(`document.querySelector('#owned-card-list').children.length`), 0,
     "Unit calculation must not render the hidden owned list");
@@ -340,7 +376,7 @@ try {
   await command("Page.reload", { ignoreCache: true });
   await waitFor(() => evaluate(`document.querySelector('#owned-tab-count')?.textContent === '12'`), 20_000, "restore owned fixture");
   await evaluate(`document.querySelector('#auto-compose').click()`);
-  await waitFor(() => evaluate(`!document.querySelector('#auto-compose').disabled && document.querySelectorAll('.recommendation-result-card').length === 5`), 30_000, "restore unit result");
+  await waitFor(() => evaluate(`!document.querySelector('#auto-compose').disabled && document.querySelector('#auto-compose').getAttribute('aria-busy') !== 'true' && document.querySelectorAll('.recommendation-result-card').length === 5`), 30_000, "restore unit result");
 
   // Optional screenshots also exercise the opened result at desktop/mobile sizes.
   if (process.env.BROWSER_SMOKE_ARTIFACT_DIR) {
@@ -368,7 +404,7 @@ try {
       && document.querySelector('[name="calculation-mode"]:checked')?.value === ${JSON.stringify(mode)}
       && document.querySelector('#owned-tab-count')?.textContent === '12'`), 20_000, "selected song state did not reload");
     await evaluate(`document.querySelector('#auto-compose').click(); true`);
-    await waitFor(() => evaluate(`!document.querySelector('#auto-compose').disabled
+    await waitFor(() => evaluate(`!document.querySelector('#auto-compose').disabled && document.querySelector('#auto-compose').getAttribute('aria-busy') !== 'true'
       && document.querySelectorAll('.recommendation-result-card').length === 1`),
       30_000, `selected song/${simulationTarget}: a fully preset composition must produce one result`);
     const selectedResult = await evaluate(`({
@@ -401,7 +437,7 @@ try {
   })()`);
   assert.deepEqual(retainedSong, { hidden: true, disabled: true, song: "m0049", count: 0, separateLabel: "리더를 편성에 제외" });
   await evaluate(`document.querySelector('#auto-compose').click(); true`);
-  await waitFor(() => evaluate(`!document.querySelector('#auto-compose').disabled
+  await waitFor(() => evaluate(`!document.querySelector('#auto-compose').disabled && document.querySelector('#auto-compose').getAttribute('aria-busy') !== 'true'
     && document.querySelectorAll('.recommendation-result-card').length === 1`), 30_000, "unit goal with remembered song");
   assert.equal(await evaluate(`document.querySelectorAll('.song-projection').length`), 0);
   assert.equal(await evaluate(`document.querySelector('.result-summary-score > span').textContent`), "유닛 스코어");
@@ -430,7 +466,7 @@ try {
   await evaluate(`document.querySelector('[name="calculation-mode"][value="unit"]').click(); true`);
   assert.equal(await evaluate(`document.querySelector('#auto-compose').disabled`), false);
   await evaluate(`document.querySelector('#auto-compose').click(); true`);
-  await waitFor(() => evaluate(`!document.querySelector('#auto-compose').disabled
+  await waitFor(() => evaluate(`!document.querySelector('#auto-compose').disabled && document.querySelector('#auto-compose').getAttribute('aria-busy') !== 'true'
     && document.querySelectorAll('.recommendation-result-card').length === 1`), 30_000, "unit goal with no song");
   assert.equal(await evaluate(`document.querySelector('.result-summary-score > strong').textContent`), retainedUnitScore,
     "remembered song and manual play must not affect unit score");
@@ -464,12 +500,12 @@ try {
     && document.querySelectorAll('.member-slot.filled').length === 6`), 20_000, "leader exclusion fixture");
   assert.equal(await evaluate(`document.querySelector('#preset-status').hidden`), false);
   await evaluate(`document.querySelector('#separate-role').click(); document.querySelector('#auto-compose').click(); true`);
-  await waitFor(() => evaluate(`!document.querySelector('#auto-compose').disabled
+  await waitFor(() => evaluate(`!document.querySelector('#auto-compose').disabled && document.querySelector('#auto-compose').getAttribute('aria-busy') !== 'true'
     && document.querySelectorAll('.recommendation-result-card').length === 1`), 30_000, "leader character permitted when exclusion is off");
   await evaluate(`document.querySelector('#separate-role').click(); true`);
   assert.equal(await evaluate(`document.querySelectorAll('.recommendation-result-card').length`), 0);
   await evaluate(`document.querySelector('#auto-compose').click(); true`);
-  await waitFor(() => evaluate(`!document.querySelector('#auto-compose').disabled
+  await waitFor(() => evaluate(`!document.querySelector('#auto-compose').disabled && document.querySelector('#auto-compose').getAttribute('aria-busy') !== 'true'
     && document.querySelector('#recommendation-status').textContent.includes('리더를 편성에 제외')`), 20_000, "leader character excluded when enabled");
   assert.equal(await evaluate(`document.querySelectorAll('.recommendation-result-card').length`), 0);
 
@@ -489,7 +525,7 @@ try {
   await waitFor(() => evaluate(`document.querySelector('#owned-tab-count')?.textContent === '6'
     && document.querySelector('#music-select')?.value === ''`), 20_000, "outfit fixture did not reload");
   await evaluate(`document.querySelector('#auto-compose').click(); true`);
-  await waitFor(() => evaluate(`!document.querySelector('#auto-compose').disabled
+  await waitFor(() => evaluate(`!document.querySelector('#auto-compose').disabled && document.querySelector('#auto-compose').getAttribute('aria-busy') !== 'true'
     && document.querySelectorAll('.recommendation-result-card').length === 1`), 30_000, "outfit calculation did not complete");
   const outfitRows = await evaluate(`([...document.querySelectorAll('.calculation-card:last-child .calculation-rows > span')]
     .map(row => ({ label: row.querySelector('i').textContent, value: row.querySelector('b').textContent })))`);

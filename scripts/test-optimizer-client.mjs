@@ -121,6 +121,25 @@ try {
   assert.equal(await interrupted, checkpoint);
   assert.equal(partialWorker.terminated, true);
 
+  const originalTimeout = globalThis.setTimeout;
+  try {
+    let scheduled = false;
+    globalThis.setTimeout = (...args) => { scheduled = true; return originalTimeout(...args); };
+    const stop = new AbortController();
+    const unlimited = runOptimizationAsync({}, { signal: stop.signal });
+    const worker = HangingWorker.instances.at(-1);
+    assert.equal(worker.message.budget, null);
+    assert.equal(scheduled, false, "Default search must not schedule a watchdog");
+    for (const listener of worker.listeners.get("message")) {
+      listener({ data: { id: worker.message.id, ok: true, progress: true, result: checkpoint } });
+    }
+    stop.abort();
+    assert.deepEqual(await unlimited, { ...checkpoint, cancelled: true });
+    assert.equal(worker.terminated, true);
+  } finally {
+    globalThis.setTimeout = originalTimeout;
+  }
+
   for (const event of ["error", "message"]) {
     const promise = runOptimizationAsync({});
     const worker = HangingWorker.instances.at(-1);

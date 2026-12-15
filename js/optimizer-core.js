@@ -1,16 +1,18 @@
 import { combinationCountByCharacter, combinedBeamCandidates, deckSearchSpace, exactShortlistSize, forEachCombination,
   MAX_RESULT_COUNT, recommendationValue } from "./search-model.js?v=1.3.1";
 import { compositionKey, dedupeRecommendationResults, optimizeRecommendationOrders } from "./order.js?v=1.3.1";
-import { evaluateDeck, prepareDeckComposition, prepareScoringAccount } from "./score.js?v=1.3.1";
+import { evaluateDeck, evaluateUnitScore, prepareScoringAccount } from "./score.js?v=1.3.1";
 import { unitScoreOrders } from "./search-order-bounds.js";
 import { exploreCore, leaderCores, leaderSeeds, prepareLeaderPools, remainingDecks, singleCardExchanges, visitNeighbors } from "./search-candidates.js?v=1.3.1";
 import { recheckFinalists } from "./finalist-exchanges.js?v=1.3.1";
+import { certifyRecommendations } from "./search-proof.js";
 
 const UNIT_EXHAUSTIVE_LIMIT = 120_000;
 const SONG_NOTE_BUDGET = 40_000_000;
 const ORDER_BATCH = 12;
 
-export function runOptimization(payload, { onProgress, deadline = Infinity, maxExactCases = Infinity } = {}) {
+export function runOptimization(payload, { onProgress, deadline = Infinity, maxExactCases = Infinity,
+  initialSearchMs = 30_000, verificationNodeLimit = Infinity } = {}) {
   const options = { accountBonuses: null, currentMembers: Array(6).fill(null), lockedSlots: Array(6).fill(false),
     searchMusic: null, exactMusic: null, difficulty: "EXPERT", playMode: "auto", simulationTarget: "score",
     separateRole: true, ...payload };
@@ -43,14 +45,16 @@ export function runOptimization(payload, { onProgress, deadline = Infinity, maxE
   const seen = new Map(), verified = new Set(), pending = new Set();
   const leaderCandidates = new Map();
   let best = [], evaluations = 0, orderCount = 0, orderInfo, lastReport = 0, complete = false;
-  let guaranteed = [];
+  let guaranteed = [], verifying = false, orderedCompositions = 0;
+  let optimality = { certified: false, phase: "candidates", remainingUpperBound: Infinity };
   const cutoff = () => Math.max(guaranteed.length === limit ? guaranteed[limit - 1] : -Infinity,
     best.length === limit ? best[limit - 1].rankingValue : -Infinity);
-  // Leave a small part of a finite hybrid search for the actual finalists.
-  // The worker and the client still share the original request's hard deadline.
+  // Allocate an initial candidate phase, then spend the remaining caller budget
+  // on verification. Production has no automatic total deadline.
+  const initialDeadline = Math.min(deadline, performance.now() + Math.max(0, initialSearchMs));
   const reserveMs = Math.min(6000, exactMusic ? 1200 + 3 * noteCount : 1000,
-    Math.max(0, deadline - performance.now()) * 0.08);
-  let stageDeadline = exhaustive ? deadline : deadline - reserveMs;
+    Math.max(0, initialDeadline - performance.now()) * 0.08);
+  let stageDeadline = exhaustive ? deadline : initialDeadline - reserveMs;
   const done = () => performance.now() >= stageDeadline;
   function cacheKey(leaderId, ids) {
     const indices = [cardKeys.get(leaderId), ...ids.map(id => cardKeys.get(id))];
@@ -79,10 +83,11 @@ export function runOptimization(payload, { onProgress, deadline = Infinity, maxE
     });
     return { ok: true, results, members: results[0].members, score: results[0].score, simulationTarget,
       searchMode: complete ? "exact" : "hybrid", searchComplete: complete,
+      optimality: { ...optimality, certified: complete, ...(complete ? { phase: "complete", remainingUpperBound: null } : {}) },
       fixedCount: space.locked.filter(Boolean).length, eligibleLeaderCount: legal.length, estimatedCases: total,
       evaluatedCount: evaluations, stageOneShortlistCount: verified.size,
       orderOptimization: { ...orderInfo, mode: best.every(row => verified.has(compositionKey(row))) ? "exact" : "partial",
-        shortlistedCount: verified.size, evaluatedCount: orderCount } };
+        shortlistedCount: orderedCompositions, evaluatedCount: orderCount } };
   }
   function publish(force = false) {
     if (onProgress && best.length && (force || performance.now() - lastReport >= 1200)) {
@@ -98,6 +103,7 @@ export function runOptimization(payload, { onProgress, deadline = Infinity, maxE
         deadline: stageDeadline, includeDiagnostics: false, scoringAccounts: orderAccounts,
         recommendation: { ok: true, results: batch } });
       const { completed, ...info } = res.orderOptimization;
+      orderedCompositions += completed.length;
       orderInfo = info;
       for (const key of completed) verified.add(key);
       for (const row of batch) if (verified.has(compositionKey(row))) {
@@ -105,6 +111,10 @@ export function runOptimization(payload, { onProgress, deadline = Infinity, maxE
       }
       orderCount += orderInfo.evaluatedCount;
       best = dedupeRecommendationResults([...best, ...res.results]).slice(0, limit);
+      if (verifying) {
+        const finalists = new Set(best.map(compositionKey));
+        for (const key of verified) if (!finalists.has(key)) verified.delete(key);
+      }
       batch = [];
       publish();
     }
@@ -137,7 +147,7 @@ export function runOptimization(payload, { onProgress, deadline = Infinity, maxE
         value = recommendationValue(score, simulationTarget);
       } else {
         const potential = simulationTarget === "potential";
-        const composition = prepareDeckComposition({ leader, members: slots, scoringAccount,
+        const composition = evaluateUnitScore({ leader, members: slots, scoringAccount,
           separateRole: options.separateRole, includePotential: potential });
         value = potential ? composition.potentialUnitScore : composition.unitScore;
       }
@@ -231,7 +241,7 @@ export function runOptimization(payload, { onProgress, deadline = Infinity, maxE
     return snapshot();
   }
 
-  if (done()) return snapshot();
+  if (performance.now() >= deadline) return snapshot();
   const states = prepareLeaderPools(space, options);
   const window = exactMusic ? Math.max(limit, exactShortlistSize(noteCount, space.owned.length)) : Infinity;
   for (const state of states) {
@@ -313,7 +323,7 @@ export function runOptimization(payload, { onProgress, deadline = Infinity, maxE
   if (!exactMusic && !done()) refine();
   if (exactMusic && !done()) refine(window * 2);
 
-  stageDeadline = deadline;
+  stageDeadline = initialDeadline;
   publish(true);
   if (!done()) {
     const songAccounts = new Map();
@@ -339,7 +349,37 @@ export function runOptimization(payload, { onProgress, deadline = Infinity, maxE
       },
     });
   }
-  // Only an exhausted space earns exact status.
+  stageDeadline = deadline;
   complete = exactMusic ? verified.size === total : seen.size === total && !pending.size;
+  if (complete) return snapshot();
+
+  // Verification visits a canonical tree, so it needs no inventory-sized history.
+  seen.clear();
+  pending.clear();
+  leaderCandidates.clear();
+  verifying = true;
+  const finalists = new Set(best.map(compositionKey));
+  for (const key of verified) if (!finalists.has(key)) verified.delete(key);
+  if (!done()) optimality = certifyRecommendations({
+    states, fixed: space.fixedMembers, options, nodeLimit: verificationNodeLimit,
+    cutoff: () => best.length === limit ? best.at(-1).rankingValue : -Infinity,
+    expired: done,
+    evaluate(leader, members) {
+      if (!exactMusic) {
+        let high = -Infinity;
+        for (const order of unitScoreOrders(members, leader)) {
+          if (done()) return;
+          const score = evaluateUnitScore({ leader, members: order, scoringAccount: accounts.get(leader.id),
+            separateRole: options.separateRole, includePotential: simulationTarget === "potential" });
+          high = Math.max(high, simulationTarget === "potential" ? score.potentialUnitScore : score.unitScore);
+          evaluations++;
+        }
+        if (best.length === limit && high < best.at(-1).rankingValue) return;
+      }
+      rank([{ members: [leader.id, ...members.map(card => card.id)], rankingValue: 0 }]);
+    },
+    progress(info) { optimality = info; publish(); },
+  });
+  complete = optimality.certified;
   return snapshot();
 }

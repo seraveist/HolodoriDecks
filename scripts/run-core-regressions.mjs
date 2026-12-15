@@ -26,6 +26,8 @@ const tests = [
   "scripts/test-top-five-search.mjs",
   ["scripts/test-account-top-five.mjs", "--full"],
   "scripts/test-search-budget.mjs",
+  "scripts/test-search-upper-bound.mjs",
+  "scripts/test-search-proof.mjs",
   "scripts/test-search-details.mjs",
   "scripts/test-finalist-exchanges.mjs",
   "scripts/test-beam-search.mjs",

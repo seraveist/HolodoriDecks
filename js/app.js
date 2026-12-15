@@ -194,8 +194,9 @@ async function start() {
     const signature = recommendationSignature(state);
     const request = optimizationSession.begin(signature);
 
-    optimizeButton.disabled = true;
-    optimizeButton.textContent = t("calc.runningTop", { count: RESULT_COUNT });
+    optimizeButton.disabled = false;
+    optimizeButton.setAttribute("aria-busy", "true");
+    optimizeButton.textContent = t("calc.stop");
     setRecommendationStatus(t("calc.running"));
     await new Promise((resolve) => window.requestAnimationFrame(() => window.setTimeout(resolve, 0)));
     if (!optimizationSession.isCurrent(request)) return false;
@@ -290,6 +291,7 @@ async function start() {
 
     optimizeButton.textContent = t("calculate.button");
     const currentState = store.getState();
+    optimizeButton.setAttribute("aria-busy", "false");
     optimizeButton.disabled = !canCalculate(currentState);
 
     if (recommendationSignature(currentState) !== signature) {
@@ -375,7 +377,12 @@ async function start() {
     });
     setRecommendationStatus();
   });
-  optimizeButton.addEventListener("click", () => applyRecommendation());
+  optimizeButton.addEventListener("click", () => {
+    if (!optimizationSession.cancel()) { applyRecommendation(); return; }
+    optimizeButton.textContent = t("calculate.button");
+    setRecommendationStatus();
+    render(store.getState());
+  });
   document.querySelectorAll("[data-view-tab]").forEach((tab) => {
     tab.addEventListener("click", () => showView(tab.dataset.viewTab));
   });
@@ -397,7 +404,8 @@ async function start() {
     renderResult(data, state, lastRecommendation);
     ownedCardsView.render(state);
     boardView.render(state);
-    optimizeButton.disabled = Boolean(optimizationSession.active) || !canCalculate(state);
+    optimizeButton.disabled = !optimizationSession.active && !canCalculate(state);
+    optimizeButton.setAttribute("aria-busy", String(Boolean(optimizationSession.active)));
     picker.refresh();
     cardDetail.refresh();
   }
