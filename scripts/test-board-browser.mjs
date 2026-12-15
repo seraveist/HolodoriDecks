@@ -172,7 +172,7 @@ try{
   await click('#deck-tab');
   await evaluate(`localStorage.setItem(${JSON.stringify(deckKey)},${JSON.stringify(JSON.stringify(profile))})`);
   await command('Page.reload',{ignoreCache:true});await loaded();
-  await click('#auto-compose');await until(()=>evaluate(`document.querySelectorAll('.recommendation-result-card').length===5`),'unit result unavailable',30000);
+  await click('#auto-compose');await until(()=>evaluate(`document.querySelectorAll('.recommendation-result-card').length===5 && document.querySelector('#auto-compose').getAttribute('aria-busy')!=='true'`),'unit result unavailable',30000);
   const scoreBefore=await evaluate(`document.querySelector('#recommendation-results').textContent`);
   await click('#board-tab');await until(()=>evaluate(`document.querySelectorAll('.board-member').length===${Object.keys(boards.resolved).length}`),'roster unavailable');
   if(process.env.BROWSER_SMOKE_ROOT){
@@ -240,12 +240,12 @@ try{
   const moved=await boardState();assert.equal(moved.boards['chr-00001'].connectors['S-001'],undefined);assert.equal(moved.boards['chr-00002'].connectors['S-002'],card.id);
   assert.equal(await evaluate(`document.querySelectorAll('.recommendation-result-card').length`),0,'board edits must invalidate old results');
   await click('#deck-tab');await click('#auto-compose');
-  await until(()=>evaluate(`document.querySelectorAll('.recommendation-result-card').length===5`),'board result unavailable',30000);
+  await until(()=>evaluate(`document.querySelectorAll('.recommendation-result-card').length===5 && document.querySelector('#auto-compose').getAttribute('aria-busy')!=='true'`),'board result unavailable',30000);
   const scoreWithBoard=await evaluate(`document.querySelector('#recommendation-results').textContent`);
   assert.notEqual(scoreWithBoard,scoreBefore,'board and memory must affect scores');
   // Recalculate on a fresh page without opening the board editor.
   await command('Page.reload',{ignoreCache:true});await loaded();await click('#auto-compose');
-  await until(()=>evaluate(`document.querySelectorAll('.recommendation-result-card').length===5`),'saved board result unavailable',30000);
+  await until(()=>evaluate(`document.querySelectorAll('.recommendation-result-card').length===5 && document.querySelector('#auto-compose').getAttribute('aria-busy')!=='true'`),'saved board result unavailable',30000);
   assert.equal(await evaluate(`document.querySelector('#recommendation-results').textContent`),scoreWithBoard,'saved board result changed after reload');
   const savedBoard=await boardState();
   async function replaceFromAnotherTab(next){
