@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import { launchSmokeBrowser } from "./smoke-browser-launch.mjs";
+import { probeSearch } from "./smoke-search-probe.mjs";
 
 const revision = process.env.DEPLOYMENT_SHA;
 assert.match(revision ?? "", /^[0-9a-f]{40}$/, "DEPLOYMENT_SHA must be a commit SHA");
@@ -72,7 +73,7 @@ try {
     const result = await command("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
     return result.result?.value;
   }
-  const rows = await Promise.race([
+  const { rows, search } = await Promise.race([
     (async () => {
       await connected;
       await command("Network.enable");
@@ -81,13 +82,19 @@ try {
       let actual;
       for (let attempt = 0; attempt < 30; attempt++) {
         actual = await evaluate('document.querySelector("[data-card-asset-revision]")?.dataset.cardAssetRevision');
-        if (actual === revision) return evaluate(`(${probe})(${JSON.stringify(revision)})`);
+        if (actual === revision) {
+          const rows = await evaluate(`(${probe})(${JSON.stringify(revision)})`);
+          const search = await evaluate(`(${probeSearch})(${JSON.stringify(revision)})`);
+          return { rows, search };
+        }
         await delay(500);
       }
       throw new Error(`Browser expected ${revision}, received ${actual}`);
     })(),
     delay(55_000, null, { ref: false }).then(() => { throw new Error("Production Exact browser probe timed out"); }),
   ]);
+  assert.equal(search.certified, true);
+  console.log("[production-search] " + JSON.stringify(search));
   assert.deepEqual(rows.map((row) => row.source), ["runtime", "local"], JSON.stringify({ rows, networkErrors }));
   for (const row of rows) {
     assert.ok(row.notes > 0 && row.notes === row.expectedNotes && row.specials === 5, JSON.stringify(row));

@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { prepareScoreCards } from "../js/card-prepare.js";
 import { optimizeOwnedDeck } from "../js/recommend.js";
 import { launchSmokeBrowser } from "./smoke-browser-launch.mjs";
+import { probeSearch } from "./smoke-search-probe.mjs";
 
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const root = path.resolve(process.env.BROWSER_SMOKE_ROOT || repository);
@@ -305,6 +306,9 @@ try {
   assert.deepEqual(await evaluate(`[...document.querySelectorAll('.result-summary-score > strong')].map(el => el.textContent)`), beforeStop);
   await evaluate(`window.Worker = window.__originalWorker`);
   console.log("[optimizer-stop] progress retained; Worker terminated; calculation button restored");
+  const searchProbe = await evaluate(`(${probeSearch})(document.querySelector("[data-card-asset-revision]").dataset.cardAssetRevision)`);
+  assert.equal(searchProbe.certified, true);
+  console.log("[served-search] " + JSON.stringify(searchProbe));
 
 
   assert.equal(await evaluate(`document.querySelector('#owned-card-list').children.length`), 0,
