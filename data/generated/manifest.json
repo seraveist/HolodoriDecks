@@ -1,6 +1,6 @@
 {
   "source_repository": "holodori-net/android-database",
-  "source_commit": "f7bab8d80cdb8b314000979c4b6f7e2008233e80",
+  "source_commit": "940f977665f4529d52e7430c6d2e54892485621e",
   "source_format": "android-database-v1",
   "contract_commit": "571bde69d60210e76ca723ecdcf326f2fdd96a1b",
   "contract_sha256": "397d8301fbc6fe7f2f826c48f6259364ef3773145e18dd94a716e4b7a2fd546b",
@@ -29,21 +29,21 @@
   "locales": {
     "ko": {
       "repository": "holodori-net/android-database",
-      "commit": "f7bab8d80cdb8b314000979c4b6f7e2008233e80",
+      "commit": "940f977665f4529d52e7430c6d2e54892485621e",
       "suffix": "Kor",
       "language": "kor",
       "format": "android-database-v1"
     },
     "en": {
       "repository": "holodori-net/android-database",
-      "commit": "f7bab8d80cdb8b314000979c4b6f7e2008233e80",
+      "commit": "940f977665f4529d52e7430c6d2e54892485621e",
       "suffix": "Eng",
       "language": "eng",
       "format": "android-database-v1"
     },
     "ja": {
       "repository": "holodori-net/android-database",
-      "commit": "f7bab8d80cdb8b314000979c4b6f7e2008233e80",
+      "commit": "940f977665f4529d52e7430c6d2e54892485621e",
       "suffix": "Jpn",
       "language": "jpn",
       "format": "android-database-v1"
