@@ -703,7 +703,7 @@ function uniformSongActiveEvaluation(details, context) {
   };
 }
 
-function projectSong(baseScore, members, music, difficulty, supportProfile = {}, playMode = "auto", evaluationTarget = "both") {
+function projectSong(baseScore, members, music, difficulty, supportProfile = {}, playMode = "auto", evaluationTarget = "both", includeDetails = true) {
   if (!music) return null;
   const selected = contextFromMusic(music, difficulty);
   const generic = contextFromMusic(null, difficulty);
@@ -720,6 +720,7 @@ function projectSong(baseScore, members, music, difficulty, supportProfile = {},
       playMode,
       scoreRules,
       evaluationTarget,
+      includeDetails,
     });
   }
   const selectedExpected = needExpected ? songSkillMultiplier(members, selected, supportProfile, playMode) : null;
@@ -986,6 +987,7 @@ export function evaluateDeck({
   playMode = "auto",
   separateRole = true,
   includeDiagnostics = false,
+  includeTimelineDetails = true,
   evaluationTarget = "both",
   accountBonuses = null,
   preparedComposition = null,
@@ -1035,6 +1037,7 @@ export function evaluateDeck({
     songSupport,
     playMode,
     evaluationTarget,
+    includeTimelineDetails || includeDiagnostics,
   );
   const rankingScore = songProjection?.averageScore ?? composition.unitScore;
   const potentialRankingScore = songProjection?.maxScore ?? composition.potentialUnitScore;
@@ -1100,9 +1103,9 @@ export function memberIntrinsicValue(member) {
 
 // Candidate pruning uses board-aware estimates; final evaluation still reads
 // the original card stats/skills and applies the board exactly once.
-export function withBoardHeuristic(member, leader, accountBonuses, music = null) {
+export function withBoardHeuristic(member, leader, accountBonuses, music = null, scoringAccount = null) {
   if (!accountBonuses) return member;
-  const bonuses = normalizeAccountBonuses(accountBonuses, leader, music);
+  const bonuses = scoringAccount?.song ?? normalizeAccountBonuses(accountBonuses, leader, music);
   const extra = boardStatBonuses([member], bonuses);
   const stats = Object.fromEntries(['p', 't', 's'].map(stat => [stat,
     member.stats[stat] + extra.board[stat] + extra.memory[stat]]));

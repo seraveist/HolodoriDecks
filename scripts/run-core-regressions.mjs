@@ -24,7 +24,9 @@ const tests = [
   "scripts/test-exact-global-search.mjs",
   "scripts/test-exact-pruning.mjs",
   "scripts/test-top-five-search.mjs",
-  "scripts/test-account-top-five.mjs",
+  ["scripts/test-account-top-five.mjs", "--full"],
+  "scripts/test-search-budget.mjs",
+  "scripts/test-search-details.mjs",
   "scripts/test-finalist-exchanges.mjs",
   "scripts/test-beam-search.mjs",
   "scripts/test-exact-runtime-source.mjs",
@@ -33,7 +35,7 @@ const tests = [
   "scripts/test-chart-abort.mjs",
 ];
 for (const script of tests) {
-  const result = spawnSync(process.execPath, [script], { cwd: root, stdio: "inherit" });
+  const result = spawnSync(process.execPath, Array.isArray(script) ? script : [script], { cwd: root, stdio: "inherit" });
   if (result.error) throw result.error;
   if (result.status !== 0) process.exit(result.status ?? 1);
 }

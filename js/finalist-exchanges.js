@@ -10,7 +10,6 @@ export function recheckFinalists({ states, space, preparedCards, verified, getBe
   const checkedMembers = new Set();
   const checkedOrders = new Set();
   const nearMisses = new Map();
-  let alternatesLeft = tryAlternateOrders ? getBest().length * 2 : 0;
 
   function scan(result, role) {
     const [leaderId, ...ids] = result.members;
@@ -27,7 +26,7 @@ export function recheckFinalists({ states, space, preparedCards, verified, getBe
       if (row.rankingValue >= getBest().at(-1).rankingValue) {
         confirm(row);
         nearMisses.delete(key);
-      } else if (alternatesLeft && row.rankingValue > (nearMisses.get(key)?.rankingValue ?? -Infinity)) {
+      } else if (tryAlternateOrders && row.rankingValue > (nearMisses.get(key)?.rankingValue ?? -Infinity)) {
         nearMisses.set(key, row);
       }
     }
@@ -48,10 +47,9 @@ export function recheckFinalists({ states, space, preparedCards, verified, getBe
       scan(memberSeed, "member");
       continue;
     }
-    if (!alternatesLeft || !nearMisses.size) return;
+    if (!nearMisses.size) return;
     const next = [...nearMisses.values()].reduce((a, b) => b.rankingValue > a.rankingValue ? b : a);
     nearMisses.delete(compositionKey(next));
-    alternatesLeft--;
     confirm(next);
   }
 }

@@ -7,10 +7,11 @@ export async function runOptimizationAsync(payload, {
   onProgress,
 } = {}) {
   if (signal?.aborted) return { ok: false, cancelled: true };
+  const budget = Math.max(1_000, Number(timeoutMs) || 120_000);
   if (!preferWorker) {
     const { runOptimization } = await import("./optimizer-core.js?v=1.3.1");
     if (signal?.aborted) return { ok: false, cancelled: true };
-    return runOptimization(payload, { onProgress });
+    return runOptimization(payload, { onProgress, deadline: performance.now() + Math.max(100, budget - 1500) });
   }
   const failed = () => ({ ok: false, reason: "계산을 완료하지 못했습니다. 다시 시도해 주세요." });
   if (typeof Worker === "undefined") return failed();
@@ -24,7 +25,6 @@ export async function runOptimizationAsync(payload, {
   return await new Promise((resolve) => {
     let settled = false;
     let latest = null;
-    const budget = Math.max(1_000, Number(timeoutMs) || 120_000);
     let timer = null;
     const cancel = () => finish({ ok: false, cancelled: true });
     const finish = (result) => {

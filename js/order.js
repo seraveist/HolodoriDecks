@@ -21,7 +21,8 @@ function compareOrders(left, right, generic) {
   // A capped passive can change targets when members tie on base power.
   // Never trade unit score for a better placement on the reference chart.
   return right.rankingValue - left.rankingValue
-    || (generic ? right._orderPotential - left._orderPotential : 0)
+    || (generic ? finite(right._orderPotential ?? right.orderEvaluation?.potentialScore)
+      - finite(left._orderPotential ?? left.orderEvaluation?.potentialScore) : 0)
     || compareResults(left, right);
 }
 
@@ -36,7 +37,10 @@ export function dedupeRecommendationResults(results = []) {
   for (const result of results) {
     const key = compositionKey(result);
     const previous = bestByComposition.get(key);
-    if (!previous || compareResults(result, previous) < 0) bestByComposition.set(key, result);
+    if (!previous || compareOrders(result, previous,
+      result.orderEvaluation?.basis === "reference" || previous.orderEvaluation?.basis === "reference") < 0) {
+      bestByComposition.set(key, result);
+    }
   }
   return [...bestByComposition.values()].sort(compareResults);
 }
@@ -68,6 +72,8 @@ function orderableMemberIds(result) {
   return result.members.slice(1, 6);
 }
 
+const SLOT_ORDERS = permutations([0, 1, 2, 3, 4]);
+
 export function optimizeRecommendationOrders({
   recommendation,
   accountBonuses = null,
@@ -80,6 +86,9 @@ export function optimizeRecommendationOrders({
   simulationTarget = "score",
   separateRole = true,
   resultCount = 5,
+  deadline = Infinity,
+  includeDiagnostics = true,
+  scoringAccounts = new Map(),
 }) {
   // Member presets are inclusion constraints, not positional locks. Compare all
   // 5! orders per composition, using a shared reference when no song is chosen.
@@ -94,16 +103,21 @@ export function optimizeRecommendationOrders({
   const chartMode = generic ? "reference" : metadata?.notes?.length && Array.isArray(metadata.skills) ? "exact" : "estimated";
   let evaluatedCount = 0;
   const orderedCandidates = [];
+  const completed = [];
   const compositions = dedupeRecommendationResults(recommendation.results);
 
   for (const result of compositions) {
+    if (performance.now() >= deadline) break;
     // Generic search provides a true maximum over all unit-score-relevant
     // orders. Once that bound cannot improve TOP K, no further SP permutations
     // can promote this composition. Song shortlists have no such bound.
     if (generic && Number.isFinite(result.orderScoreUpperBound)
       && orderedCandidates.length >= resultCount) {
       const cutoff = [...orderedCandidates].sort(compareResults)[resultCount - 1];
-      if (result.orderScoreUpperBound < cutoff.rankingValue) continue;
+      if (result.orderScoreUpperBound < cutoff.rankingValue) {
+        completed.push(compositionKey(result));
+        continue;
+      }
     }
     const leader = preparedCards.get(result.members[0]);
     if (!leader) continue;
@@ -113,12 +127,18 @@ export function optimizeRecommendationOrders({
     if (selectedMembers.some(member => !member)) continue;
     // Only share stat and passive calculations when changing slot order cannot
     // change a capped target. The song projection always receives the actual order.
-    const scoringAccount = prepareScoringAccount(accountBonuses, leader, orderMusic);
+    if (!scoringAccounts.has(leader.id)) {
+      scoringAccounts.set(leader.id, prepareScoringAccount(accountBonuses, leader, orderMusic));
+    }
+    const scoringAccount = scoringAccounts.get(leader.id);
     const sharedComposition = orderIndependentTargets(selectedMembers, leader)
       ? prepareDeckComposition({ leader, members: selectedMembers, separateRole, accountBonuses, scoringAccount }) : null;
     let best = null;
+    let finished = true;
 
-    for (const memberIds of permutations(selectedMemberIds)) {
+    for (const slots of SLOT_ORDERS) {
+      if (performance.now() >= deadline) { finished = false; break; }
+      const memberIds = slots.map(slot => selectedMemberIds[slot]);
       const members = memberIds.map((id) => preparedCards.get(id));
       if (members.some((member) => !member)) continue;
 
@@ -135,6 +155,7 @@ export function optimizeRecommendationOrders({
         separateRole,
         evaluationTarget: generic ? "potential" : simulationTarget,
         preparedComposition, scoringAccount,
+        includeTimelineDetails: false,
       });
       evaluatedCount += 1;
       if (!score) continue;
@@ -159,11 +180,12 @@ export function optimizeRecommendationOrders({
       };
       if (!best || compareOrders(candidate, best, generic) < 0) best = candidate;
     }
+    if (finished) completed.push(compositionKey(result));
     if (best) orderedCandidates.push(best);
   }
 
   const dedupedCandidates = dedupeRecommendationResults(orderedCandidates);
-  const finalResults = dedupedCandidates.map((result) => {
+  const finalResults = dedupedCandidates.slice(0, Math.max(1, resultCount)).map((result) => {
     const leader = preparedCards.get(result.members[0]);
     const members = result.members.slice(1).map((id) => preparedCards.get(id));
     const score = evaluateDeck({
@@ -174,7 +196,8 @@ export function optimizeRecommendationOrders({
       difficulty,
       playMode,
       separateRole,
-      includeDiagnostics: true,
+      includeDiagnostics,
+      includeTimelineDetails: includeDiagnostics,
       evaluationTarget: "both",
     });
     const { _orderPotential, ...publicResult } = result;
@@ -185,14 +208,14 @@ export function optimizeRecommendationOrders({
     };
   }).sort(compareResults).slice(0, Math.max(1, resultCount));
 
-  if (!finalResults.length) return recommendation;
   return {
     ...recommendation,
     results: finalResults,
-    members: finalResults[0].members,
-    score: finalResults[0].score,
+    members: finalResults[0]?.members,
+    score: finalResults[0]?.score,
     orderOptimization: {
-      mode: "exact",
+      mode: completed.length === compositions.length ? "exact" : "partial",
+      completed,
       chartMode,
       target: simulationTarget,
       ...(generic ? { tieBreaker: "referencePotential" } : {}),

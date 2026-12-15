@@ -239,7 +239,7 @@ function probabilityAny(events) {
   return 1 - [...events].reduce((none, event) => none * (1 - clamp(finite(event.probability), 0, 1)), 1);
 }
 
-function timelineSkillEvaluation(members, context, supportProfile, playMode, scoreRules, maximize = false) {
+function timelineSkillEvaluation(members, context, supportProfile, playMode, scoreRules, maximize, includeDetails) {
   const windows = specialWindows(members, context, playMode);
   const checks = buildActiveChecks(members, context, windows, playMode, maximize);
   const notes = context.noteTimeline ?? [];
@@ -249,7 +249,7 @@ function timelineSkillEvaluation(members, context, supportProfile, playMode, sco
   const starts = [...checks.all].sort((left, right) => finite(left.time) - finite(right.time));
   const ends = [...checks.all].sort((left, right) => finite(left.end) - finite(right.end));
   const active = new Set();
-  const activeByMember = new Map(members.map((member) => [member.id, new Set()]));
+  const activeByMember = new Map(includeDetails ? members.map((member) => [member.id, new Set()]) : []);
   let startIndex = 0;
   let endIndex = 0;
 
@@ -278,12 +278,12 @@ function timelineSkillEvaluation(members, context, supportProfile, playMode, sco
     }));
     const activePct = expectedSupportedMaximum(supportedEvents);
     skillWeight += weight * (1 + activePct / 100);
-    for (const member of members) {
+    if (includeDetails) for (const member of members) {
       coverageAcc.set(member.id, coverageAcc.get(member.id) + probabilityAny(activeByMember.get(member.id) ?? []));
     }
   });
 
-  const details = members.map((member) => {
+  const details = includeDetails ? members.map((member) => {
     const memberChecks = checks.byMember.get(member.id) ?? [];
     const expectedActivations = memberChecks.reduce((sum, row) => sum + row.probability, 0);
     return {
@@ -311,7 +311,7 @@ function timelineSkillEvaluation(members, context, supportProfile, playMode, sco
         combo: row.combo,
       })),
     };
-  });
+  }) : [];
   const supportAveragePct = context.duration > 0
     ? windows.reduce((sum, window) => sum + window.support * (window.end - window.start) / context.duration, 0)
     : 0;
@@ -393,15 +393,16 @@ export function timelineSongProjection({
   playMode = "auto",
   scoreRules = null,
   evaluationTarget = "both",
+  includeDetails = true,
 }) {
   const needExpected = evaluationTarget !== "potential";
   const needMaximum = evaluationTarget !== "score";
   const resolvedSupportProfile = supportProfile ?? { leaderSupportPct: finite(fullSupportPct), passiveSupportByMember: {} };
   const expected = needExpected
-    ? timelineSkillEvaluation(members, context, resolvedSupportProfile, playMode, scoreRules, false)
+    ? timelineSkillEvaluation(members, context, resolvedSupportProfile, playMode, scoreRules, false, includeDetails)
     : null;
   const maximum = needMaximum
-    ? timelineSkillEvaluation(members, context, resolvedSupportProfile, playMode, scoreRules, true)
+    ? timelineSkillEvaluation(members, context, resolvedSupportProfile, playMode, scoreRules, true, includeDetails)
     : null;
   const selectedKernel = songKernel(context, playMode, scoreRules);
   // Both play modes share one AUTO reference; using the selected mode here

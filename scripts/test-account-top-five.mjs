@@ -24,9 +24,10 @@ function check(ids, { simulationTarget = "score", playMode = "auto", song = fals
   const preparedCards = prepareScoreCards(cards, characters, profiles, { masterRefs, levelMode });
   const owned = ids.map(id => preparedCards.get(id));
   const music = song ? chart : null;
-  const result = runOptimization({ preparedCards, ownedCardIds: [...ids, ids[0]], accountBonuses,
+  const payload = { preparedCards, ownedCardIds: [...ids, ids[0]], accountBonuses,
     simulationTarget, exactMusic: music, searchMusic: music, difficulty: "EASY", playMode,
-    currentMembers: [ids[0], null, null, null, null, null], lockedSlots: [song, false, false, false, false, false] });
+    currentMembers: [ids[0], null, null, null, null, null], lockedSlots: [song, false, false, false, false, false] };
+  const result = runOptimization(payload);
   assert.ok(result.searchComplete);
   // Use raw Master rows instead of the prepared-card fields or the worker's sum.
   const rate = owned.reduce((sum, c) => sum + Number(c.raw.growth.levels.find(
@@ -54,6 +55,10 @@ function check(ids, { simulationTarget = "score", playMode = "auto", song = fals
   assert.equal(new Set(result.results.map(r => key(r.members))).size, 5);
   assert.deepEqual(result.results.map(r => r.rankingValue), expected, `case ${count + 1}`);
   for (const row of result.results) assert.equal(row.rankingValue, best.get(key(row.members)));
+  // Exercise the candidate pipeline as well as the small exhaustive branch.
+  const hybrid = runOptimization(payload, { maxExactCases: 0 });
+  assert.deepEqual(hybrid.results.map(r => r.rankingValue), expected, `hybrid case ${count + 1}`);
+  for (const row of hybrid.results) assert.equal(row.rankingValue, best.get(key(row.members)));
   count++;
   return result.results;
 }
@@ -81,4 +86,4 @@ if (process.argv.includes("--full")) {
       song: i >= 31, playMode: i % 4 < 2 ? "auto" : "manual", accountBonuses: { memoryPct: i % 5 } });
   }
 }
-console.log(`TOP 5: ${count} inventories, ${evaluated} exhaustive orders including the missing fifth composition`);
+console.log(`TOP 5: ${count} inventories through both search paths, ${evaluated} exhaustive orders including the missing fifth composition`);

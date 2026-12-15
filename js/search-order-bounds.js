@@ -1,9 +1,10 @@
 // Unit scores can change with order only when a capped passive target has a
 // tie in base total parameters. Enumerate those relative orders before pruning;
 // the final representative still uses the existing full 120-order comparison.
-function tiedTargetPowers(members, leader) {
+function tiedTargets(members, leader) {
   const power = (member) => member.stats.p + member.stats.t + member.stats.s;
   const tiedPowers = new Set();
+  const capped = [];
   const targets = members.flatMap(owner => [owner.passive?.effect?.target, owner.passive?.additionalEffect?.target]);
   for (const effects of [leader?.leader?.primaryEffects, leader?.leader?.additionalEffects]) {
     for (const item of effects?.targeted ?? []) targets.push(item.target);
@@ -18,18 +19,19 @@ function tiedTargetPowers(members, leader) {
     if (count > 0 && count < eligible.length
       && power(eligible[count - 1]) === power(eligible[count])) {
       tiedPowers.add(power(eligible[count]));
+      capped.push({ count, eligible: new Set(eligible.map(member => member.id)) });
     }
   }
-  return tiedPowers;
+  return { tiedPowers, capped };
 }
 
 export function orderIndependentTargets(members, leader) {
-  return tiedTargetPowers(members, leader).size === 0;
+  return tiedTargets(members, leader).tiedPowers.size === 0;
 }
 
 export function unitScoreOrders(members, leader) {
   const power = member => member.stats.p + member.stats.t + member.stats.s;
-  const tiedPowers = tiedTargetPowers(members, leader);
+  const { tiedPowers, capped } = tiedTargets(members, leader);
   if (!tiedPowers.size) return [members];
   let orders = [members];
   for (const total of tiedPowers) {
@@ -41,7 +43,17 @@ export function unitScoreOrders(members, leader) {
       return next;
     }));
   }
-  return orders;
+  // Relative slot orders that select the same capped targets have identical
+  // Unit Scores. Keep one representative; song placement still tests all 5!.
+  const selections = new Set();
+  return orders.filter(order => {
+    const key = capped.map(target => order.filter(member => target.eligible.has(member.id))
+      .sort((a, b) => power(b) - power(a)).slice(0, target.count)
+      .map(member => member.id).sort().join("|")).join("::");
+    if (selections.has(key)) return false;
+    selections.add(key);
+    return true;
+  });
 }
 
 function permutations(values) {
