@@ -6,6 +6,7 @@ export const UNIT_DISPLAY_MODEL = "normalized-200-v1";
 // their inherited member-board inputs are recorded in the support fixture.
 export const UNIT_SUPPORT_DISPLAY_MODEL = "normalized-200-support-v1";
 export const UNIT_DISPLAY_CONTEXT = Object.freeze({ duration: 200, notes: 800 });
+export const UNIT_SPECIAL_PERIOD = 120;
 const WEIGHT_CACHE = new Map();
 const CACHE_LIMIT = 2048;
 const finite = (x) => Number.isFinite(Number(x)) ? Number(x) : 0;
@@ -98,7 +99,7 @@ export function unitDisplayBonuses(members, { leaderOutfitSupportPct = 0, leader
   const rawPassive = weight > 0 ? pool * passiveWeight / weight : 0;
   const passive = ceilUnit(rawPassive);
   const board = weight > 0 ? ceilUnit(pool - rawOutfit - rawPassive) : 0;
-  const spSupport = members.reduce((sum, m) => sum + ceilUnit(finite(m.specialSupport) * finite(m.specialDuration) / 120, 2), 0);
+  const spSupport = members.reduce((sum, m) => sum + ceilUnit(finite(m.specialSupport) * finite(m.specialDuration) / UNIT_SPECIAL_PERIOD, 2), 0);
   const spRate = maximize ? 0 : members.reduce((sum, m) => sum + finite(m.specialRate), 0);
   const special = ceilUnit(active * (spSupport + spRate / 20) / 100);
   return { outfit: ceilUnit(rawOutfit), active, passive, board, special };

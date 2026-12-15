@@ -17,7 +17,7 @@ export const CALIBRATION_FIXTURES = Object.freeze([
   { power: 170243, bonus: 136.0, score: 818550 },
 ]);
 
-const UNIT_CONTEXT = Object.freeze({ duration: 110, notes: 800, coefficient: 5, kind: "unit" });
+export const UNIT_CONTEXT = Object.freeze({ duration: 110, notes: 800, coefficient: 5, kind: "unit" });
 const DEFAULT_ACCOUNT_BONUSES = Object.freeze({ memberEnhancementPermyriad: 0, boardScoreBonusPct: 0 });
 const COMBO_AVERAGE_CACHE = new Map();
 const GENERIC_CONTEXT_CACHE = new Map();
@@ -830,7 +830,7 @@ export function prepareScoringAccount(accountBonuses, leader, music = null) {
   return { unit, key: JSON.stringify(unit), song: music ? normalizeAccountBonuses(accountBonuses, leader, music) : unit };
 }
 
-function buildDeckComposition({ leader, members, separateRole = true, includePotential = true, accountBonuses = null, scoringAccount = null }) {
+function buildDeckComposition({ leader, members, separateRole = true, includePotential = true, accountBonuses = null, scoringAccount = null, includeSkillDiagnostics = true }) {
   if (!leader || members.length !== 5 || members.some((member) => !member)) return null;
   if (separateRole && members.some((member) => member.characterId === leader.characterId)) return null;
 
@@ -890,9 +890,9 @@ function buildDeckComposition({ leader, members, separateRole = true, includePot
   // The legacy same-cycle loss diagnostic is separate from the new display
   // model's normalized overlap calculation and the song's actual timeline.
   const activeMembers = withActiveModifiers(members, passive);
-  const unitSkill = skillEvaluation(activeMembers, UNIT_CONTEXT, false);
-  const internalActive = unitSkill.active.correctedPct;
-  const internalActiveBase = unitSkill.activeBase.correctedPct;
+  const unitSkill = includeSkillDiagnostics ? skillEvaluation(activeMembers, UNIT_CONTEXT, false) : null;
+  const internalActive = unitSkill?.active.correctedPct ?? 0;
+  const internalActiveBase = unitSkill?.activeBase.correctedPct ?? 0;
   const rateGain = Math.max(0, internalActive - internalActiveBase);
   const unitBreakdown = unitScoreBonusBreakdown(activeMembers, passive, leaderEffects.support, false, normalizedAccountBonuses);
   const active = unitBreakdown.active;
@@ -977,6 +977,13 @@ function withActiveModifiers(members, passive) {
 
 export function prepareDeckComposition(options) {
   return buildDeckComposition(options);
+}
+
+// Numeric search evaluations do not need the legacy collision diagnostics.
+// Keep the display score formulas in one implementation.
+export function evaluateUnitScore(options) {
+  const score = buildDeckComposition({ ...options, includeSkillDiagnostics: false });
+  return score ? { unitScore: score.unitScore, potentialUnitScore: score.potentialUnitScore } : null;
 }
 
 export function evaluateDeck({

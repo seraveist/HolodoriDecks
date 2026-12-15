@@ -169,6 +169,11 @@ test('board rates affect expectation, frequency affects both goals, and song pat
 const permutations = xs => xs.length < 2 ? [xs] : xs.flatMap((x, i) => permutations(xs.filter((_, j) => j !== i)).map(tail => [x, ...tail]));
 test('Worker entry, candidate selection and final 120-order search retain board effects', () => {
   const args = input('AP'), state = stateWith({ 'chr-06003': leaderBoard(), 'chr-00022': board('chr-00022', ['B-001', 'B-007', 'B-010']) });
+  // AP's measured 3-star leader remains in the scoring observation. The search
+  // policy test uses an eligible card of the same character/board owner.
+  args.leader = [...args.prepared.values()].find(card => card.characterId === args.leader.characterId
+    && [4, 5].includes(Number(card.raw.rarity)));
+  assert.ok(args.leader, 'Board search fixture requires an eligible leader');
   state.memoryCount = 31;
   const boardOnly = structuredClone({ boardProfile: compile(state) });
   const song = { ...read('music').find(m => m.id === 'm0049'), _scoreRules: read('live-score-rules') };

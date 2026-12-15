@@ -38,4 +38,11 @@ aGate.resolve();
 assert.equal(await a, false, "stale A should be ignored on late completion");
 assert.deepEqual(commits, ["B"], "late A must not commit UI-visible state");
 
-console.log("optimization session reverse-completion regression: OK");
+const stopped = session.begin("stop");
+assert.equal(session.cancel(), true);
+assert.equal(stopped.signal.aborted, true);
+assert.equal(session.active, null);
+assert.equal(session.finish(stopped), false);
+assert.equal(session.cancel(), false);
+
+console.log("optimization session reverse-completion/cancellation regression: OK");

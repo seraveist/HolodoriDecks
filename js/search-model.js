@@ -354,7 +354,10 @@ export function recommendationValue(score, simulationTarget = "score") {
 export function deckSearchSpace({ preparedCards, ownedCardIds, currentMembers, lockedSlots, separateRole = true }) {
   // Selection/import order is not a search signal. Use the catalog's stable
   // order and set semantics so toggling ownership cannot change the beam path.
-  const ownedIds = new Set(ownedCardIds);
+  const ownedIds = new Set(ownedCardIds.filter(id => {
+    const card = preparedCards.get(id);
+    return card && [4, 5].includes(memberRarity(card));
+  }));
   const owned = [...preparedCards.values()].filter((card) => ownedIds.has(card.id));
   const locked = Array.from({ length: 6 }, (_, index) => Boolean(lockedSlots?.[index] && currentMembers?.[index]));
   const fixedMemberIdList = currentMembers.slice(1, 6).filter((id, index) => locked[index + 1] && id);
