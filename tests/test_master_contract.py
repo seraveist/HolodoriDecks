@@ -13,7 +13,7 @@ from holodori_decksim import master_source, sync, card_assets
 def source(monkeypatch):
     options = pb.FileDescriptorProto(name='options.proto', package='options.master', syntax='proto2')
     options.dependency.append('google/protobuf/descriptor.proto')
-    for name, number, kind in [('pk', 51010, 8), ('fk', 51011, 9)]:
+    for name, number, kind in [('pk', 51010, 8), ('fk', 51011, 9), ('optional', 51012, 8)]:
         options.extension.add(name=name, number=number, type=kind, label=1, extendee='.google.protobuf.FieldOptions')
     pool = descriptor_pool.DescriptorPool()
     pool.AddSerializedFile(pb.DESCRIPTOR.serialized_pb)
@@ -22,12 +22,15 @@ def source(monkeypatch):
     file = pb.FileDescriptorProto(name='master.proto', package='entity.master', syntax='proto3')
     file.dependency.append('options.proto')
     for name, fields in [('Group', [('id', 9, 'pk', True), ('level', 5, 'pk', True)]),
-                         ('Card', [('id', 9, 'pk', True), ('group_id', 9, 'fk', 'Group:id')])]:
+                         ('Card', [('id', 9, 'pk', True), ('group_id', 9, 'fk', 'Group:id'),
+                                   ('optional_group_id', 9, 'fk', 'Group:id')])]:
         message = file.message_type.add(name=name)
         for number, (key, kind, option, value) in enumerate(fields, 1):
             field = message.field.add(name=key, number=number, type=kind, label=1)
             attrs = cls()
             attrs.Extensions[pool.FindExtensionByName('options.master.' + option)] = value
+            if key == 'optional_group_id':
+                attrs.Extensions[pool.FindExtensionByName('options.master.optional')] = True
             field.options.ParseFromString(attrs.SerializeToString())
     descriptors = pb.FileDescriptorSet()
     descriptors.file.add().ParseFromString(pb.DESCRIPTOR.serialized_pb)
@@ -55,10 +58,11 @@ def test_declared_composite_keys_allow_repeated_id_and_omitted_zero(source):
     assert len(reader.rows['tables/Group.json'])==2
 
 
-@pytest.mark.parametrize('mutation', ['duplicate','dangling','type','digest','app'])
+@pytest.mark.parametrize('mutation', ['duplicate','dangling','missing','type','digest','app'])
 def test_invalid_contract_keys_types_and_references_fail_closed(source, mutation):
     if mutation=='duplicate': source.tables['tables/Group.json'][1]={'id':'g'}
     if mutation=='dangling': source.tables['tables/Card.json'][0]['group_id']='missing'
+    if mutation=='missing': source.tables['tables/Card.json'][0].pop('group_id')
     if mutation=='type': source.tables['tables/Group.json'][1]['level']='one'
     if mutation=='digest': source.contract['artifacts']['descriptorSet']['sha256']='0'*64
     if mutation=='app': source.contract['app']['versionCode']=101
@@ -67,7 +71,7 @@ def test_invalid_contract_keys_types_and_references_fail_closed(source, mutation
 
 
 def test_empty_optional_reference_is_not_dangling(source):
-    source.tables['tables/Card.json'][0]['group_id']=''
+    source.tables['tables/Card.json'][0]['optional_group_id']=''
     source.reader().validate_references(['Card.json'])
 
 

@@ -412,6 +412,8 @@ def normalize(snapshot: dict[str, Any]) -> dict[str, int]:
 
         leader_id = card_id.replace("card-", "live_leader_skill-card-", 1)
         leader = leader_skills.get(leader_id)
+        if _enum_suffix(data.get("rarity")) in (4, 5) and not leader:
+            missing_skill_refs.append(f"{card_id}:leader:{leader_id}")
         level_group_id = data.get("cardLevelGroupId")
         level_limit_group_id = data.get("cardLevelLimitGroupId")
         potential_group_id = data.get("cardPotentialGroupId")

@@ -125,7 +125,7 @@ class AndroidMaster:
                 added.add(file.name)
                 del pending[file.name]
         self.options = message_factory.GetMessageClass(pool.FindMessageTypeByName("google.protobuf.FieldOptions"))
-        self.extensions = {name: pool.FindExtensionByName("options.master." + name) for name in ("pk", "fk")}
+        self.extensions = {name: pool.FindExtensionByName("options.master." + name) for name in ("pk", "fk", "optional")}
         self.rows = {}
         self.messages = {}
         self.enums = {}
@@ -242,9 +242,16 @@ class AndroidMaster:
                 for row in self.rows[path]:
                     value = row.get(field.name)
                     values = value if isinstance(value, list) else [value]
+                    optional = self._option(field, "optional")
+                    if not values and not optional:
+                        raise ValueError(f"Missing required Master reference: {path}.{field.name}")
                     for item in values:
                         item = self._key(item)
-                        if item not in (None, "", 0) and item not in columns[reference]:
+                        if item in (None, "", 0) and item not in columns[reference]:
+                            if optional:
+                                continue
+                            raise ValueError(f"Missing required Master reference: {path}.{field.name}")
+                        if item not in columns[reference]:
                             raise ValueError(f"Dangling Master reference: {path}.{field.name}={item!r} -> {reference}")
 
     def table(self, filename: str) -> tuple[str, str]:
