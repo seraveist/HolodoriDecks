@@ -24,35 +24,35 @@ gate = load('check-ci-results')
 
 
 @pytest.mark.parametrize('paths,expected', [
-    (['README.md', 'LOCAL_TEST.md'], (False, False, False, False, 'docs')),
-    (['assets/cards/new.webp'], (False, True, False, False, 'assets')),
-    (['assets/characters/chr-1.webp', 'README.md'], (False, True, False, False, 'assets')),
-    (['assets/card-portrait-sync.json'], (False, True, False, False, 'assets')),
-    (['js/score.js'], (True, True, False, False, 'app')),
-    (['css/tweaks.css'], (True, True, False, False, 'app')),
-    (['data/generated/cards.json', 'data/sync_state.json'], (True, True, False, False, 'app')),
-    (['src/holodori_decksim/sync.py'], (True, True, False, False, 'app')),
-    (['.github/workflows/validate.yml'], (True, True, True, True, 'app')),
-    (['scripts/ensure-pages-deployment.py'], (True, True, True, True, 'app')),
-    (['analysis/unit-score/observations/AZ.json'], (True, True, False, True, 'app')),
-    (['scripts/test-validation-az.mjs'], (True, True, False, True, 'app')),
-    (['unknown-directory/runtime'], (True, True, True, True, 'app')),
-    (['new-doc.md'], (True, True, True, True, 'app')),
+    (['README.md', 'LOCAL_TEST.md'], (False, False, False, 'docs')),
+    (['assets/cards/new.webp'], (False, True, False, 'assets')),
+    (['assets/characters/chr-1.webp', 'README.md'], (False, True, False, 'assets')),
+    (['assets/card-portrait-sync.json'], (False, True, False, 'assets')),
+    (['js/score.js'], (True, True, False, 'app')),
+    (['css/tweaks.css'], (True, True, False, 'app')),
+    (['data/generated/cards.json', 'data/sync_state.json'], (True, True, False, 'app')),
+    (['src/holodori_decksim/sync.py'], (True, True, False, 'app')),
+    (['.github/workflows/validate.yml'], (True, True, True, 'app')),
+    (['scripts/ensure-pages-deployment.py'], (True, True, True, 'app')),
+    (['analysis/unit-score/observations/AZ.json'], (True, True, True, 'app')),
+    (['scripts/test-validation-az.mjs'], (True, True, True, 'app')),
+    (['unknown-directory/runtime'], (True, True, True, 'app')),
+    (['new-doc.md'], (True, True, True, 'app')),
 ])
 def test_checks_follow_committed_input_scope(paths, expected):
     plan = changes.classify([(path, '100644') for path in paths])
-    assert tuple(plan[key] for key in ['app', 'public', 'contracts', 'historical', 'profile']) == expected
+    assert tuple(plan[key] for key in ['app', 'public', 'historical', 'profile']) == expected
 
 
 @pytest.mark.parametrize('mode', ['120000', '100755', '160000'])
 def test_presentation_names_cannot_hide_symlinks_executables_or_submodules(mode):
     plan = changes.classify([('README.md', mode)])
-    assert all(plan[key] for key in ['app', 'public', 'contracts', 'historical'])
+    assert all(plan[key] for key in ['app', 'public', 'historical'])
 
 
 def test_full_validation_runs_every_check_even_for_docs():
     plan = changes.classify([('README.md', '100644')], full=True)
-    assert all(plan[key] for key in ['app', 'public', 'contracts', 'historical'])
+    assert all(plan[key] for key in ['app', 'public', 'historical'])
 
 
 def test_manual_validation_runs_service_checks_with_no_diff():
@@ -62,7 +62,7 @@ def test_manual_validation_runs_service_checks_with_no_diff():
 
 def results(plan):
     rows = {'changes': {'result': 'success'}, 'metadata': {'result': 'skipped' if plan['app'] else 'success'}}
-    for job, flag in [('app', 'app'), ('public', 'public'), ('workflow_contracts', 'contracts'), ('historical', 'historical')]:
+    for job, flag in [('app', 'app'), ('public', 'public'), ('historical', 'historical')]:
         rows[job] = {'result': 'success' if plan[flag] else 'skipped'}
     return rows
 
@@ -73,7 +73,7 @@ def test_only_planned_skips_satisfy_required_gate(paths):
     gate.require_success(results(plan), plan)
 
 
-@pytest.mark.parametrize('job', ['changes', 'app', 'public', 'workflow_contracts', 'historical'])
+@pytest.mark.parametrize('job', ['changes', 'app', 'public', 'historical'])
 @pytest.mark.parametrize('result', ['failure', 'cancelled', 'skipped', None])
 def test_required_gate_rejects_failed_or_missing_required_jobs(job, result):
     plan = changes.classify([], full=True)
@@ -122,7 +122,7 @@ def test_git_changes_include_both_sides_of_renames_and_preserve_file_modes(tmp_p
     assert resolved == base
     assert ('README.md', '120000') in entries
     assert ('new name.md', '100644') in entries
-    assert all(changes.classify(entries)[key] for key in ['app', 'public', 'contracts', 'historical'])
+    assert all(changes.classify(entries)[key] for key in ['app', 'public', 'historical'])
 
 
 def test_gate_command_propagates_public_artifact_failure():

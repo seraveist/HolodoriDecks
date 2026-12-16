@@ -22,21 +22,14 @@ PROVENANCE = {'assets/card-portrait-sync.json', 'assets/character-portrait-sync.
 def classify(entries: list[tuple[str, str]], *, full=False, manual=False) -> dict:
     app = full or manual
     public = app
-    contracts = full
     historical = full
     assets = False
     for path, mode in entries:
         if mode != '100644':
-            app = public = contracts = historical = True
+            app = public = historical = True
             continue
         if path.startswith('analysis/') or path.startswith('scripts/') or path == 'verify-handoff.mjs':
             historical = True
-        if (path.startswith('.github/') or path in {
-            'scripts/ci-changes.py', 'scripts/check-ci-results.py',
-            'scripts/ensure-pages-deployment.py', 'tests/test_ci_policy.py',
-            'tests/test_sync_workflows.py', 'tests/test_pages_deployment.py', '.gitattributes',
-        }):
-            contracts = True
         if path.startswith('.github/'):
             historical = True  # Runner/runtime and CI policy are research inputs too.
         if path in DOCS:
@@ -47,8 +40,8 @@ def classify(entries: list[tuple[str, str]], *, full=False, manual=False) -> dic
         app = public = True
         # A new subsystem might affect workflow execution or research inputs.
         if not path.startswith(('js/', 'css/', 'src/', 'tests/', 'data/', '.github/', 'scripts/', 'analysis/')) and path not in {'index.html', 'styles.css', 'VERSION', 'pyproject.toml', '.nojekyll'}:
-            contracts = historical = True
-    return {'app': app, 'public': public, 'contracts': contracts, 'historical': historical,
+            historical = True
+    return {'app': app, 'public': public, 'historical': historical,
             'profile': 'app' if app else 'assets' if assets else 'docs'}
 
 

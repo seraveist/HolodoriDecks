@@ -78,9 +78,11 @@ def _generated_files_present() -> bool:
     return all((GENERATED_DIR / filename).exists() for filename in GENERATED_FILES)
 
 
-def _resolve_snapshot(force: bool = False, *, pinned: bool = False) -> dict[str, Any]:
+def _resolve_snapshot(force: bool = False, *, pinned: bool = False, commit: str | None = None) -> dict[str, Any]:
+    if pinned and commit:
+        raise ValueError("Choose either the committed snapshot or an explicit upstream commit")
     pinned_meta = (_read_json_file(UPSTREAM_META_FILE, {}) or {}) if pinned else {}
-    core_commit = pinned_meta.get("commit") if pinned else _resolve_head_commit(CORE_REPO)
+    core_commit = pinned_meta.get("commit") if pinned else commit or _resolve_head_commit(CORE_REPO)
     if not re.fullmatch(r"[0-9a-f]{40}", str(core_commit or "")):
         raise ValueError("Pinned synchronization requires a valid data/upstream.json")
     if pinned and pinned_meta.get("repository") != CORE_REPO:
@@ -549,8 +551,8 @@ def _write_sync_metadata(snapshot: dict[str, Any], counts: dict[str, int]) -> No
     )
 
 
-def sync(force: bool = False, *, pinned: bool = False) -> dict[str, Any]:
-    snapshot = _resolve_snapshot(force=force, pinned=pinned)
+def sync(force: bool = False, *, pinned: bool = False, commit: str | None = None) -> dict[str, Any]:
+    snapshot = _resolve_snapshot(force=force, pinned=pinned, commit=commit)
     if pinned:
         assets = _read_json_file(GENERATED_DIR / "chart-assets.json", {})
         if assets.get("source_commit") != snapshot["upstream_commit"] or assets.get("master_version") != snapshot["master_version"]:
@@ -592,9 +594,11 @@ def main() -> None:
         action="store_true",
         help="rebuild the resolved version-aligned snapshot even when references are unchanged",
     )
-    parser.add_argument("--pinned", action="store_true", help="rebuild the exact committed core/locale snapshots from data/upstream.json")
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--pinned", action="store_true", help="rebuild the exact committed core/locale snapshots from data/upstream.json")
+    source.add_argument("--commit", help="use the immutable upstream commit verified by preflight")
     args = parser.parse_args()
-    result = sync(force=args.force, pinned=args.pinned)
+    result = sync(force=args.force, pinned=args.pinned, commit=args.commit)
     print(json.dumps(result, ensure_ascii=False))
 
 

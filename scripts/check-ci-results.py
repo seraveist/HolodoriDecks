@@ -9,7 +9,7 @@ def require_success(needs: dict, plan: dict) -> None:
         raise ValueError('Change classification did not succeed')
     expected = {}
     for job, flag in [('app', 'app'), ('public', 'public'),
-                      ('workflow_contracts', 'contracts'), ('historical', 'historical')]:
+                      ('historical', 'historical')]:
         value = plan.get(flag)
         if type(value) is not bool:
             raise ValueError(f'Missing or invalid CI decision: {flag}')
