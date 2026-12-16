@@ -1,5 +1,5 @@
-import { getLocale, t } from "../i18n.js?v=1.3.3";
-import { escapeHtml, renderLandscapeCardArt, renderCardCopy, wirePortraitFallback } from "./cards.js?v=1.3.3";
+import { getLocale, t } from "../i18n.js?v=1.3.4";
+import { escapeHtml, renderLandscapeCardArt, renderCardCopy, wirePortraitFallback } from "./cards.js?v=1.3.4";
 
 const CLEAR_COPY = Object.freeze({
   ko: { change: "카드 변경", clear: "슬롯 비우기" },

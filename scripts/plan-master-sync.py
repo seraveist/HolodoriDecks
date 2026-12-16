@@ -1,19 +1,32 @@
 #!/usr/bin/env python3
-"""Reject incomplete upstream publications on Ubuntu, before queueing macOS."""
+"""Plan collection, defer mismatched upstream reports, and fail on other errors."""
 import json
 import os
 from pathlib import Path
+import re
 import sys
 
-from holodori_decksim.master_source import DATABASE_REPOSITORY
+from holodori_decksim.master_source import DATABASE_REPOSITORY, PublicationVersionMismatch
 from holodori_decksim.master_publication import resolve_publication
 
 
 def plan(current: dict, *, lightweight: bool, resolve=resolve_publication) -> dict:
     if current.get("repository") != DATABASE_REPOSITORY:
         raise ValueError("Unexpected Master source configuration")
-    publication = resolve()
-    return {"run_sync": not lightweight or current.get("commit") != publication["commit"],
+    try:
+        publication = resolve()
+    except PublicationVersionMismatch as error:
+        # Defer only when a coherent, committed snapshot is available to retain.
+        manifest = json.loads(Path("data/generated/manifest.json").read_text())
+        if (not re.fullmatch(r"[0-9a-f]{40}", str(current.get("commit", "")))
+                or not re.fullmatch(r"[0-9a-f]{64}", str(current.get("master_version", "")))
+                or manifest.get("source_repository") != DATABASE_REPOSITORY
+                or manifest.get("source_commit") != current.get("commit")
+                or manifest.get("master_version") != current.get("master_version")):
+            raise ValueError("Cannot defer Master sync without a coherent retained snapshot") from error
+        return {"status": "deferred", "run_sync": False, "reason": str(error)}
+    run_sync = not lightweight or current.get("commit") != publication["commit"]
+    return {"status": "ready" if run_sync else "unchanged", "run_sync": run_sync,
             "upstream_commit": publication["commit"], "upstream_tag": publication["tag"],
             "master_version": publication["master_version"]}
 
@@ -23,7 +36,7 @@ def main():
     report = {"retained_commit": current.get("commit")}
     try:
         result = plan(current, lightweight=os.environ.get("SCHEDULE") == "37 0-22/2 * * *")
-        report.update(status="ready" if result["run_sync"] else "unchanged", **result)
+        report.update(result)
     except (ValueError, OSError) as error:
         report.update(status="blocked", error=str(error))
     target = Path(".local/master-publication/report.json")
@@ -36,8 +49,11 @@ def main():
     if report["status"] == "blocked":
         print(text, end="")
         sys.exit(1)
+    if report["status"] == "deferred":
+        message = report["reason"].replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+        print(f"::warning title=Master synchronization deferred::{message}")
     lines = "\n".join(f"{key}={str(value).lower() if isinstance(value, bool) else value}"
-                      for key, value in result.items()) + "\n"
+                      for key, value in result.items() if key != "reason") + "\n"
     print(lines, end="")
     if output := os.environ.get("GITHUB_OUTPUT"):
         with open(output, "a", encoding="utf-8") as stream:

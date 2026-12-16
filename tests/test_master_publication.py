@@ -50,7 +50,7 @@ def test_resolve_uses_the_release_tag_commit_and_uploaded_digest(published, mode
 
 
 @pytest.mark.parametrize("mutation", ["draft", "prerelease", "unpublished", "tag-version", "tag-type",
-    "cycle", "report-version", "hash", "size", "uploading", "missing", "duplicate", "rows", "digest-missing"])
+    "cycle", "report-version", "invalid-version", "hash", "size", "uploading", "missing", "duplicate", "rows", "digest-missing"])
 def test_partial_or_inconsistent_publication_fails_before_collection(published, mutation):
     if mutation in {"draft", "prerelease"}: published.release[mutation] = True
     if mutation == "unpublished": published.release["published_at"] = None
@@ -61,6 +61,7 @@ def test_partial_or_inconsistent_publication_fails_before_collection(published, 
     if mutation == "tag-type": published.responses[f"git/tags/{TAG_OBJECT}"]["object"]["type"] = "tree"
     if mutation == "cycle": published.responses[f"git/tags/{TAG_OBJECT}"]["object"] = {"type": "tag", "sha": TAG_OBJECT}
     if mutation == "report-version": published.report["masterVersion"] = "f" * 64
+    if mutation == "invalid-version": published.report["masterVersion"] = None
     if mutation == "hash": published.asset["digest"] = "sha256:" + "f" * 64
     if mutation == "size": published.asset["size"] += 1
     if mutation == "uploading": published.asset["state"] = "new"
@@ -68,8 +69,9 @@ def test_partial_or_inconsistent_publication_fails_before_collection(published, 
     if mutation == "duplicate": published.release["assets"] *= 2
     if mutation == "rows": published.sqlite["rows"] += 1
     if mutation == "digest-missing": published.asset.pop("digest")
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError) as error:
         publication.resolve_publication(fetch=published.fetch)
+    assert isinstance(error.value, master_source.PublicationVersionMismatch) == (mutation == "report-version")
 
 
 def test_tag_movement_between_preflight_and_collection_is_rejected(published):
@@ -78,9 +80,10 @@ def test_tag_movement_between_preflight_and_collection_is_rejected(published):
         publication.resolve_publication(commit=COMMIT, fetch=published.fetch)
 
 
-def test_rejected_release_cannot_reach_normalization_or_chart_writes(monkeypatch):
+@pytest.mark.parametrize("error_type", [ValueError, master_source.PublicationVersionMismatch])
+def test_rejected_release_cannot_reach_normalization_or_chart_writes(monkeypatch, error_type):
     def reject(**kwargs):
-        raise ValueError("incomplete release")
+        raise error_type("incomplete release")
     monkeypatch.setattr(sync, "resolve_publication", reject)
     monkeypatch.setattr(sync, "AndroidMaster", lambda _: pytest.fail("collection started"))
     with pytest.raises(ValueError, match="incomplete release"):

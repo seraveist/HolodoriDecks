@@ -1,4 +1,4 @@
-import { runOptimization } from "./optimizer-core.js?v=1.3.3";
+import { runOptimization } from "./optimizer-core.js?v=1.3.4";
 
 self.addEventListener("message", (event) => {
   const { id, payload, budget = null } = event.data ?? {};

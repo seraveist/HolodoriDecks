@@ -1,7 +1,7 @@
-import { getLocale, localeCompare, t } from "../i18n.js?v=1.3.3";
-import { escapeHtml } from "./cards.js?v=1.3.3";
-import { requiredElement } from "./dom.js?v=1.3.3";
-import { getCalculationMode } from "../calculation-mode.js?v=1.3.3";
+import { getLocale, localeCompare, t } from "../i18n.js?v=1.3.4";
+import { escapeHtml } from "./cards.js?v=1.3.4";
+import { requiredElement } from "./dom.js?v=1.3.4";
+import { getCalculationMode } from "../calculation-mode.js?v=1.3.4";
 
 const MUSIC_COPY = Object.freeze({
   ko: {

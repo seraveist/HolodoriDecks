@@ -1,4 +1,4 @@
-import { dataAssetRequest } from "./data-assets.js?v=1.3.3";
+import { dataAssetRequest } from "./data-assets.js?v=1.3.4";
 const APP_VERSION = "20260812.1";
 const LOCALE_STORAGE_KEY = "holodori-decksim:locale";
 const DEFAULT_LOCALE = "ko";

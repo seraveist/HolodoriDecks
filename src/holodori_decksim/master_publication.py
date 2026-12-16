@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import re
 
-from .master_source import DATABASE_REPOSITORY, request_bytes, snapshot_metadata
+from .master_source import DATABASE_REPOSITORY, PublicationVersionMismatch, request_bytes, snapshot_metadata
 
 
 def resolve_publication(*, commit: str | None = None, tag: str | None = None,
@@ -67,6 +67,8 @@ def resolve_publication(*, commit: str | None = None, tag: str | None = None,
                 or assets[0].get("size") != sqlite["bytes"]
                 or assets[0].get("digest") != "sha256:" + sqlite["sha256"]):
             raise ValueError("SQLite release asset/report hash, size or upload state mismatch")
+    except PublicationVersionMismatch:
+        raise
     except ValueError as error:
         raise ValueError(f"{release_tag} at {resolved}: {error}") from error
     return {"tag": release_tag, "commit": resolved, "master_version": manifest["masterVersion"],

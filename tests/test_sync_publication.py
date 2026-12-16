@@ -95,7 +95,8 @@ def test_explicit_snapshot_rechecks_the_preflight_commit(monkeypatch):
         sync._resolve_snapshot(commit=HEAD, pinned=True)
 
 
-def test_preflight_failure_writes_diagnosis_but_no_collector_outputs(tmp_path, monkeypatch):
+@pytest.mark.parametrize("error_type", [ValueError, OSError])
+def test_preflight_failure_writes_diagnosis_but_no_collector_outputs(tmp_path, monkeypatch, error_type):
     monkeypatch.chdir(tmp_path)
     (tmp_path / "data").mkdir()
     upstream = tmp_path / "data/upstream.json"
@@ -105,7 +106,7 @@ def test_preflight_failure_writes_diagnosis_but_no_collector_outputs(tmp_path, m
     monkeypatch.setenv("GITHUB_OUTPUT", str(output))
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
     def reject(*args, **kwargs):
-        raise ValueError("SQLite release asset/report mismatch")
+        raise error_type("SQLite release asset/report mismatch")
     monkeypatch.setattr(planner, "plan", reject)
     with pytest.raises(SystemExit) as error:
         planner.main()
@@ -113,6 +114,59 @@ def test_preflight_failure_writes_diagnosis_but_no_collector_outputs(tmp_path, m
     report = json.loads((tmp_path / ".local/master-publication/report.json").read_text())
     assert report["status"] == "blocked" and report["retained_commit"] == HEAD
     assert "SQLite" in summary.read_text() and upstream.read_bytes() == before
+
+
+@pytest.mark.parametrize("retained", ["valid", "missing", "different", "malformed"])
+def test_report_mismatch_defers_only_with_coherent_retained_data(tmp_path, monkeypatch, capsys, retained):
+    monkeypatch.chdir(tmp_path)
+    directory = tmp_path / "data/generated"
+    directory.mkdir(parents=True)
+    current = {"repository": master_source.DATABASE_REPOSITORY, "commit": BASE, "master_version": "c" * 64}
+    upstream, manifest = tmp_path / "data/upstream.json", directory / "manifest.json"
+    upstream.write_text(json.dumps(current))
+    if retained != "missing":
+        manifest.write_text("not json" if retained == "malformed" else json.dumps({
+            "source_repository": master_source.DATABASE_REPOSITORY,
+            "source_commit": HEAD if retained == "different" else BASE, "master_version": "c" * 64}))
+    before = {path: path.read_bytes() for path in (tmp_path / "data").rglob("*.json")}
+    output = tmp_path / "output"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary"))
+    def reject():
+        raise master_source.PublicationVersionMismatch("upstream report differs\nretaining current data")
+    real_plan = planner.plan
+    monkeypatch.setattr(planner, "plan", lambda *args, **kwargs: real_plan(*args, **kwargs, resolve=reject))
+    if retained == "valid":
+        planner.main()
+        assert output.read_text().splitlines() == ["status=deferred", "run_sync=false"]
+        assert "::warning title=Master synchronization deferred::upstream report differs%0A" in capsys.readouterr().out
+    else:
+        with pytest.raises(SystemExit) as error:
+            planner.main()
+        assert error.value.code == 1 and not output.exists()
+    report = json.loads((tmp_path / ".local/master-publication/report.json").read_text())
+    assert report["status"] == ("deferred" if retained == "valid" else "blocked")
+    assert report["retained_commit"] == BASE
+    assert before == {path: path.read_bytes() for path in (tmp_path / "data").rglob("*.json")}
+
+
+def test_corrected_publication_resumes_collection_without_reset(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    directory = tmp_path / "data/generated"
+    directory.mkdir(parents=True)
+    current = {"repository": master_source.DATABASE_REPOSITORY, "commit": BASE, "master_version": "c" * 64}
+    (directory / "manifest.json").write_text(json.dumps({"source_repository": current["repository"],
+        "source_commit": BASE, "master_version": current["master_version"]}))
+    attempts = []
+    def resolve():
+        attempts.append(1)
+        if len(attempts) == 1:
+            raise master_source.PublicationVersionMismatch("old report")
+        return {"commit": HEAD, "tag": "master-" + "d" * 64, "master_version": "d" * 64}
+    assert planner.plan(current, lightweight=True, resolve=resolve)["run_sync"] is False
+    repaired = planner.plan(current, lightweight=True, resolve=resolve)
+    assert repaired["status"] == "ready" and repaired["run_sync"] is True
+    assert repaired["upstream_commit"] == HEAD and len(attempts) == 2
 
 
 @pytest.mark.parametrize("failure", [None, "checkout", "pr_head", "base_branch", "closed", "advanced_main", "merge_command", "unmerged"])
