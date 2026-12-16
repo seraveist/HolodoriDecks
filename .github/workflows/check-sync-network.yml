@@ -2,6 +2,12 @@ name: Check hosted sync network
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/check-sync-network.yml'
+      - '.github/workflows/sync-master-data.yml'
+      - '.github/workflows/sync-card-assets.yml'
 
 permissions:
   contents: read
@@ -11,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-latest, ubuntu-24.04-arm, windows-2025, macos-15]
+        runner: [ubuntu-latest, macos-15-intel]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 8
     steps:
@@ -79,7 +85,7 @@ jobs:
         with:
           pattern: catalogue-*
           path: reports
-      - name: Require at least one verified hosted environment
+      - name: Require verified access from the production collector
         shell: python
         run: |
           import json, os
@@ -88,5 +94,5 @@ jobs:
           rows = [row for path in reports for row in json.loads(path.read_text())]
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as summary:
               summary.write('```json\n' + json.dumps(rows, indent=2) + '\n```\n')
-          if not rows or not any(row['ok'] and row.get('asset_verified') for row in rows):
-              raise SystemExit('No hosted environment could verify an official catalogue and chart')
+          if not any(row['runner'] == 'macos-15-intel' and row['ok'] and row.get('asset_verified') for row in rows):
+              raise SystemExit('Production collector could not verify an official catalogue and chart')

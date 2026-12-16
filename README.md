@@ -211,10 +211,10 @@ Master/Estimated fallback에서는 기존 집계형 진단 모델을 사용합�
 
 삭제된 `chartHash`·`normalNoteCount`는 고정 버전 `HolodoriDB/holodori-asset-tools`로 현재 게임 에셋을 검증해 복원합니다. 마스터가 같아도 차트 원본의 변경을 확인합니다.
 
-`.github/workflows/sync-master-data.yml`은 매일 00:15 KST에 실행되며 upstream이 변경되면 다음을 수행합니다.
+`.github/workflows/sync-master-data.yml`은 매일 00:15·12:15 KST에 전체 카탈로그를 확인하고, 2시간 간격으로 Master를 확인합니다. 변경이 있으면 다음을 수행합니다.
 
 ```text
-upstream 변경 감지
+Ubuntu에서 manifest/report 버전 일치 검증 및 커밋 고정
 → 같은 커밋의 Master 및 KO/EN/JA snapshot 해석
 → 현재 차트 에셋의 해시·헤더 검증 및 지원되는 SUS 타임라인 생성
 → cards / characters / music / skills 생성
@@ -222,15 +222,15 @@ upstream 변경 감지
 → Master chart index / score rules 생성
 → pinned Runtime Exact index를 새 Master에 맞춰 재생성
 → 구조/회귀/Runtime coherence 검증
-→ automation/master-data-sync 브랜치
-→ 자동 검토 PR
-→ 생성 커밋 전체 검증 후 안전한 변경 자동 merge
+→ 생성 커밋 전체 검증
+→ automation/master-data-sync 브랜치와 검토 PR
+→ 검증한 HEAD·기준 main 확인 후 안전한 변경 자동 merge
 → 초상화와 독립적으로 Pages 배포
 ```
 
 Runtime Exact source와 현재 에셋 해시가 다르면 예전 타임라인을 제외합니다. 검증된 새 Local Exact 타임라인이 있으면 사용하고, 없으면 Master fallback을 사용합니다. 신규 데이터는 생성된 커밋에 대한 전체 검증과 자동 병합 기준을 통과하면 `main`에 반영하고, 초상화 결과와 독립적으로 배포합니다. 변경 없는 정기 실행에서도 미완료 배포를 다시 시도합니다. 자세한 내용은 [DATA_SYNC.md](DATA_SYNC.md)를 참고하세요.
 
-카드 portrait는 `.github/workflows/sync-card-assets.yml`에서 ★4/★5 대상만 별도로 감사합니다. 매일 한국 시간 11:00·23:00에 누락된 이미지를 재시도하며, 일부만 확보돼도 검증된 항목부터 자동 반영·배포합니다. 실패한 항목은 기록에 남겨 다음 실행에서 재시도하고 데이터 사용에는 영향을 주지 않습니다. 공개 스냅샷을 우선 사용하고 필요한 경우 Octo/UnityPy를 사용합니다. 자세한 내용은 [CARD_ASSET_SYNC.md](CARD_ASSET_SYNC.md)를 참고하세요.
+카드 portrait는 `.github/workflows/sync-card-assets.yml`에서 ★4/★5 대상만 별도로 감사합니다. 매일 한국 시간 11:23·23:23에 누락된 이미지를 재시도하며, 일부만 확보돼도 검증된 항목부터 자동 반영·배포합니다. 실패한 항목은 기록에 남겨 다음 실행에서 재시도하고 데이터 사용에는 영향을 주지 않습니다. 공개 스냅샷을 우선 사용하고 필요한 경우 Octo/UnityPy를 사용합니다. 자세한 내용은 [CARD_ASSET_SYNC.md](CARD_ASSET_SYNC.md)를 참고하세요.
 
 ## 검증
 

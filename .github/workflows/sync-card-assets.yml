@@ -14,6 +14,7 @@ on:
       - "scripts/sync-card-assets.py"
       - "scripts/check-automation-gate.py"
       - "scripts/ensure-pages-deployment.py"
+      - "scripts/sync-pr.py"
       - ".github/workflows/sync-card-assets.yml"
   workflow_dispatch:
     inputs:
@@ -37,6 +38,10 @@ permissions:
   pull-requests: write
   statuses: write
 
+defaults:
+  run:
+    shell: bash
+
 concurrency:
   group: holodori-card-asset-sync
   cancel-in-progress: false
@@ -50,7 +55,7 @@ jobs:
     if: github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && inputs.dry_run)
     # The official Octo catalogues reject hosted Ubuntu egress. Use the same
     # standard hosted macOS runner as master sync for game-asset collection.
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 35
 
     steps:
@@ -272,90 +277,21 @@ jobs:
           git push --force origin "$SYNC_BRANCH"
           echo "head_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
+      - name: Describe validated portraits
+        id: pr_body
+        if: steps.diff.outputs.has_diff == 'true' && inputs.dry_run != true
+        run: python scripts/sync-pr.py describe portraits
+
       - name: Create or refresh card asset pull request
         id: asset_pr
-        if: >-
-          steps.diff.outputs.has_diff == 'true' &&
-          inputs.dry_run != true
+        if: steps.diff.outputs.has_diff == 'true' && inputs.dry_run != true
         env:
           GH_TOKEN: ${{ github.token }}
           SYNC_BRANCH: automation/card-asset-sync
-        run: |
-          python - <<'PY'
-          import json
-          from pathlib import Path
-
-          report = json.loads(Path('/tmp/card-asset-sync.json').read_text(encoding='utf-8'))
-          characters = json.loads(Path('/tmp/character-asset-sync.json').read_text(encoding='utf-8'))
-          gate = json.loads(Path('/tmp/card-asset-automerge-gate.json').read_text(encoding='utf-8'))
-          imported = report.get('imported', [])
-          rows = '\n'.join(
-              f"- `{row['id']}` ← `{row['asset_id']}` ({row['unity_object_type']} `{row['unity_object']}`)"
-              for row in imported
-          ) or '- none'
-          member_rows = '\n'.join(f"- `{row['id']}` ← `{row['catalog_entry']}`" for row in characters['imported']) or '- none'
-          if gate['safe']:
-              gate_text = '- Status: **eligible for automatic merge**\n- All portrait safety checks passed.'
-          else:
-              reasons = '\n'.join(f"- {reason}" for reason in gate['reasons'])
-              gate_text = f'- Status: **manual review required**\n{reasons}'
-          body = f"""## Automated Holodori portrait sync
-
-          This PR contains verified portraits for the current `main` card Master. Safe partial batches are automatically merged; remaining cards are retried independently. Anomalous output changes remain open for administrator review.
-
-          - Public source: `{report.get('public_source_repository')}`@`{report.get('public_source_commit')}`
-          - Public repairs: {report.get('public_repair_count', 0)}
-          - Octo fallback tool: `{report['asset_tool_repository']}@{report['asset_tool_commit']}`
-          - Octo catalog revision: `{report['catalog_revision']}`
-          - Missing before sync: {report['before']['missing_count']}
-          - Imported/repaired: {report['imported_count']}
-          - Missing after sync: {report['after']['missing_count']}
-          - Pending retry: {report['pending_count']}
-          - Failed cards: {report['error_count']}
-          - Member icons imported: {characters['imported_count']}
-          - Member icons pending / failed: {characters['pending_count']} / {characters['error_count']}
-
-          ### Automatic merge gate
-          {gate_text}
-
-          ### Imported / repaired portraits
-          {rows}
-
-          ### Imported member face icons
-          {member_rows}
-
-          ### Validation
-          - only ★4/★5 cards are portrait targets
-          - original bootstrap portraits are not overwritten by routine sync
-          - wrong-class public snapshot icons may be repaired to landscape illustrations
-          - automated outputs are validated WebP within 768×768
-          - public snapshot illustrations must remain landscape
-          - staged WebP paths must exactly match successful imports
-          - unresolved cards do not block verified images or Master-data deployment
-          - source/output dimensions and SHA-256 provenance are recorded
-          - member icons use exact Master asset IDs and 256×256 normal face textures
-          - member bundle size and MD5 are verified before extraction
-          """
-          Path('/tmp/card-asset-pr-body.md').write_text(
-              '\n'.join(line.strip() for line in body.splitlines()) + '\n',
-              encoding='utf-8',
-          )
-          PY
-
-          title="Sync Holodori portraits (${{ steps.sync_assets.outputs.imported_count }} cards, ${{ steps.sync_characters.outputs.imported_count }} members)"
-          number="$(gh pr list --base main --head "$SYNC_BRANCH" --state open --json number --jq '.[0].number // empty')"
-          if [ -n "$number" ]; then
-            gh pr edit "$number" --title "$title" --body-file /tmp/card-asset-pr-body.md
-            state=updated
-          else
-            output="$(gh pr create --base main --head "$SYNC_BRANCH" --title "$title" --body-file /tmp/card-asset-pr-body.md)"
-            echo "$output"
-            state=created
-            number="$(gh pr list --base main --head "$SYNC_BRANCH" --state open --json number --jq '.[0].number // empty')"
-          fi
-          test -n "$number"
-          echo "state=$state" >> "$GITHUB_OUTPUT"
-          echo "number=$number" >> "$GITHUB_OUTPUT"
+          EXPECTED_HEAD: ${{ steps.asset_commit.outputs.head_sha }}
+          PR_TITLE: ${{ steps.pr_body.outputs.title }}
+          PR_BODY: ${{ steps.pr_body.outputs.body }}
+        run: python scripts/sync-pr.py publish
 
       - name: Auto-merge safe card asset sync
         id: auto_merge
@@ -369,16 +305,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ steps.asset_pr.outputs.number }}
           EXPECTED_HEAD: ${{ steps.asset_commit.outputs.head_sha }}
-        run: |
-          actual_head="$(gh pr view "$PR_NUMBER" --json headRefOid --jq '.headRefOid')"
-          test "$actual_head" = "$EXPECTED_HEAD"
-          gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$EXPECTED_HEAD" \
-            -f state=success -f context=validate \
-            -f description="Card asset validation and safety gate passed for this commit" \
-            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > /dev/null
-          gh pr merge "$PR_NUMBER" --squash --match-head-commit "$EXPECTED_HEAD"
-          test "$(gh pr view "$PR_NUMBER" --json state --jq '.state')" = "MERGED"
-          echo "merged=true" >> "$GITHUB_OUTPUT"
+        run: python scripts/sync-pr.py merge
 
       - name: Deploy merged portraits or retry an outstanding deployment
         id: pages

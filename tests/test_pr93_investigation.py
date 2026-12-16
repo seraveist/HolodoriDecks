@@ -73,11 +73,11 @@ def test_trace_preserves_pinned_metadata_and_identifies_endpoint_markers(directi
 
 
 def test_investigation_workflow_has_no_write_permissions_or_source_uploads():
-    file = Path(__file__).resolve().parents[1] / ".github/workflows/investigate-pr93-exact.yml"
+    file = Path(__file__).resolve().parents[1] / ".github/workflows/check-chart-integrity.yml"
     workflow = yaml.safe_load(file.read_text())
     assert workflow["permissions"] == {"contents": "read"}
     job = workflow["jobs"]["investigate"]
-    assert job["runs-on"] == "macos-15"
+    assert job["runs-on"] == "macos-15-intel"
     uploads = [s for s in job["steps"] if "upload-artifact@" in s.get("uses", "")]
     assert len(uploads) == 1
     assert uploads[0]["with"]["path"] == ".local/pr93-investigation/report.json"

@@ -12,6 +12,8 @@ on:
       - 'js/unit-score.js'
       - 'src/holodori_decksim/*.py'
       - '.github/workflows/sync-master-data.yml'
+      - 'scripts/plan-master-sync.py'
+      - 'scripts/sync-pr.py'
   workflow_dispatch:
     inputs:
       force:
@@ -40,6 +42,10 @@ permissions:
   pull-requests: write
   statuses: write
 
+defaults:
+  run:
+    shell: bash
+
 concurrency:
   group: holodori-master-data-sync
   cancel-in-progress: false
@@ -53,42 +59,29 @@ jobs:
     timeout-minutes: 4
     outputs:
       run_sync: ${{ steps.plan.outputs.run_sync }}
+      upstream_commit: ${{ steps.plan.outputs.upstream_commit }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: github.event.schedule == '37 0-22/2 * * *'
         with:
-          ref: main
+          ref: ${{ inputs.dry_run && github.sha || 'main' }}
           persist-credentials: false
-          sparse-checkout: data/upstream.json
-          sparse-checkout-cone-mode: false
-      - name: Decide whether to run full synchronization
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.12'
+      - name: Verify upstream publication and plan synchronization
         id: plan
         env:
-          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+          PYTHONPATH: src
           SCHEDULE: ${{ github.event.schedule }}
-        run: |
-          if [ "$SCHEDULE" != '37 0-22/2 * * *' ]; then
-            echo 'run_sync=true' >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          source="$(jq -er '.repository' data/upstream.json)"
-          ref="$(jq -er '.ref' data/upstream.json)"
-          current="$(jq -er '.commit' data/upstream.json)"
-          upstream="$(gh api "repos/$source/commits/$ref" --jq .sha)"
-          [[ "$upstream" =~ ^[0-9a-f]{40}$ ]]
-          echo "Master source $source@$upstream (committed $current)." >> "$GITHUB_STEP_SUMMARY"
-          if [ "$current" = "$upstream" ]; then
-            echo 'run_sync=false' >> "$GITHUB_OUTPUT"
-          else
-            echo 'run_sync=true' >> "$GITHUB_OUTPUT"
-          fi
+        run: python scripts/plan-master-sync.py
 
   sync:
     needs: preflight
     if: needs.preflight.outputs.run_sync == 'true'
     # Official catalogues reject hosted Ubuntu/Windows egress. Standard hosted
-    # macOS can fetch and verify them; no self-hosted runner is required.
-    runs-on: macos-15
+    # macOS can fetch and verify them. Intel avoids the congested ARM queue.
+    runs-on: macos-15-intel
     timeout-minutes: 30
     outputs:
       has_diff: ${{ steps.diff.outputs.has_diff }}
@@ -162,12 +155,13 @@ jobs:
         id: sync
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          UPSTREAM_COMMIT: ${{ needs.preflight.outputs.upstream_commit }}
         run: |
           set -euo pipefail
           if [ "${{ inputs.force || false }}" = "true" ]; then
-            holodori-sync --force | tee /tmp/sync-result.json
+            holodori-sync --commit "$UPSTREAM_COMMIT" --force | tee /tmp/sync-result.json
           else
-            holodori-sync | tee /tmp/sync-result.json
+            holodori-sync --commit "$UPSTREAM_COMMIT" | tee /tmp/sync-result.json
           fi
           python - <<'PY' >> "$GITHUB_OUTPUT"
           import json
@@ -305,69 +299,7 @@ jobs:
       - name: Prepare validated PR description
         id: pr_body
         if: steps.diff.outputs.has_diff == 'true' && inputs.dry_run != true
-        env:
-          MASTER_VERSION: ${{ steps.sync.outputs.master_version }}
-        run: |
-          python - <<'PY' >> "$GITHUB_OUTPUT"
-          import base64
-          import json
-          import os
-          from pathlib import Path
-
-          state = json.loads(Path('data/sync_state.json').read_text(encoding='utf-8'))
-          manifest = json.loads(Path('data/generated/manifest.json').read_text(encoding='utf-8'))
-          chart = json.loads(Path('data/generated/chart-index.json').read_text(encoding='utf-8'))
-          runtime = json.loads(Path('data/generated/exact-runtime-index.json').read_text(encoding='utf-8'))
-          gate = json.loads(Path('/tmp/master-automerge-gate.json').read_text(encoding='utf-8'))
-          locale_text = '\n'.join(
-              f"- {name}: `{config['commit']}` ({config['repository']})"
-              for name, config in manifest['locales'].items()
-          )
-          changed = ', '.join(state.get('changed_refs', [])) or 'generated normalization'
-          counts = state.get('counts', {})
-          if gate['safe']:
-              gate_text = '- Status: **eligible for automatic merge**\n- No anomaly gate was triggered.'
-          else:
-              reasons = '\n'.join(f"- {reason}" for reason in gate['reasons'])
-              gate_text = f'- Status: **manual review required**\n{reasons}'
-          body = f"""## Automated Holodori master-data sync
-
-          This PR was generated from version-aligned upstream snapshots. Safe additive updates are automatically merged; anomalous updates remain open for administrator review.
-
-          - Master version: `{manifest['master_version']}`
-          - Core snapshot: `{manifest['source_repository']}@{manifest['source_commit']}`
-          - Change triggers: {changed}
-          - Cards: {counts.get('cards', manifest['card_count'])}
-          - Characters: {counts.get('characters', manifest['character_count'])}
-          - Board-enabled characters: {manifest.get('board_counts', {}).get('characters', 0)}
-          - Board node definitions: {manifest.get('board_counts', {}).get('node_definitions', 0)}
-          - Music: {counts.get('music', manifest['music_count'])}
-          - Difficulty charts: {chart.get('chart_count', 0)}
-          - Runtime Exact compatible charts: {runtime.get('runtimeExactCount', 0)}
-          - Runtime Exact rejected available charts: {runtime.get('rejectedAvailableCount', 0)}
-          - Runtime Exact source-unavailable charts: {runtime.get('unavailableCount', 0)}
-          - Stale Local Exact chart metadata: {chart.get('stale_metadata_count', 0)}
-
-          ### Automatic merge gate
-          {gate_text}
-
-          ### Locale snapshots
-          {locale_text}
-
-          ### Validation performed before this PR
-          - KO/EN/JA version alignment and generated-data structural validation
-          - no catastrophic data drop
-          - CardPotential / structured skill preparation regression
-          - score / potential / collision / Exact / Beam / cancellation regressions
-          - Runtime Exact current-Master coherence
-          - Python sync tests and JavaScript syntax checks
-          - Full current-app and built-public browser validation on this exact commit
-          - Archived scoring reproduction when research or workflow inputs change
-          """
-          encoded = base64.b64encode(('\n'.join(line.strip() for line in body.splitlines()) + '\n').encode()).decode()
-          print(f"body={encoded}")
-          print(f"title=Sync Holodori master data ({os.environ['MASTER_VERSION'][:12]})")
-          PY
+        run: python scripts/sync-pr.py describe master
 
       - name: Flag anomaly for administrator review
         if: steps.diff.outputs.has_diff == 'true' && steps.gate.outputs.safe == 'false'
@@ -422,6 +354,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.sync.outputs.head_sha }}
+          fetch-depth: 2
       - name: Publish the validated candidate to the PR branch
         env:
           EXPECTED_HEAD: ${{ needs.sync.outputs.head_sha }}
@@ -436,33 +369,8 @@ jobs:
           SYNC_BRANCH: automation/master-data-sync
           PR_TITLE: ${{ needs.sync.outputs.pr_title }}
           PR_BODY: ${{ needs.sync.outputs.pr_body }}
-        run: |
-          python - <<'PY'
-          import base64
-          import os
-          from pathlib import Path
-          Path('/tmp/sync-pr-body.md').write_bytes(base64.b64decode(os.environ['PR_BODY'], validate=True))
-          PY
-          number="$(gh pr list --base main --head "$SYNC_BRANCH" --state open --json number --jq '.[0].number // empty')"
-          if [ -n "$number" ]; then
-            gh pr edit "$number" --title "$PR_TITLE" --body-file /tmp/sync-pr-body.md
-            state=updated
-          else
-            set +e
-            output="$(gh pr create --base main --head "$SYNC_BRANCH" --title "$PR_TITLE" --body-file /tmp/sync-pr-body.md 2>&1)"
-            status=$?
-            set -e
-            if [ "$status" -ne 0 ]; then
-              printf '%s\n' "$output" >&2
-              exit "$status"
-            fi
-            echo "$output"
-            state=created
-            number="$(gh pr list --base main --head "$SYNC_BRANCH" --state open --json number --jq '.[0].number // empty')"
-          fi
-          test -n "$number"
-          echo "state=$state" >> "$GITHUB_OUTPUT"
-          echo "number=$number" >> "$GITHUB_OUTPUT"
+          EXPECTED_HEAD: ${{ needs.sync.outputs.head_sha }}
+        run: python scripts/sync-pr.py publish
 
       - name: Merge the validated Master commit
         id: auto_merge
@@ -473,15 +381,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ steps.sync_pr.outputs.number }}
           EXPECTED_HEAD: ${{ needs.sync.outputs.head_sha }}
-        run: |
-          test "$(gh pr view "$PR_NUMBER" --json headRefOid --jq '.headRefOid')" = "$EXPECTED_HEAD"
-          gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$EXPECTED_HEAD" \
-            -f state=success -f context=validate \
-            -f description="Full validation passed for this generated Master commit" \
-            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > /dev/null
-          gh pr merge "$PR_NUMBER" --squash --match-head-commit "$EXPECTED_HEAD"
-          test "$(gh pr view "$PR_NUMBER" --json state --jq '.state')" = "MERGED"
-          echo "merged=true" >> "$GITHUB_OUTPUT"
+        run: python scripts/sync-pr.py merge
 
       - name: PR summary
         env:

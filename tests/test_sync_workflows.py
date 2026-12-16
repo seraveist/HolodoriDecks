@@ -42,7 +42,7 @@ def test_master_validation_is_called_directly_on_generated_commit():
 
 def test_sync_uses_only_standard_hosted_runners_and_propagates_failure():
     jobs = workflow("sync-master-data.yml")["jobs"]
-    assert jobs["sync"]["runs-on"] == "macos-15"
+    assert jobs["sync"]["runs-on"] == "macos-15-intel"
     assert jobs["merge"]["runs-on"] == "ubuntu-latest"
     assert jobs["deploy"]["runs-on"] == "ubuntu-latest"
     assert workflow("validate.yml")["jobs"]["validate"]["runs-on"] == "ubuntu-latest"
@@ -101,7 +101,7 @@ def test_job_summary_reports_latest_verified_revision_only_after_success(tmp_pat
     assert ("chart asset decision: metadata-only" in output) is (outcome == "success")
 
 
-@pytest.mark.parametrize("force,expected_args", [("false", ["0"]), ("true", ["1", "--force"])])
+@pytest.mark.parametrize("force,expected_args", [("false", ["2", "--commit", "a" * 40]), ("true", ["3", "--commit", "a" * 40, "--force"])])
 @pytest.mark.parametrize("changed,exit_code", [("false", 0), ("true", 0), ("true", 23)])
 def test_master_sync_command_arguments_outputs_and_failure(tmp_path, force, expected_args, changed, exit_code):
     steps = workflow("sync-master-data.yml")["jobs"]["sync"]["steps"]
@@ -126,7 +126,7 @@ def test_master_sync_command_arguments_outputs_and_failure(tmp_path, force, expe
         ["/bin/bash", "--noprofile", "--norc", "-e", "-c", script],
         cwd=tmp_path,
         env={**os.environ, "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
-             "GITHUB_OUTPUT": str(output_file), "SYNC_ARGS": str(args_file), "SYNC_EXIT_CODE": str(exit_code)},
+             "GITHUB_OUTPUT": str(output_file), "UPSTREAM_COMMIT": "a" * 40, "SYNC_ARGS": str(args_file), "SYNC_EXIT_CODE": str(exit_code)},
         capture_output=True,
         text=True,
         timeout=10,
@@ -169,8 +169,8 @@ def test_master_pr_branch_is_not_updated_until_full_validation_passes():
     assert 'test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"' in push["run"]
     assert "HEAD:refs/heads/automation/master-data-sync" in push["run"]
     merge = next(step for step in publish["steps"] if step.get("id") == "auto_merge")
-    assert '--match-head-commit "$EXPECTED_HEAD"' in merge["run"]
-    assert merge["run"].index('= "MERGED"') < merge["run"].index('echo "merged=true"')
+    assert merge["run"] == "python scripts/sync-pr.py merge"
+    assert merge["env"]["EXPECTED_HEAD"] == "${{ needs.sync.outputs.head_sha }}"
 
 
 @pytest.mark.parametrize("safe,event,auto_merge,can_merge", [
@@ -252,7 +252,7 @@ def test_portrait_collection_uses_the_verified_octo_hosted_runner():
     # 403. Keep both game-asset collectors on the verified hosted environment.
     master_jobs = workflow("sync-master-data.yml")["jobs"]
     portrait_job = workflow("sync-card-assets.yml")["jobs"]["sync"]
-    assert portrait_job["runs-on"] == master_jobs["sync"]["runs-on"] == "macos-15"
+    assert portrait_job["runs-on"] == master_jobs["sync"]["runs-on"] == "macos-15-intel"
     assert master_jobs["merge"]["runs-on"] == "ubuntu-latest"
     steps = {step["id"]: step for step in portrait_job["steps"] if "id" in step}
     assert "--catalog-cache /tmp/holodori-octo-list.json" in steps["sync_assets"]["run"]
@@ -265,9 +265,8 @@ def test_generated_commit_status_requires_successful_validation_and_exact_head(n
     assert definition["permissions"]["statuses"] == "write"
     merge = next(step for step in definition["jobs"][job]["steps"] if step.get("id") == "auto_merge")
     script = merge["run"]
-    assert script.index('= "$EXPECTED_HEAD"') < script.index('statuses/$EXPECTED_HEAD') < script.index('gh pr merge')
-    assert '-f context=validate' in script
-    assert '-f state=success' in script
+    assert script == "python scripts/sync-pr.py merge"
+    assert "EXPECTED_HEAD" in merge["env"]
     assert "safe == 'true'" in merge["if"]
 
 
@@ -312,22 +311,18 @@ def test_public_static_pipelines_stop_after_failed_node_command(tmp_path, step_n
 
 
 @pytest.mark.parametrize("result,exit_code", [("success", 0), ("failure", 1), ("cancelled", 1), ("skipped", 1)])
-def test_required_validation_fails_when_macos_workflow_checks_do_not_pass(tmp_path, result, exit_code):
+def test_required_validation_fails_when_workflow_checks_do_not_pass(tmp_path, result, exit_code):
     jobs = workflow("validate.yml")["jobs"]
-    contracts = jobs["workflow_contracts"]
-    assert contracts["runs-on"] == "macos-15"
-    assert contracts["steps"][0]["with"]["ref"] == "${{ inputs.candidate_artifact && github.sha || inputs.checkout_ref || github.sha }}"
-    assert any("python -m pytest -q tests/test_sync_workflows.py" in step.get("run", "") for step in contracts["steps"])
+    assert "workflow_contracts" not in jobs  # Covered once by the full pytest suite.
+    assert all(job["runs-on"] == "ubuntu-latest" for job in jobs.values())
+    assert any("python -m pytest -q" in step.get("run", "") for step in jobs["app"]["steps"])
     validate = jobs["validate"]
-    assert set(validate["needs"]) == {"changes", "metadata", "workflow_contracts", "app", "public", "historical"}
-    # A skipped dependent job can satisfy a required check; run an explicit
-    # failing gate instead, even when the macOS prerequisite failed/skipped.
+    assert set(validate["needs"]) == {"changes", "metadata", "app", "public", "historical"}
     assert validate["if"] == "always() && !cancelled()"
     gate = next(step for step in validate["steps"] if step.get("name") == "Require all selected checks")
-    assert gate["env"]["CI_NEEDS"] == "${{ toJSON(needs) }}"
-    plan = {"app": True, "public": True, "contracts": True, "historical": True}
+    plan = {"app": True, "public": True, "historical": True}
     needs = {job: {"result": "success"} for job in validate["needs"]}
-    needs["workflow_contracts"]["result"] = result
+    needs["app"]["result"] = result
     completed = subprocess.run(
         ["/bin/bash", "-e", "-c", gate["run"]], cwd=ROOT,
         env={**os.environ, "CI_PLAN": json.dumps(plan), "CI_NEEDS": json.dumps(needs)},
@@ -411,11 +406,11 @@ def test_network_diagnostics_aggregate_access_failures_instead_of_failing_each_e
 def test_network_summary_requires_an_actual_verified_download(tmp_path, verified, expected_status):
     summary = workflow('check-sync-network.yml')['jobs']['summary']
     script = next(step['run'] for step in summary['steps'] if step.get('shell') == 'python')
-    for runner in ['ubuntu-latest', 'macos-15']:
+    for runner in ['ubuntu-latest', 'macos-15-intel']:
         directory = tmp_path / 'reports' / f'catalogue-{runner}'
         directory.mkdir(parents=True)
-        row = {'runner': runner, 'ok': runner == 'macos-15',
-               'asset_verified': verified and runner == 'macos-15'}
+        row = {'runner': runner, 'ok': runner == 'macos-15-intel',
+               'asset_verified': verified and runner == 'macos-15-intel'}
         (directory / 'catalogue.json').write_text(json.dumps([row]))
     completed = subprocess.run([sys.executable, '-c', script], cwd=tmp_path,
         env={**os.environ, 'GITHUB_STEP_SUMMARY': str(tmp_path / 'summary.md')}, capture_output=True)

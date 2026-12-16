@@ -30,9 +30,9 @@ holodori-sync
 
 ### GitHub-hosted execution
 
-The collection job runs on GitHub's standard `macos-15` runner. The [2026-09-30 network comparison](https://github.com/seraveist/HolodoriDecks/actions/runs/36667631871) verified all three official catalogues (revision 94, 845 SUS resources) and a chart download on hosted macOS. Standard Ubuntu, Ubuntu ARM and Windows runners returned HTTP 403 for the same requests. The rejection is environment-dependent; it does not require moving automation outside GitHub Actions.
+The collection job runs on GitHub's standard `macos-15-intel` runner. The [2026-09-30 network comparison](https://github.com/seraveist/HolodoriDecks/actions/runs/36667631871) verified all three official catalogues (revision 94, 845 SUS resources) and a chart download on hosted macOS. Standard Ubuntu, Ubuntu ARM and Windows runners returned HTTP 403 for the same requests. The rejection is environment-dependent; it does not require moving automation outside GitHub Actions.
 
-Full candidate validation, PR publication and deployment use standard Ubuntu runners. CI regenerates the derived locale and chart data from the pinned Master to verify the committed files. Pages builds from that committed data. The manual `Check hosted sync network` workflow compares four hosted environments and reports blocked routes. Catalogue or integrity failures stop synchronization before publication.
+Ubuntu preflight validates manifest/report consistency before queueing the collector or installing its dependencies. It passes one immutable upstream SHA to `holodori-sync --commit`; the collector cannot silently pick a newer publication. A mismatch fails visibly with both versions and the source commit, leaving existing generated data untouched. Full candidate validation, PR publication and deployment use standard Ubuntu runners. CI regenerates the derived locale and chart data from the pinned Master to verify the committed files. Pages builds from that committed data. The `Check hosted sync network` workflow compares Ubuntu and the production Intel macOS collector on relevant workflow PRs or manual dispatch. It requires an actual integrity-checked download from the production collector before a runner change can be accepted. Catalogue or integrity failures stop synchronization before publication.
 
 Changes to scoring support or the chart parser on main immediately request a fresh sync. The collector validates the installed chart parser fixtures on the macOS runner. An unsupported snapshot reports every affected card and skill before publication. Production smoke checks the content hashes and card/music IDs actually served by the public manifest.
 
@@ -63,18 +63,18 @@ validate-generated-data.py
 + chart scoring regression
 + JavaScript syntax checks
         ↓
+Validate Static App (workflow_call on the exact generated commit)
+        ↓
 automation/master-data-sync branch
         ↓
 automated review PR (when repository permission allows)
-        ↓
-Validate Static App (workflow_call on the exact generated commit)
         ↓
 automatic merge for validated, non-anomalous updates
         ↓
 GitHub Pages deployment
 ```
 
-Validated, non-anomalous updates are automatically merged. The validation workflow is called directly with the generated commit SHA, so bot-created PR workflow approval is not required for this path. The PR head is checked again before merging. Anomalous updates remain open for manual review.
+Validated, non-anomalous updates are automatically merged. The validation workflow is called directly with the generated commit SHA, so bot-created PR workflow approval is not required for this path. GitHub may still show a separate approval-required PR run for GITHUB_TOKEN-created PRs; this is not the validation dependency. Removing that platform-generated approval prompt requires separately configured GitHub App credentials, not skipped validation or broader GITHUB_TOKEN permissions. The shared `scripts/sync-pr.py` checks the validated PR head and its original main parent again before merging. If main advanced, the candidate must be regenerated and validated; no success status is written for that stale candidate. Anomalous updates remain open for manual review.
 
 After a Master merge, the workflow reconciles Pages with current `main` and dispatches portrait collection independently if the candidate has missing images. Lightweight and full no-change runs also check the actual live revision and request Pages when the revision differs and no deployment for `main` is active.
 

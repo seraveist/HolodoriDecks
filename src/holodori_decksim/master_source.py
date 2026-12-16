@@ -58,20 +58,32 @@ def source_path(filename: str) -> str:
     return f"tables/{filename}"
 
 
+def snapshot_metadata(commit: str) -> tuple[dict, dict]:
+    """Validate publication metadata before installing or fetching chart tooling."""
+    manifest = json.loads(read_source(DATABASE_REPOSITORY, commit, "manifest.json"))
+    report = json.loads(read_source(DATABASE_REPOSITORY, commit, "report.json"))
+    if manifest.get("schemaVersion") != 1 or report.get("success") is not True:
+        raise ValueError(f"Unsuccessful or unsupported Android master snapshot at {commit}")
+    version = manifest.get("masterVersion", "")
+    if not re.fullmatch(r"[0-9a-f]{64}", version) or report.get("masterVersion") != version:
+        raise ValueError(f"Android master/report version mismatch at {commit}: "
+                         f"manifest={version}, report={report.get('masterVersion')}. "
+                         "Upstream must publish matching metadata; existing data is retained.")
+    if not {"kor", "eng", "jpn"} <= set(manifest.get("languages", [])):
+        raise ValueError("Android master is missing required locales")
+    contract = report.get("inputs", {}).get("contractRevision", "")
+    if not re.fullmatch(r"[0-9a-f]{40}", contract):
+        raise ValueError("Android master is missing a valid contract revision")
+    return manifest, report
+
+
 class AndroidMaster:
     def __init__(self, commit: str):
         from google.protobuf.descriptor_pb2 import FileDescriptorSet
 
         self.commit = commit
-        self.manifest = json.loads(read_source(DATABASE_REPOSITORY, commit, "manifest.json"))
-        self.report = json.loads(read_source(DATABASE_REPOSITORY, commit, "report.json"))
-        if self.manifest.get("schemaVersion") != 1 or not self.report.get("success"):
-            raise ValueError("Unsuccessful or unsupported Android master snapshot")
+        self.manifest, self.report = snapshot_metadata(commit)
         self.version = self.manifest["masterVersion"]
-        if not re.fullmatch(r"[0-9a-f]{64}", self.version) or self.report.get("masterVersion") != self.version:
-            raise ValueError("Android master/report version mismatch")
-        if not {"kor", "eng", "jpn"} <= set(self.manifest.get("languages", [])):
-            raise ValueError("Android master is missing required locales")
         self.files = {row["path"]: row for row in self.manifest["files"]}
         self.contract_commit = self.report["inputs"]["contractRevision"]
         descriptor_bytes = read_source(CONTRACT_REPOSITORY, self.contract_commit, "descriptor-set.pb")

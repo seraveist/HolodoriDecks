@@ -1,20 +1,18 @@
-name: Investigate PR93 Exact failures
+name: Check chart integrity
 
 on:
-  push:
-    branches: [investigate/pr93-exact]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: investigate-pr93-exact
+  group: chart-integrity
   cancel-in-progress: false
 
 jobs:
   investigate:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 25
     defaults:
       run:

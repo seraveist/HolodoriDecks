@@ -2,7 +2,7 @@
 
 Card Master data and card portrait binaries are intentionally synchronized by separate pipelines.
 
-- Master data is normalized from the version-aligned HolodoriDB repositories.
+- Master data is normalized from one version-aligned holodori-net/android-database commit.
 - Portraits are required only for selectable rarity ★4/★5 cards.
 - `assets/cards/{card.id}.webp` represents a **landscape card illustration**, not the square card icon.
 - Missing portraits never block Master-data publication; the UI falls back to `assets/ui/card-placeholder.svg` until the portrait pipeline succeeds.
@@ -43,7 +43,7 @@ automatic merge of verified images (remaining cards are retried)
 GitHub Pages deployment
 ```
 
-The image workflow automatically merges safe changes, including partial batches. A card still pending publication or failing to download does not block verified images for other cards. Anomalous output changes remain open for manual review.
+The image workflow uses the standard macos-15-intel collector and automatically merges safe changes, including partial batches. PR descriptions and publication use the same scripts/sync-pr.py as Master sync. Before writing the success status or merging, it checks the validated HEAD and requires that main still equals the candidate parent. A card still pending publication or failing to download does not block verified images for other cards. Anomalous output changes remain open for manual review.
 
 Master data is deployed independently after its own validation and merge. Portrait failures do not block card selection, calculation, or Master-data publication. Pages injects a new asset revision when imported portraits are deployed, allowing previously missing images to load on the next page load.
 
