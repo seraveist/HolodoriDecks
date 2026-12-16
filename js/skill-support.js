@@ -1,4 +1,4 @@
-import { skillTarget } from "./skill-target.js?v=1.3.2";
+import { skillTarget } from "./skill-target.js?v=1.3.3";
 export const POTENTIAL_EFFECT_TYPE = Object.freeze({
   active: "ACTIVE_SKILL_LEVEL_UP",
   passive: "PASSIVE_SKILL_LEVEL_UP",

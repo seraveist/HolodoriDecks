@@ -4,7 +4,7 @@
 
 ## Source alignment
 
-Core data, boards, memory bonuses, score rules and KO/EN/JA translations come from one immutable commit of `holodori-net/android-database`. `manifest.json` and the successful `report.json` must agree on the master revision. The report pins the `holodori-net/android-protos` descriptor used to validate fields and preserve existing enum names and 64-bit values. Missing tables, languages, row counts or unknown enums fail synchronization.
+Core data, boards, memory bonuses, score rules and KO/EN/JA translations come from one immutable commit of `holodori-net/android-database`. Live synchronization selects the latest published stable release, resolves its `master-<64-hex-version>` tag to a commit, and checks `manifest.json`, the successful `report.json`, and the uploaded `master.sqlite` asset metadata. Draft/prerelease publications, mismatched versions, unfinished/missing assets, and differing SQLite rows, byte sizes or SHA-256 digests fail before collection. `target_commitish: main` is never used as the data revision. The report pins the `holodori-net/android-protos` descriptor used to validate fields and preserve existing enum names and 64-bit values. Missing tables, languages, row counts or unknown enums fail synchronization.
 
 Chart hashes and normal-note counts are no longer master fields. Every unpinned sync fetches the current game catalogue with `HolodoriDB/holodori-asset-tools`, checks each encrypted resource's catalogue MD5 and size, decrypts its SUS, and verifies music ID, combo count and per-category counts. The official US, JP and AS services expose the same Android catalogue (all 844 hashes matched at revision 93); a transport failure tries the next official region. Corrupt catalogues and asset verification failures remain fatal. No stale catalogue substitutes for a fresh response. `data/generated/chart-assets.json` records the master commit, catalogue revision, asset hash and decrypted SHA-256. This also detects asset-only updates when the master commit is unchanged. Failure to verify an asset prevents publication.
 
@@ -32,7 +32,7 @@ holodori-sync
 
 The collection job runs on GitHub's standard `macos-15-intel` runner. The [2026-09-30 network comparison](https://github.com/seraveist/HolodoriDecks/actions/runs/36667631871) verified all three official catalogues (revision 94, 845 SUS resources) and a chart download on hosted macOS. Standard Ubuntu, Ubuntu ARM and Windows runners returned HTTP 403 for the same requests. The rejection is environment-dependent; it does not require moving automation outside GitHub Actions.
 
-Ubuntu preflight validates manifest/report consistency before queueing the collector or installing its dependencies. It passes one immutable upstream SHA to `holodori-sync --commit`; the collector cannot silently pick a newer publication. A mismatch fails visibly with both versions and the source commit, leaving existing generated data untouched. Full candidate validation, PR publication and deployment use standard Ubuntu runners. CI regenerates the derived locale and chart data from the pinned Master to verify the committed files. Pages builds from that committed data. The `Check hosted sync network` workflow compares Ubuntu and the production Intel macOS collector on relevant workflow PRs or manual dispatch. It requires an actual integrity-checked download from the production collector before a runner change can be accepted. Catalogue or integrity failures stop synchronization before publication.
+Ubuntu preflight validates the completed release before queueing the collector or installing its dependencies. It passes one immutable upstream SHA to `holodori-sync --commit`; the collector rechecks that commit's release, including tag movement, instead of resolving latest again. A mismatch fails visibly and records the retained commit and reason in the job summary and `master-publication` artifact. Existing generated data remains untouched; an invalid latest release is not silently replaced by an older release. Full candidate validation, PR publication and deployment use standard Ubuntu runners. CI regenerates the derived locale and chart data from the pinned Master to verify the committed files. Pages builds from that committed data. The `Check hosted sync network` workflow compares Ubuntu and the production Intel macOS collector on relevant workflow PRs or manual dispatch. It requires an actual integrity-checked download from the production collector before a runner change can be accepted. Catalogue or integrity failures stop synchronization before publication.
 
 Changes to scoring support or the chart parser on main immediately request a fresh sync. The collector validates the installed chart parser fixtures on the macOS runner. An unsupported snapshot reports every affected card and skill before publication. Production smoke checks the content hashes and card/music IDs actually served by the public manifest.
 
@@ -80,7 +80,7 @@ After a Master merge, the workflow reconciles Pages with current `main` and disp
 
 ## Workflow
 
-`.github/workflows/sync-master-data.yml` schedules full Master and official catalogue checks at **00:15 and 12:15 KST**. It additionally checks the upstream Master SHA every two hours at **:37** and runs full validation when it detects a new SHA. Manual invocation runs the full sync path.
+`.github/workflows/sync-master-data.yml` schedules full Master and official catalogue checks at **00:15 and 12:15 KST**. It additionally validates the latest release every two hours at **:37** and runs full validation when its resolved Master SHA changes. Manual invocation runs the full sync path.
 
 Manual inputs:
 
@@ -104,7 +104,7 @@ GitHub has a repository-level switch separate from workflow YAML permissions. Fo
 
 **Settings → Actions → General → Workflow permissions → Allow GitHub Actions to create and approve pull requests**
 
-The workflow requests repository-scoped `contents: write`, `pull-requests: write`, and `actions: write` permissions. The reusable validation job is restricted to `contents: read` and `actions: read`; the latter reads successful validation proofs and cannot publish or merge changes. Missing proof or API access falls back to the actual checks. See [CI execution and reuse](LOCAL_TEST.md#13-ci-실행과-무거운-검사-재사용) for the input rules and full-validation option.
+The workflow requests repository-scoped `contents: write`, `pull-requests: write`, `statuses: write`, and `actions: write` permissions. Reusable validation reads candidate contents and successful proofs; only its final gate writes the candidate's validation status. It does not publish or merge PRs. Missing proof or API access falls back to the actual checks. See [CI execution and reuse](LOCAL_TEST.md#13-ci-실행과-무거운-검사-재사용) for the input rules and full-validation option.
 
 If this repository switch is disabled, PR creation fails. The generated branch remains available, but automatic merge and publication do not proceed. Enable the switch and rerun synchronization to resume the normal path.
 
@@ -192,7 +192,7 @@ node scripts/test-chart-scoring.mjs
 
 A successful synchronization writes deterministic provenance files:
 
-- `data/upstream.json`: resolved core/locale snapshot and SHA-256 hashes of normalization inputs.
+- `data/upstream.json`: resolved core/locale snapshot and SHA-256 hashes of normalization inputs. New live synchronizations also record the release tag, commit and SQLite digest/size under `publication`; `ref` records that release tag. Historical snapshots without this receipt remain reproducible.
 - `data/sync_state.json`: master revision, locale commits, change triggers, and normalized record counts.
 
 No run timestamp is stored in these files, so forcing an unchanged snapshot does not manufacture a content diff.
@@ -213,7 +213,7 @@ Public asset compilation includes these lazy data resources in its immutable map
 
 For controlled reconstruction, `holodori-sync --pinned --force` reads the committed
 core and locale SHAs from `data/upstream.json` and checks their Master revisions.
-Normal scheduled synchronization continues to resolve upstream as before.
+Pinned reproduction does not query mutable releases; normal scheduled synchronization verifies the latest completed release.
 The auto-merge safety gate now compares board semantics and memory rows, not only
 record counts. First introduction, existing semantic changes/deletions and unknown
 effect types need manual review. New memory counts may auto-merge when every existing row is unchanged and each new count continues the verified per-count rate. Rate changes and gaps require review. Saved boards and memory now feed unit scores,
@@ -248,3 +248,28 @@ Only the final common CI gate records `validate=success` on a generated candidat
 `ensure-pages-deployment.py` checks the live SHA and Pages/release runs. Failed post-deploy smoke or release jobs are rerun without rebuilding healthy site bytes. A missing release trigger gets a five-minute delivery grace period, then the successful smoke job is rerun to retrigger the existing release workflow. A successful release check may retain an existing version tag; it does not move old tags.
 
 `check-chart-integrity.yml` runs manually and on parser/input-contract PR changes. It calls the production collector in diagnostic mode, reparses every committed chart and uploads only its report. Generated data and catalogue observation state are not changed. Source failures, retained Runtime Exact fallback, normal Master fallback and local Exact regressions are reported separately. Earlier PR93 parser research remains a standalone historical tool.
+
+## Upstream publication repair and handoff (v1.3.3)
+
+The 2026-12-15 upstream commit `2c9db3f475f92db07b9d2279b865679e2c17ac11` changed the manifest/data to Master `c5d099...` (556,294 rows), but retained the report for `f3183e...` (553,029 rows). The release asset's digest/size also differs from that report. This is a committed publication mismatch, not a transient download race. The consumer retains approved commit `940f977...`; it must not rewrite or ignore the upstream report to accept the new cards.
+
+The upstream `android-database/.github/workflows/update.yml` delegates generation and publication to the private `holodori-net/fetch-database` action. The current project connection can read `android-database` but cannot push to it or read that private tool. The producer repair below is therefore a maintainer handoff, not a change already deployed to that repository.
+
+1. Build into a clean staging directory from one captured Master revision and one pinned descriptor. If the remote revision changes while fetching, retry the entire snapshot. Do not reuse an old `report.json`.
+2. Generate all table/language JSON and `master.sqlite` before writing the report. Derive actual per-file row counts, aggregate counts, SQLite byte size and SHA-256 from those completed files; record the tool and contract commit SHAs actually used.
+3. Before any push, require manifest/report version, app code, languages and counts to agree. Parse every listed JSON, check keys/references against the descriptor, verify the SQLite integrity and aggregate rows, and hash the exact SQLite bytes. Any failure must leave public refs/releases unchanged.
+4. Commit JSON, manifest and report together. Bind the data tag to that exact commit; prepare a draft release, upload the verified SQLite, and compare GitHub's uploaded digest/size with the report before making the release public. Set `published=true` and notify consumers only after this final check. Publication in Git and release assets is not a single atomic operation, so consumers still validate both.
+5. After fixing the private publisher, run its existing `workflow_dispatch` with `force=true` and explicit source/contract refs. A version-only edit to the old report or a force run of the unchanged faulty publisher is not a repair. If correcting an already published tag is necessary, document that correction; an in-flight consumer rejects movement and the next preflight validates the corrected commit afresh.
+6. Confirm the consumer's read-only check, then run Master sync with `dry_run=true`. Review the exact candidate CI and anomaly gate before the normal publishing run. `force` never bypasses publication or data validation.
+
+Read-only consumer diagnosis (Python standard library only):
+
+```bash
+PYTHONPATH=src python -m holodori_decksim.master_publication
+PYTHONPATH=src python -m holodori_decksim.master_publication --tag master-<version>
+PYTHONPATH=src python scripts/plan-master-sync.py
+```
+
+The lightweight check compares GitHub's server-reported asset digest, not a locally downloaded SQLite. The app consumes JSON, so it does not download a roughly 100 MB unused database every two hours. Full SQLite byte verification belongs in the producer's staging/upload checks. The consumer independently validates every consumed JSON and its direct references during collection.
+
+Recovery tests cover valid lightweight/annotated tags, draft/prerelease and partial uploads, duplicate/missing assets, report/version/hash/size mismatches, cyclic or moved tags, fixed-commit collector rechecks, diagnostic failure without runnable outputs, and offline pinned reconstruction.

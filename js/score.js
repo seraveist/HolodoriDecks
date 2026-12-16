@@ -1,7 +1,7 @@
-import { skillTarget } from "./skill-target.js?v=1.3.2";
-import { buildSongContext, expectedSupportedMaximum, songKernel, timelineSongProjection } from "./chart-score.js?v=1.3.2";
-import { unitDisplayBonuses, UNIT_DISPLAY_MODEL, UNIT_SUPPORT_DISPLAY_MODEL, UNIT_DISPLAY_CONTEXT } from "./unit-score.js?v=1.3.2";
-import { resolveBoardProfile, boardStatBonuses } from "./board-score.js?v=1.3.2";
+import { skillTarget } from "./skill-target.js?v=1.3.3";
+import { buildSongContext, expectedSupportedMaximum, songKernel, timelineSongProjection } from "./chart-score.js?v=1.3.3";
+import { unitDisplayBonuses, UNIT_DISPLAY_MODEL, UNIT_SUPPORT_DISPLAY_MODEL, UNIT_DISPLAY_CONTEXT } from "./unit-score.js?v=1.3.3";
+import { resolveBoardProfile, boardStatBonuses } from "./board-score.js?v=1.3.3";
 
 export const SCORE_ENGINE_VERSION = "unit-score-v1.1-support-display + song-score-v0.5-independent-song-base";
 export const UNIT_SCORE_K = 2.037342;

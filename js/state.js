@@ -1,4 +1,4 @@
-import { getCalculationMode } from "./calculation-mode.js?v=1.3.2";
+import { getCalculationMode } from "./calculation-mode.js?v=1.3.3";
 
 export const STORAGE_KEY = "holodori-decksim:v2";
 

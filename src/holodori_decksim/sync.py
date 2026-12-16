@@ -3,20 +3,17 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import os
 import re
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
-from urllib.request import Request, urlopen
 
 from .board_data import build_board_data, validate_board_data
 from .master_source import AndroidMaster
+from .master_publication import resolve_publication
 from concurrent.futures import ThreadPoolExecutor
 
 from .sources import (
     CORE_REPO,
-    GITHUB_API_ROOT,
     LOCALES,
     MASTER_FILES,
     UPSTREAM_REF,
@@ -39,31 +36,6 @@ GENERATED_FILES = (
 NORMALIZER_VERSION = 5
 
 
-def _request_text(url: str, *, accept: str = "application/vnd.github+json") -> str:
-    token = os.getenv("GITHUB_TOKEN", "")
-    headers = {
-        "User-Agent": "HolodoriDeckSim-sync/0.2",
-        "Accept": accept,
-    }
-    if token and urlparse(url).hostname == "api.github.com":
-        headers["Authorization"] = f"Bearer {token}"
-    request = Request(url, headers=headers)
-    with urlopen(request, timeout=60) as response:  # noqa: S310 - trusted fixed hosts
-        return response.read().decode("utf-8")
-
-
-def _request_json(url: str) -> Any:
-    return json.loads(_request_text(url))
-
-
-def _resolve_head_commit(repository: str, ref: str = UPSTREAM_REF) -> str:
-    payload = _request_json(f"{GITHUB_API_ROOT}/repos/{repository}/commits/{ref}")
-    commit = str(payload.get("sha", "")).lower()
-    if not re.fullmatch(r"[0-9a-f]{40}", commit):
-        raise ValueError(f"Unable to resolve a valid commit for {repository}@{ref}")
-    return commit
-
-
 def _sha256(content: str) -> str:
     return hashlib.sha256(content.encode("utf-8")).hexdigest()
 
@@ -82,7 +54,8 @@ def _resolve_snapshot(force: bool = False, *, pinned: bool = False, commit: str 
     if pinned and commit:
         raise ValueError("Choose either the committed snapshot or an explicit upstream commit")
     pinned_meta = (_read_json_file(UPSTREAM_META_FILE, {}) or {}) if pinned else {}
-    core_commit = pinned_meta.get("commit") if pinned else commit or _resolve_head_commit(CORE_REPO)
+    publication = pinned_meta.get("publication") if pinned else resolve_publication(commit=commit)
+    core_commit = pinned_meta.get("commit") if pinned else publication["commit"]
     if not re.fullmatch(r"[0-9a-f]{40}", str(core_commit or "")):
         raise ValueError("Pinned synchronization requires a valid data/upstream.json")
     if pinned and pinned_meta.get("repository") != CORE_REPO:
@@ -127,6 +100,8 @@ def _resolve_snapshot(force: bool = False, *, pinned: bool = False, commit: str 
     previous_hashes = previous_upstream.get("fileHashes", {})
     if any(previous_hashes.get(name) != digest for name, digest in file_hashes.items()):
         changed_refs.append("core_master_files")
+    if not pinned and previous_upstream.get("publication") != publication:
+        changed_refs.append("publication")
 
     previous_locales = previous_manifest.get("locales", {})
     for locale, config in locale_snapshot.items():
@@ -151,6 +126,8 @@ def _resolve_snapshot(force: bool = False, *, pinned: bool = False, commit: str 
         "source_format": "android-database-v1",
         "contract_commit": master.contract_commit,
         "contract_sha256": master.contract_sha256,
+        "publication": publication,
+        "source_ref": pinned_meta.get("ref", UPSTREAM_REF) if pinned else publication["tag"],
     }
 
 
@@ -530,7 +507,7 @@ def normalize(snapshot: dict[str, Any]) -> dict[str, int]:
 def _write_sync_metadata(snapshot: dict[str, Any], counts: dict[str, int]) -> None:
     upstream_meta = {
         "repository": CORE_REPO,
-        "ref": UPSTREAM_REF,
+        "ref": snapshot.get("source_ref", UPSTREAM_REF),
         "commit": snapshot["upstream_commit"],
         "master_version": snapshot["master_version"],
         "normalizerVersion": NORMALIZER_VERSION,
@@ -541,6 +518,8 @@ def _write_sync_metadata(snapshot: dict[str, Any], counts: dict[str, int]) -> No
         "files": list(MASTER_FILES),
         "fileHashes": snapshot["file_hashes"],
     }
+    if snapshot.get("publication"):
+        upstream_meta["publication"] = snapshot["publication"]
     UPSTREAM_META_FILE.parent.mkdir(parents=True, exist_ok=True)
     UPSTREAM_META_FILE.write_text(
         json.dumps(upstream_meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"

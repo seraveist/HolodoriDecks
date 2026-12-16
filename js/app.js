@@ -1,28 +1,28 @@
-import { loadAppData, loadManifest } from "./data.js?v=1.3.2";
-import { createChartResourcesLoader, loadSelectedChart } from "./chart-data.js?v=1.3.2";
-import { createStore } from "./state.js?v=1.3.2";
-import { calculationSettings } from "./calculation-mode.js?v=1.3.2";
-import { runOptimizationAsync } from "./optimizer-client.js?v=1.3.2";
-import { createOptimizationSession } from "./optimization-session.js?v=1.3.2";
+import { loadAppData, loadManifest } from "./data.js?v=1.3.3";
+import { createChartResourcesLoader, loadSelectedChart } from "./chart-data.js?v=1.3.3";
+import { createStore } from "./state.js?v=1.3.3";
+import { calculationSettings } from "./calculation-mode.js?v=1.3.3";
+import { runOptimizationAsync } from "./optimizer-client.js?v=1.3.3";
+import { createOptimizationSession } from "./optimization-session.js?v=1.3.3";
 import {
   getLocale,
   initI18n,
   localizeAppData,
   saveLocale,
   t,
-} from "./i18n.js?v=1.3.2";
-import { getThemePreference, initTheme, toggleTheme } from "./theme.js?v=1.3.2";
-import { renderMemberSlots } from "./ui/member.js?v=1.3.2";
-import { createCardPicker } from "./ui/modal.js?v=1.3.2";
-import { mountMusicControls } from "./ui/music.js?v=1.3.2";
-import { createOwnedCardsView } from "./ui/owned.js?v=1.3.2";
-import { renderResult } from "./ui/result.js?v=1.3.2";
-import { mountMemberOptions } from "./ui/target.js?v=1.3.2";
-import { requiredElement } from "./ui/dom.js?v=1.3.2";
-import { createCardDetail } from "./ui/card-detail.js?v=1.3.2";
-import { createBoardEntry } from "./board-entry.js?v=1.3.2";
+} from "./i18n.js?v=1.3.3";
+import { getThemePreference, initTheme, toggleTheme } from "./theme.js?v=1.3.3";
+import { renderMemberSlots } from "./ui/member.js?v=1.3.3";
+import { createCardPicker } from "./ui/modal.js?v=1.3.3";
+import { mountMusicControls } from "./ui/music.js?v=1.3.3";
+import { createOwnedCardsView } from "./ui/owned.js?v=1.3.3";
+import { renderResult } from "./ui/result.js?v=1.3.3";
+import { mountMemberOptions } from "./ui/target.js?v=1.3.3";
+import { requiredElement } from "./ui/dom.js?v=1.3.3";
+import { createCardDetail } from "./ui/card-detail.js?v=1.3.3";
+import { createBoardEntry } from "./board-entry.js?v=1.3.3";
 
-const APP_VERSION = "1.3.2";
+const APP_VERSION = "1.3.3";
 const RESULT_COUNT = 5;
 
 const EXTRA_COPY = Object.freeze({
@@ -219,7 +219,7 @@ async function start() {
     if (!optimizationSession.isCurrent(request)) return false;
     let preparedCards;
     try {
-      const { prepareScoreCards } = await import("./card-prepare.js?v=1.3.2");
+      const { prepareScoreCards } = await import("./card-prepare.js?v=1.3.3");
       if (!optimizationSession.isCurrent(request)) return false;
       preparedCards = prepareScoreCards(data.cards, data.charactersById, state.ownedCardSettings, {
         levelMode: state.levelMode,

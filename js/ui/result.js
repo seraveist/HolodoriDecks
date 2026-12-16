@@ -1,4 +1,4 @@
-import { formatNumber as formatLocaleNumber, getLocale, t } from "../i18n.js?v=1.3.2";
+import { formatNumber as formatLocaleNumber, getLocale, t } from "../i18n.js?v=1.3.3";
 import {
   ATTRIBUTE_META,
   attributeStyle,
@@ -6,10 +6,10 @@ import {
   escapeHtml,
   renderLandscapeCardArt,
   wirePortraitFallback,
-} from "./cards.js?v=1.3.2";
-import { getSlotLabel } from "./member.js?v=1.3.2";
-import { requiredElement } from "./dom.js?v=1.3.2";
-import { calculationSettings } from "../calculation-mode.js?v=1.3.2";
+} from "./cards.js?v=1.3.3";
+import { getSlotLabel } from "./member.js?v=1.3.3";
+import { requiredElement } from "./dom.js?v=1.3.3";
+import { calculationSettings } from "../calculation-mode.js?v=1.3.3";
 
 const HOLIDAY_LUNA_ID = "card-00028-5-uniq-0121-00";
 const HOLIDAY_CONDITIONAL_SPECIAL_IDS = new Set([

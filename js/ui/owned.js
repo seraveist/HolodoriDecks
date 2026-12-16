@@ -1,13 +1,13 @@
-import { compareByPower } from "../card-sort.js?v=1.3.2";
-import { getLocale, localeCompare, t } from "../i18n.js?v=1.3.2";
+import { compareByPower } from "../card-sort.js?v=1.3.3";
+import { getLocale, localeCompare, t } from "../i18n.js?v=1.3.3";
 import {
   attributeStyle,
   escapeHtml,
   renderLandscapeCardArt,
   renderLandscapeCardTitle,
   wirePortraitFallback,
-} from "./cards.js?v=1.3.2";
-import { requiredElement } from "./dom.js?v=1.3.2";
+} from "./cards.js?v=1.3.3";
+import { requiredElement } from "./dom.js?v=1.3.3";
 
 const OWNED_CARD_RARITIES = new Set([4, 5]);
 const LOCAL_COPY = Object.freeze({
