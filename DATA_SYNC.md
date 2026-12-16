@@ -18,7 +18,7 @@ Master/source commits, master version, schema/tool versions, chart membership, a
 
 Every successful live check logs the latest verified revision, previous verified revision, committed revision and decision (`metadata-only`, `unchanged` or `content-changed`). It also writes `.local/chart-assets/catalog-observation.json`; publishing Actions runs cache only this small observation and include it in the job summary. Revision rollback is rejected against the greater of the committed revision and the restored verified high-water mark, even after a revision-only run. Cache eviction/miss falls back to the committed revision; the cache never supplies catalogue contents, skips verification or changes content equality. Dry runs do not save this cache. Failed asset verification does not advance the observation.
 
-For example, an unchanged chart set at r103 followed by r105 and r108 now reports `changed=false` twice while retaining the published r103 snapshot and recording r108 as the latest observation. A real chart or master change publishes the current verified revision with the changed content through all existing structural, anomaly, full-validation and exact-PR-head gates. The existing Pages deployment check still repairs missed deployments and dispatches nothing when current `main` is already deployed or deploying.
+For example, an unchanged chart set at r103 followed by r105 and r108 now reports `changed=false` twice while retaining the published r103 snapshot and recording r108 as the latest observation. A real chart or master change publishes the current verified revision with the changed content through all existing structural, anomaly, full-validation and exact-PR-head gates. The existing Pages deployment check still repairs missed deployments and avoids duplicate active deployments and retries failed smoke/release stages even when current `main` is already served.
 
 A reproducible `holodori-sync --force --pinned` rebuild uses committed asset provenance and the pinned master; it does not query the live catalogue. Use Python 3.12 for live asset synchronization:
 
@@ -74,7 +74,7 @@ automatic merge for validated, non-anomalous updates
 GitHub Pages deployment
 ```
 
-Validated, non-anomalous updates are automatically merged. The validation workflow is called directly with the generated commit SHA, so bot-created PR workflow approval is not required for this path. GitHub may still show a separate approval-required PR run for GITHUB_TOKEN-created PRs; this is not the validation dependency. Removing that platform-generated approval prompt requires separately configured GitHub App credentials, not skipped validation or broader GITHUB_TOKEN permissions. The shared `scripts/sync-pr.py` checks the validated PR head and its original main parent again before merging. If main advanced, the candidate must be regenerated and validated; no success status is written for that stale candidate. Anomalous updates remain open for manual review.
+Validated, non-anomalous updates are automatically merged. The validation workflow is called directly with the generated commit SHA, so bot-created PR workflow approval is not required for this path. GitHub may still show a separate approval-required PR run for GITHUB_TOKEN-created PRs; this is not the validation dependency. Removing that platform-generated approval prompt requires separately configured GitHub App credentials, not skipped validation or broader GITHUB_TOKEN permissions. The shared `scripts/sync-pr.py` checks the validated PR head and its original main parent again before merging. If main advanced, the candidate must be regenerated and validated; the merge is rejected even if that candidate passed CI earlier. Anomalous updates remain open for manual review.
 
 After a Master merge, the workflow reconciles Pages with current `main` and dispatches portrait collection independently if the candidate has missing images. Lightweight and full no-change runs also check the actual live revision and request Pages when the revision differs and no deployment for `main` is active.
 
@@ -235,3 +235,16 @@ Card and member imports each undergo report/path/deletion checks before automati
 merge. Master-data publication remains independent of the portrait workflow.
 The Pages artifact includes the member icons; the board roster falls back to the
 member's initial if an icon cannot be loaded.
+
+
+## Publication contract and recovery (v1.3.2)
+
+Ubuntu preflight checks manifest/report schema, completion, master version, app code, languages, unique file paths and row totals. Collection verifies the pinned descriptor digest and app code, JSON scalar/container types, declared composite keys, and consumed foreign keys against their direct target tables. Protobuf default numeric zero and legitimate optional empty references remain valid. Target tables are fetched concurrently; unrelated reference graphs are not recursively crawled.
+
+`LiveSkillEffectTarget` is included in `master_refs.targets`. Production scoring and support audits use these definitions through `js/skill-target.js`; ID parsing remains only for archived snapshots without this table. Scoring support audits cover selectable 4/5-star cards. All source cards remain available for data/board relationships.
+
+Only the final common CI gate records `validate=success` on a generated candidate SHA. Both Master and image publication depend on that reusable workflow. The merge helper verifies the PR head and current main parent but never manufactures a validation result.
+
+`ensure-pages-deployment.py` checks the live SHA and Pages/release runs. Failed post-deploy smoke or release jobs are rerun without rebuilding healthy site bytes. A missing release trigger gets a five-minute delivery grace period, then the successful smoke job is rerun to retrigger the existing release workflow. A successful release check may retain an existing version tag; it does not move old tags.
+
+`check-chart-integrity.yml` runs manually and on parser/input-contract PR changes. It calls the production collector in diagnostic mode, reparses every committed chart and uploads only its report. Generated data and catalogue observation state are not changed. Source failures, retained Runtime Exact fallback, normal Master fallback and local Exact regressions are reported separately. Earlier PR93 parser research remains a standalone historical tool.

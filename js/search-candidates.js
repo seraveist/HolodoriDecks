@@ -1,7 +1,7 @@
 import {
   conceptMemberValue, forEachCombination, memberMatchesStaticCondition, partialHeuristic,
-} from "./search-model.js?v=1.3.1";
-import { prepareScoringAccount, withBoardHeuristic } from "./score.js?v=1.3.1";
+} from "./search-model.js?v=1.3.2";
+import { prepareScoringAccount, withBoardHeuristic } from "./score.js?v=1.3.2";
 
 const stats = ["p", "t", "s"];
 const styles = ["performance", "technique", "sense"];

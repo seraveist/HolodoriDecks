@@ -3,9 +3,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
@@ -62,7 +64,8 @@ def snapshot_metadata(commit: str) -> tuple[dict, dict]:
     """Validate publication metadata before installing or fetching chart tooling."""
     manifest = json.loads(read_source(DATABASE_REPOSITORY, commit, "manifest.json"))
     report = json.loads(read_source(DATABASE_REPOSITORY, commit, "report.json"))
-    if manifest.get("schemaVersion") != 1 or report.get("success") is not True:
+    if (manifest.get("schemaVersion") != 1 or report.get("schemaVersion") != 1
+            or report.get("success") is not True or report.get("state") != "completed"):
         raise ValueError(f"Unsuccessful or unsupported Android master snapshot at {commit}")
     version = manifest.get("masterVersion", "")
     if not re.fullmatch(r"[0-9a-f]{64}", version) or report.get("masterVersion") != version:
@@ -71,6 +74,21 @@ def snapshot_metadata(commit: str) -> tuple[dict, dict]:
                          "Upstream must publish matching metadata; existing data is retained.")
     if not {"kor", "eng", "jpn"} <= set(manifest.get("languages", [])):
         raise ValueError("Android master is missing required locales")
+    if set(manifest["languages"]) != set(report.get("languages", [])):
+        raise ValueError("Android master/report locale mismatch")
+    code = manifest.get("app", {}).get("versionCode")
+    if type(code) is not int or code <= 0 or report.get("app", {}).get("versionCode") != code:
+        raise ValueError("Android master/report app code mismatch")
+    files = manifest.get("files", [])
+    paths = [row.get("path", "") for row in files]
+    if (not files or len(paths) != len(set(paths))
+            or any(not re.fullmatch(r"(?:tables|languages/[a-z]+)/[A-Za-z0-9]+\.json", path) for path in paths)
+            or any(type(row.get("rows")) is not int or row["rows"] < 0 for row in files)):
+        raise ValueError("Invalid or duplicate Android manifest files")
+    counts = {"packs": len(files), "tables": len(files), "rows": sum(row["rows"] for row in files)}
+    if any(manifest.get("databases", {}).get(key) != value
+           or report.get("outputs", {}).get(key) != value for key, value in counts.items()):
+        raise ValueError("Android master/report output counts mismatch")
     contract = report.get("inputs", {}).get("contractRevision", "")
     if not re.fullmatch(r"[0-9a-f]{40}", contract):
         raise ValueError("Android master is missing a valid contract revision")
@@ -79,6 +97,7 @@ def snapshot_metadata(commit: str) -> tuple[dict, dict]:
 
 class AndroidMaster:
     def __init__(self, commit: str):
+        from google.protobuf import descriptor_pool, message_factory
         from google.protobuf.descriptor_pb2 import FileDescriptorSet
 
         self.commit = commit
@@ -88,7 +107,26 @@ class AndroidMaster:
         self.contract_commit = self.report["inputs"]["contractRevision"]
         descriptor_bytes = read_source(CONTRACT_REPOSITORY, self.contract_commit, "descriptor-set.pb")
         self.contract_sha256 = hashlib.sha256(descriptor_bytes).hexdigest()
+        contract = json.loads(read_source(CONTRACT_REPOSITORY, self.contract_commit, "report.json"))
+        if (contract.get("schemaVersion") != 1
+                or contract.get("app", {}).get("versionCode") != self.manifest["app"]["versionCode"]
+                or contract.get("artifacts", {}).get("descriptorSet", {}).get("sha256") != self.contract_sha256):
+            raise ValueError("Android descriptor digest/app contract mismatch")
         descriptors = FileDescriptorSet.FromString(descriptor_bytes)
+        pool = descriptor_pool.DescriptorPool()
+        pending = {file.name: file for file in descriptors.file}
+        added = set()
+        while pending:
+            ready = [file for file in pending.values() if set(file.dependency) <= added]
+            if not ready:
+                raise ValueError("Unresolved Android descriptor dependencies")
+            for file in ready:
+                pool.Add(file)
+                added.add(file.name)
+                del pending[file.name]
+        self.options = message_factory.GetMessageClass(pool.FindMessageTypeByName("google.protobuf.FieldOptions"))
+        self.extensions = {name: pool.FindExtensionByName("options.master." + name) for name in ("pk", "fk", "optional")}
+        self.rows = {}
         self.messages = {}
         self.enums = {}
 
@@ -112,12 +150,31 @@ class AndroidMaster:
     def _field(self, value, field):
         if field.type == field.TYPE_ENUM:
             enum_name, values = self.enums[field.type_name]
-            if not isinstance(value, dict) or values.get(value.get("number")) != value.get("name"):
+            if (not isinstance(value, dict) or set(value) != {"name", "number"}
+                    or type(value.get("number")) is not int or values.get(value["number"]) != value["name"]):
                 raise ValueError(f"Unknown/inconsistent enum: {field.type_name}={value!r}")
             return f"{enum_name}_{value['name']}"
         if field.type == field.TYPE_MESSAGE:
             return self._message(value, field.type_name)
-        # In particular, int64 strings stay strings: do not lose JS integer precision.
+        integers = {field.TYPE_INT32: (32, False), field.TYPE_SINT32: (32, False),
+                    field.TYPE_SFIXED32: (32, False), field.TYPE_UINT32: (32, True), field.TYPE_FIXED32: (32, True),
+                    field.TYPE_INT64: (64, False), field.TYPE_SINT64: (64, False),
+                    field.TYPE_SFIXED64: (64, False), field.TYPE_UINT64: (64, True), field.TYPE_FIXED64: (64, True)}
+        valid = False
+        if field.type in integers:
+            bits, unsigned = integers[field.type]
+            valid = (isinstance(value, str) and bool(re.fullmatch(r"-?\d+", value))) if bits == 64 else type(value) is int
+            if valid:
+                valid = (0 if unsigned else -(2 ** (bits - 1))) <= int(value) < 2 ** (bits if unsigned else bits - 1)
+        elif field.type in (field.TYPE_STRING, field.TYPE_BYTES):
+            valid = isinstance(value, str)
+        elif field.type == field.TYPE_BOOL:
+            valid = type(value) is bool
+        elif field.type in (field.TYPE_FLOAT, field.TYPE_DOUBLE):
+            valid = type(value) in (int, float) and math.isfinite(value)
+        if not valid:
+            raise ValueError(f"Invalid scalar {field.name} (protobuf type {field.type}): {value!r}")
+        # Preserve int64 strings so JavaScript never loses integer precision.
         return value
 
     def _message(self, row, message_name):
@@ -130,15 +187,72 @@ class AndroidMaster:
                 raise ValueError(f"Unknown Android field: {message_name}.{name}")
             field = fields[name]
             if field.type == field.TYPE_MESSAGE and self.messages[field.type_name].options.map_entry:
+                if not isinstance(value, dict):
+                    raise ValueError(f"Expected map: {message_name}.{name}")
                 value_field = self.messages[field.type_name].field[1]
                 converted = {k: self._field(v, value_field) for k, v in value.items()}
             elif field.label == field.LABEL_REPEATED:
+                if not isinstance(value, list):
+                    raise ValueError(f"Expected array: {message_name}.{name}")
                 converted = [self._field(item, field) for item in value]
             else:
                 converted = self._field(value, field)
             camel = field.json_name or re.sub(r"_([a-z])", lambda m: m[1].upper(), name)
             result[camel] = converted
         return result
+
+    def _option(self, field, name):
+        return self.options.FromString(field.options.SerializeToString()).Extensions[self.extensions[name]]
+
+    @staticmethod
+    def _key(value):
+        return value["number"] if isinstance(value, dict) else value
+
+    def validate_references(self, filenames):
+        """Check consumed inputs against declared FK targets, without traversing unrelated graphs."""
+        filenames = tuple(filenames)
+        def missing(names):
+            return sorted(name for name in set(names) if source_path(name) not in self.rows)
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            list(pool.map(self.table, missing(filenames)))
+        targets = set()
+        for filename in filenames:
+            path = source_path(filename)
+            if path.startswith("tables/"):
+                for field in self.messages[f".entity.master.{Path(path).stem}"].field:
+                    if reference := self._option(field, "fk"):
+                        name = reference.split(":")[0]
+                        targets.add(f"{name}_Kor.json" if name.startswith("Lang") else f"{name}.json")
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            list(pool.map(self.table, missing(targets)))
+        columns = {}
+        for filename in filenames:
+            path = source_path(filename)
+            if path.startswith("languages/"):
+                continue
+            for field in self.messages[f".entity.master.{Path(path).stem}"].field:
+                reference = self._option(field, "fk")
+                if not reference:
+                    continue
+                table, column = reference.split(":")
+                target = f"{table}_Kor.json" if table.startswith("Lang") else f"{table}.json"
+                if reference not in columns:
+                    target_path = source_path(target)
+                    columns[reference] = {self._key(row.get(column, "")) for row in self.rows[target_path]}
+                for row in self.rows[path]:
+                    value = row.get(field.name)
+                    values = value if isinstance(value, list) else [value]
+                    optional = self._option(field, "optional")
+                    if not values and not optional:
+                        raise ValueError(f"Missing required Master reference: {path}.{field.name}")
+                    for item in values:
+                        item = self._key(item)
+                        if item in (None, "", 0) and item not in columns[reference]:
+                            if optional:
+                                continue
+                            raise ValueError(f"Missing required Master reference: {path}.{field.name}")
+                        if item not in columns[reference]:
+                            raise ValueError(f"Dangling Master reference: {path}.{field.name}={item!r} -> {reference}")
 
     def table(self, filename: str) -> tuple[str, str]:
         path = source_path(filename)
@@ -149,8 +263,20 @@ class AndroidMaster:
         if not isinstance(rows, list) or len(rows) != self.files[path]["rows"]:
             raise ValueError(f"Android table row count mismatch: {path}")
         table_name = Path(path).stem
+        keys = ["id"] if path.startswith("languages/") else [
+            field.name for field in self.messages[f".entity.master.{table_name}"].field if self._option(field, "pk")]
+        defaults = {"id": ""} if path.startswith("languages/") else {
+            field.name: "" if field.type in (field.TYPE_STRING, field.TYPE_BYTES) else 0
+            for field in self.messages[f".entity.master.{table_name}"].field}
+        seen = set()
         wrapped = []
         for row in rows:
+            if not isinstance(row, dict):
+                raise ValueError(f"Invalid Master row: {path}")
+            key = tuple(self._key(row.get(name, defaults[name])) for name in keys)
+            if keys and ("" in key or key in seen):
+                raise ValueError(f"Missing/duplicate primary key: {path} {keys}={key}")
+            seen.add(key)
             if path.startswith("languages/"):
                 if "id" not in row or set(row) - {"id", "text"} or not all(isinstance(v, str) for v in row.values()):
                     raise ValueError(f"Invalid language row: {path}")
@@ -162,4 +288,5 @@ class AndroidMaster:
                      else value for key, value in row.items() if not isinstance(value, (list, dict))
                      or (isinstance(value, dict) and set(value) == {"name", "number"})}
             wrapped.append({**outer, "data": data})
+        self.rows[path] = rows
         return json.dumps(wrapped, ensure_ascii=False), hashlib.sha256(raw).hexdigest()

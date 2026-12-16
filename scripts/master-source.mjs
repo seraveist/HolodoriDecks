@@ -39,5 +39,15 @@ export async function masterText(repository, commit, filename, fetcher = fetch) 
   if (!entry) throw new Error(`Master manifest is missing ${source}`);
   const rows = JSON.parse(await request(source));
   if (!Array.isArray(rows) || rows.length !== entry.rows) throw new Error(`Master row count mismatch: ${source}`);
+  if (locale) {
+    const ids = new Set();
+    for (const row of rows) {
+      if (!row || typeof row.id !== 'string' || !row.id || ids.has(row.id)
+          || Object.entries(row).some(([key, value]) => !['id', 'text'].includes(key) || typeof value !== 'string')) {
+        throw new Error(`Invalid/duplicate locale row: ${source}`);
+      }
+      ids.add(row.id);
+    }
+  }
   return JSON.stringify(rows.map(legacyRow));
 }

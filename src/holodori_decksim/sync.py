@@ -36,7 +36,7 @@ GENERATED_FILES = (
     "memory-bonuses.json",
     "i18n/boards/ko.json", "i18n/boards/en.json", "i18n/boards/ja.json",
 )
-NORMALIZER_VERSION = 4
+NORMALIZER_VERSION = 5
 
 
 def _request_text(url: str, *, accept: str = "application/vnd.github+json") -> str:
@@ -112,6 +112,7 @@ def _resolve_snapshot(force: bool = False, *, pinned: bool = False, commit: str 
         for filename, (content, digest) in zip(MASTER_FILES, pool.map(master.table, MASTER_FILES)):
             contents[filename] = content
             file_hashes[filename] = digest
+    master.validate_references(MASTER_FILES)
 
     previous_manifest = _read_json_file(GENERATED_DIR / "manifest.json", {}) or {}
     previous_upstream = _read_json_file(UPSTREAM_META_FILE, {}) or {}
@@ -158,7 +159,13 @@ def _load_json(snapshot: dict[str, Any], filename: str) -> list[dict[str, Any]]:
 
 
 def _data_index(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
-    return {row["id"]: row.get("data", {}) for row in rows if row.get("id")}
+    result = {}
+    for row in rows:
+        key = row.get("id")
+        if not key or key in result:
+            raise ValueError(f"Missing/duplicate Master id: {key!r}")
+        result[key] = row.get("data", {})
+    return result
 
 
 def _group_rows(
@@ -252,6 +259,10 @@ def _normalize_leader(
     effect_id = leader.get("livePassiveSkillEffectGroupId")
     additional_trigger_id = leader.get("additionalLiveSkillTriggerGroupId")
     additional_effect_id = leader.get("additionalLivePassiveSkillEffectGroupId")
+    for reference, groups in ((trigger_id, triggers), (effect_id, passive_effects),
+                              (additional_trigger_id, triggers), (additional_effect_id, passive_effects)):
+        if reference and not groups.get(reference):
+            raise ValueError(f"Leader {leader_id} references missing group: {reference}")
     return {
         "id": leader_id,
         "trigger_id": trigger_id,
@@ -401,6 +412,8 @@ def normalize(snapshot: dict[str, Any]) -> dict[str, int]:
 
         leader_id = card_id.replace("card-", "live_leader_skill-card-", 1)
         leader = leader_skills.get(leader_id)
+        if _enum_suffix(data.get("rarity")) in (4, 5) and not leader:
+            missing_skill_refs.append(f"{card_id}:leader:{leader_id}")
         level_group_id = data.get("cardLevelGroupId")
         level_limit_group_id = data.get("cardLevelLimitGroupId")
         potential_group_id = data.get("cardPotentialGroupId")
@@ -477,6 +490,7 @@ def normalize(snapshot: dict[str, Any]) -> dict[str, int]:
     _write_json(
         "master_refs.json",
         {
+            "targets": _data_index(_load_json(snapshot, "LiveSkillEffectTarget.json")),
             "triggers": triggers,
             "active_effects": active_effects,
             "passive_effects": passive_effects,

@@ -28,6 +28,7 @@ on:
 permissions:
   contents: read
   actions: read
+  statuses: write
 defaults:
   run:
     shell: bash
@@ -261,3 +262,14 @@ jobs:
           CI_NEEDS: ${{ toJSON(needs) }}
           CI_PLAN: ${{ needs.changes.outputs.plan }}
         run: python scripts/check-ci-results.py
+      - name: Record successful validation of the exact sync candidate
+        if: inputs.checkout_ref != '' && inputs.candidate_artifact == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_HEAD: ${{ inputs.checkout_ref }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$EXPECTED_HEAD" \
+            -f state=success -f context=validate \
+            -f description="All selected common CI checks passed for this exact commit" \
+            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"

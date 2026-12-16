@@ -46,6 +46,9 @@ def chart_sync(tmp_path, monkeypatch):
         def __init__(self, commit):
             self.version = state.master_version
 
+        def validate_references(self, filenames):
+            assert set(filenames) == {"MusicDifficultyChart.json", "MusicDifficulty.json"}
+
         def table(self, name):
             data = {"fullComboNoteCount": 1} if name == "MusicDifficultyChart.json" else {
                 "chartAssetId": "chart_m0001_easy"}
@@ -216,4 +219,32 @@ def test_sync_orchestration_skips_metadata_writes_but_keeps_independent_master_t
     assert result["changed"] is master_changed
     assert result["changed_refs"] == snapshot["changed_refs"]
     assert calls == (["normalize", "metadata"] if master_changed else [])
+    assert published_bytes(state.root) == before
+
+
+def test_diagnostic_reparses_all_charts_without_changing_published_data(chart_sync):
+    state = chart_sync
+    before = published_bytes(state.root)
+    report = assets.sync_chart_assets(state.commit, root=state.root, diagnostic=True)
+    assert report['success'] and report['counts'] == {'source-timeline-verified': 1}
+    assert state.parsed == 2
+    assert published_bytes(state.root) == before
+
+
+def test_diagnostic_reports_integrity_failure_without_publication(chart_sync):
+    state = chart_sync
+    before = published_bytes(state.root)
+    state.bad_hash = True
+    report = assets.sync_chart_assets(state.commit, root=state.root, diagnostic=True)
+    assert not report['success'] and report['integrityFailures'][0]['chart'] == 'm0001:EASY'
+    assert published_bytes(state.root) == before
+
+
+def test_diagnostic_detects_local_exact_regression(chart_sync, monkeypatch):
+    state = chart_sync
+    before = published_bytes(state.root)
+    def reject(*args): raise ValueError('parser regression')
+    monkeypatch.setattr(assets, 'verified_source_timeline', reject)
+    report = assets.sync_chart_assets(state.commit, root=state.root, diagnostic=True)
+    assert not report['success'] and report['exactRegressions'] == ['m0001:EASY']
     assert published_bytes(state.root) == before

@@ -1,3 +1,5 @@
+import { skillTarget } from "./skill-target.js?v=1.3.2";
+
 export const LEADER_SUPPORT_REGISTRY = Object.freeze({
   version: 1,
   triggers: Object.freeze({
@@ -37,7 +39,7 @@ function collectRows(leader, keys) {
   return keys.flatMap((key) => Array.isArray(leader?.[key]) ? leader[key] : []);
 }
 
-function checkRow(row, rules, kind) {
+function checkRow(row, rules, kind, masterRefs) {
   const type = String(row?.type ?? "").trim();
   const rule = rules[type];
   const issues = [];
@@ -52,26 +54,32 @@ function checkRow(row, rules, kind) {
   }
   if (rule.supportedTargets) {
     const target = String(row?.liveSkillEffectTargetId ?? "");
-    const supportedGroup = rule.groupTargets && /^live_skill_effect_target-character_grouping-grp-[a-z0-9_]+-[1-5]$/.test(target);
-    if (!rule.supportedTargets.includes(target) && !supportedGroup) {
+    const resolved = skillTarget(target, masterRefs);
+    if (!resolved || (resolved.kind !== "all" && !(rule.groupTargets && resolved.kind === "group"))) {
       issues.push({ kind, type, issue: "unsupported_target", target: target || "<missing>" });
     }
   }
   return issues;
 }
 
-export function leaderSupportStatus(leader) {
+export function leaderSupportStatus(leader, masterRefs = null) {
   if (!leader) return { understood: true, issues: [] };
   const issues = [
     ...collectRows(leader, ["trigger", "additional_trigger"])
-      .flatMap((row) => checkRow(row, LEADER_SUPPORT_REGISTRY.triggers, "trigger")),
+      .flatMap((row) => checkRow(row, LEADER_SUPPORT_REGISTRY.triggers, "trigger", masterRefs)),
     ...collectRows(leader, ["effect", "additional_effect"])
-      .flatMap((row) => checkRow(row, LEADER_SUPPORT_REGISTRY.effects, "effect")),
+      .flatMap((row) => checkRow(row, LEADER_SUPPORT_REGISTRY.effects, "effect", masterRefs)),
   ];
+  for (const [id, rows] of [["trigger_id", "trigger"], ["effect_group_id", "effect"],
+    ["additional_trigger_id", "additional_trigger"], ["additional_effect_group_id", "additional_effect"]]) {
+    if (leader[id] && (!Array.isArray(leader[rows]) || !leader[rows].length)) {
+      issues.push({ kind: rows, issue: "missing_master_group", groupId: leader[id] });
+    }
+  }
   return { understood: issues.length === 0, issues };
 }
 
-export function auditLeaderSupport(cards) {
+export function auditLeaderSupport(cards, masterRefs = null) {
   const observedTriggerTypes = new Set();
   const observedEffectTypes = new Set();
   const unknownCards = [];
@@ -86,7 +94,7 @@ export function auditLeaderSupport(cards) {
     for (const row of collectRows(leader, ["effect", "additional_effect"])) {
       observedEffectTypes.add(String(row?.type ?? "<missing>"));
     }
-    const status = leaderSupportStatus(leader);
+    const status = leaderSupportStatus(leader, masterRefs);
     if (!status.understood) {
       status.issues.forEach((issue) => issueKeys.add(JSON.stringify(issue)));
       unknownCards.push({

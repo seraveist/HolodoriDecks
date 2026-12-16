@@ -1,6 +1,6 @@
 import { orderIndependentTargets } from "./search-order-bounds.js";
-import { evaluateDeck, prepareDeckComposition, prepareScoringAccount } from "./score.js?v=1.3.1";
-import { ORDER_REFERENCE, ORDER_REFERENCE_MUSIC } from "./order-reference.js?v=1.3.1";
+import { evaluateDeck, prepareDeckComposition, prepareScoringAccount } from "./score.js?v=1.3.2";
+import { ORDER_REFERENCE, ORDER_REFERENCE_MUSIC } from "./order-reference.js?v=1.3.2";
 
 const finite = (value, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback;
 

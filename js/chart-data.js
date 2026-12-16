@@ -1,4 +1,4 @@
-import { dataAssetRequest } from "./data-assets.js?v=1.3.1";
+import { dataAssetRequest } from "./data-assets.js?v=1.3.2";
 
 const GENERATED_BASE = new URL("../data/generated/", import.meta.url);
 const CHART_INDEX_URL = new URL("chart-index.json", GENERATED_BASE);

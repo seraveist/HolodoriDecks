@@ -214,19 +214,21 @@ def test_data_deployment_does_not_depend_on_portrait_result(diff, merge_result, 
 
 
 @pytest.mark.parametrize("pending,errors", [(0, 0), (1, 0), (0, 1), (1, 1)])
-def test_partial_images_can_be_committed_and_merged_before_reporting_errors(pending, errors):
-    steps = workflow("sync-card-assets.yml")["jobs"]["sync"]["steps"]
-    by_id = {step["id"]: step for step in steps if "id" in step}
+def test_partial_images_require_common_ci_before_publication_and_error_reporting(pending, errors):
+    jobs = workflow("sync-card-assets.yml")["jobs"]
+    steps = {step.get("id"): step for step in jobs['sync']['steps']}
     values = {"github.event_name": "schedule", "inputs.dry_run": False,
-        "steps.diff.outputs.has_diff": "true", "steps.gate.outputs.safe": "true",
+        "steps.diff.outputs.has_diff": "true", "needs.sync.outputs.safe": "true",
         "steps.sync_assets.outputs.pending_count": str(pending),
-        "steps.sync_assets.outputs.error_count": str(errors), "steps.asset_pr.outputs.number": "42"}
-    for step in (by_id["asset_commit"], by_id["asset_pr"], by_id["auto_merge"]):
-        assert condition(step["if"], values)
-    failure = next(index for index, step in enumerate(steps) if step.get("name") == "Report source failures after publishing verified portraits")
-    assert failure > steps.index(by_id["auto_merge"])
-    assert failure > steps.index(by_id["pages"])
-    assert "git diff --cached --name-status" in by_id["diff"]["run"]
+        "steps.sync_assets.outputs.error_count": str(errors)}
+    assert condition(steps['asset_commit']['if'], values)
+    assert jobs['validate_sync']['uses'] == './.github/workflows/validate.yml'
+    assert set(jobs['merge']['needs']) == {'sync', 'validate_sync'}
+    merge = next(step for step in jobs['merge']['steps'] if step.get('id') == 'auto_merge')
+    assert condition(merge['if'], values)
+    assert set(jobs['report']['needs']) == {'sync', 'validate_sync', 'merge', 'deploy'}
+    assert not any('sync-pr.py merge' in step.get('run', '') for step in jobs['sync']['steps'])
+    assert 'git diff --cached --name-status' in steps['diff']['run']
 
 
 def test_portrait_schedule_runs_twice_daily_in_korean_time():
@@ -252,14 +254,18 @@ def test_portrait_collection_uses_the_verified_octo_hosted_runner():
     # 403. Keep both game-asset collectors on the verified hosted environment.
     master_jobs = workflow("sync-master-data.yml")["jobs"]
     portrait_job = workflow("sync-card-assets.yml")["jobs"]["sync"]
-    assert portrait_job["runs-on"] == master_jobs["sync"]["runs-on"] == "macos-15-intel"
+    assert master_jobs["sync"]["runs-on"] == "macos-15-intel"
+    assert portrait_job["runs-on"] == "${{ needs.preflight.outputs.collector }}"
+    preflight = workflow("sync-card-assets.yml")["jobs"]["preflight"]
+    assert preflight['runs-on'] == 'ubuntu-latest'
+    assert "macos-15-intel' if card_count or member_count else 'ubuntu-latest" in next(step["run"] for step in preflight["steps"] if step.get("id") == "plan")
     assert master_jobs["merge"]["runs-on"] == "ubuntu-latest"
     steps = {step["id"]: step for step in portrait_job["steps"] if "id" in step}
     assert "--catalog-cache /tmp/holodori-octo-list.json" in steps["sync_assets"]["run"]
     assert "--catalog-cache /tmp/holodori-octo-list.json" in steps["sync_characters"]["run"]
 
 
-@pytest.mark.parametrize("name,job", [("sync-master-data.yml", "merge"), ("sync-card-assets.yml", "sync")])
+@pytest.mark.parametrize("name,job", [("sync-master-data.yml", "merge"), ("sync-card-assets.yml", "merge")])
 def test_generated_commit_status_requires_successful_validation_and_exact_head(name, job):
     definition = workflow(name)
     assert definition["permissions"]["statuses"] == "write"
@@ -384,11 +390,8 @@ def test_asset_fallback_install_covers_cards_and_member_icons():
     steps = workflow('sync-card-assets.yml')['jobs']['sync']['steps']
     install = next(step for step in steps if step.get('name') == 'Install pinned asset tooling when fallback may be needed')
     for cards, characters, expected in [('0', '0', False), ('1', '0', True), ('0', '1', True)]:
-        assert condition(install['if'], {'steps.audit.outputs.missing_count': cards,
-            'steps.character_audit.outputs.missing_count': characters}) is expected
-    helpers = next(step for step in steps if step.get('name') == 'Validate card asset sync helpers')
-    assert not condition(helpers['if'], {'github.event_name': 'schedule'})
-    assert condition(helpers['if'], {'github.event_name': 'push'})
+        assert condition(install['if'], {'needs.preflight.outputs.cards_missing': cards,
+            'needs.preflight.outputs.members_missing': characters}) is expected
 
 
 def test_network_diagnostics_aggregate_access_failures_instead_of_failing_each_environment():
@@ -520,3 +523,28 @@ def test_dry_run_bundle_restores_exact_sha_on_shallow_checkout(tmp_path):
                    check=True, capture_output=True)
     assert git("rev-parse", "HEAD", cwd=checking) == candidate
     assert (checking / "manifest.json").read_text() == '{"master":"new"}'
+
+
+def test_only_common_ci_certifies_candidates_and_dry_run_has_no_status_write():
+    jobs = workflow('validate.yml')['jobs']
+    steps = jobs['validate']['steps']
+    certify = next(step for step in steps if step.get('name') == 'Record successful validation of the exact sync candidate')
+    gate = next(step for step in steps if step.get('name') == 'Require all selected checks')
+    assert steps.index(gate) < steps.index(certify)
+    assert not condition(certify['if'], {'inputs.checkout_ref': 'a'*40, 'inputs.candidate_artifact': 'asset-sync-candidate'})
+    assert condition(certify['if'], {'inputs.checkout_ref': 'a'*40, 'inputs.candidate_artifact': ''})
+    assert '/statuses/' not in (ROOT/'scripts/sync-pr.py').read_text()
+
+
+def test_image_ci_failure_cannot_publish_or_dispatch_deployment():
+    jobs = workflow('sync-card-assets.yml')['jobs']
+    assert jobs['merge']['if'] == 'inputs.dry_run != true'  # implicit success() on both needs
+    for result in ('failure', 'skipped', 'cancelled'):
+        assert not condition(jobs['deploy']['if'], {
+            'github.event_name': 'schedule', 'inputs.dry_run': False,
+            'needs.sync.result': 'success', 'needs.sync.outputs.has_diff': 'true',
+            'needs.merge.result': result, 'needs.merge.outputs.merged': '',
+        })
+    for name in ('sync-card-assets.yml', 'sync-master-data.yml'):
+        job = workflow(name)['jobs']['validate_sync']
+        assert job['permissions']['statuses'] == 'write'

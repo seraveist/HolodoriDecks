@@ -1,9 +1,10 @@
-import { conditionFromId, conditionFromTrigger, parseLeaderEffects, prepareScoreCards as legacyPrepareScoreCards } from "./score.js?v=1.3.1";
+import { skillTarget } from "./skill-target.js?v=1.3.2";
+import { conditionFromId, conditionFromTrigger, parseLeaderEffects, prepareScoreCards as legacyPrepareScoreCards } from "./score.js?v=1.3.2";
 import {
   POTENTIAL_EFFECT_TYPE as POTENTIAL_TYPE,
   auditPotentialSupport,
   potentialEffectTypeSuffix,
-} from "./skill-support.js?v=1.3.1";
+} from "./skill-support.js?v=1.3.2";
 
 const finite = (value, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback;
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
@@ -68,15 +69,6 @@ function conditionFromMaster(masterRefs, groupId) {
   return structured.map(conditionFromTrigger).find(Boolean) ?? conditionFromId(groupId);
 }
 
-function targetFromEffectId(effectId) {
-  const value = String(effectId ?? "");
-  if (value.endsWith("live_skill_effect_target-self")) return { kind: "self", count: 1 };
-  let match = value.match(/live_skill_effect_target-attribute-attribute_(\d+)-(\d+)$/);
-  if (match) return { kind: "attribute", value: Number(match[1]), count: Number(match[2]) };
-  match = value.match(/live_skill_effect_target-character_grouping-(.+)-(\d+)$/);
-  if (match) return { kind: "group", value: match[1], count: Number(match[2]) };
-  return { kind: "all", count: 5 };
-}
 
 function permilValueFromId(groupId) {
   const match = String(groupId ?? "").match(/per(?:mil|myriad)_up-(\d+)/);
@@ -145,7 +137,7 @@ function parsePassive(skill, requestedLevel, masterRefs) {
     const structured = passiveEffects(masterRefs, effectId);
     const primary = structured.find((row) => Number.isFinite(Number(row?.value))) ?? structured[0] ?? null;
     const value = effectPct(primary) ?? permilValueFromId(effectId);
-    const target = targetFromEffectId(primary?.liveSkillEffectTargetId ?? effectId);
+    const target = skillTarget(primary?.liveSkillEffectTargetId ?? effectId, masterRefs);
     const kindHint = passiveKind(effectId, primary?.type);
     let kind = kindHint;
     let stat = null;
@@ -248,9 +240,9 @@ export function prepareScoreCards(cards, charactersById, ownedCardSettings = {},
       special: parseSpecial(card.skills?.special, specialLevel, masterRefs),
       leader: {
         primaryCondition: (card.leader?.trigger ?? []).map(conditionFromTrigger).filter(Boolean),
-        primaryEffects: parseLeaderEffects(card.leader?.effect),
+        primaryEffects: parseLeaderEffects(card.leader?.effect, masterRefs),
         additionalCondition: (card.leader?.additional_trigger ?? []).map(conditionFromTrigger).filter(Boolean),
-        additionalEffects: parseLeaderEffects(card.leader?.additional_effect),
+        additionalEffects: parseLeaderEffects(card.leader?.additional_effect, masterRefs),
         description: cleanDescription(card.leader?.description),
       },
     }];

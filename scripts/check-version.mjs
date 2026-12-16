@@ -13,3 +13,10 @@ for (const [file, pattern] of [
 ]) assert.equal(read(file).match(pattern)?.[1], version, `${file}: version mismatch`);
 assert.ok(read("CHANGELOG.md").includes(`## [${version}] - `), "Release notes missing");
 console.log(`release version ${version}: package, app, HTML and changelog agree`);
+
+for (const path of fs.readdirSync(new URL('../js/', import.meta.url), { recursive: true })) {
+  if (!path.endsWith('.js')) continue;
+  for (const match of read(`js/${path}`).matchAll(/\.js\?v=(\d+\.\d+\.\d+)/g)) {
+    assert.equal(match[1], version, `${path}: stale module version`);
+  }
+}

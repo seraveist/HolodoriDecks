@@ -1,10 +1,10 @@
 // Compatibility search retained for historical regressions. The browser optimizer
 // imports search-model directly and never loads or executes this engine.
-export * from "./search-model.js?v=1.3.1";
+export * from "./search-model.js?v=1.3.2";
 import { MAX_RESULT_COUNT, hasDuplicateMemberCharacters, combinationCountByCharacter,
   forEachCombination, memberRarity, memberCandidatePool, combinedBeamCandidates,
-  recommendationValue, deckSearchSpace } from "./search-model.js?v=1.3.1";
-import { evaluateDeck, withBoardHeuristic } from "./score.js?v=1.3.1";
+  recommendationValue, deckSearchSpace } from "./search-model.js?v=1.3.2";
+import { evaluateDeck, withBoardHeuristic } from "./score.js?v=1.3.2";
 import { unitScoreOrders } from "./search-order-bounds.js";
 
 const EXACT_CASE_LIMIT = 60_000;

@@ -12,7 +12,8 @@ import { loadAppData } from "../js/data.js";
 import { prepareScoreCards } from "../js/card-prepare.js";
 import { buildPublicAssets } from "./build-public-assets.mjs";
 import { formatNumber } from "../js/i18n.js";
-import { compareByPower, cardPower } from "../js/card-sort.js?v=1.3.1";
+const version = (await readFile(new URL("../VERSION", import.meta.url), "utf8")).trim();
+const { compareByPower, cardPower } = await import(`../js/card-sort.js?v=${version}`);
 import { compareByPower as legacyCompareByPower } from "../js/recommend.js";
 
 const root = fileURLToPath(new URL("../", import.meta.url));

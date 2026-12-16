@@ -1,3 +1,4 @@
+import { skillTarget } from "../js/skill-target.js";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { auditPotentialEffects, prepareScoreCards } from "../js/card-prepare.js";
@@ -26,10 +27,10 @@ assert.deepEqual(
   "in-game Bijou Lv60 P/T/S fixture requires independent per-stat ceil rounding",
 );
 
-const leaderAudit = auditLeaderSupport(selectable);
+const leaderAudit = auditLeaderSupport(selectable, masterRefs);
 const skillAudit = auditCardSkillSupport(selectable, masterRefs);
 const unsupported = [
-  ...auditPotentialEffects(cards),
+  ...auditPotentialEffects(selectable),
   ...leaderAudit.unknownCards.map(card => ({ ...card, section: "leader" })),
   ...skillAudit.unknownCards.map(card => ({ ...card, section: "member" })),
 ];
@@ -271,3 +272,15 @@ console.log(
   + `passiveEffects=${skillAudit.observedPassiveEffectTypes.length}, potentialEffects=${skillAudit.observedPotentialEffectTypes.length}, `
   + `knownIgnored=${skillAudit.ignoredScoreEffects.length}`,
 );
+
+// Semantic definitions win over ID spelling, including groups without a count suffix.
+const targetId = 'live_skill_effect_target-character_grouping-grp-indonesia';
+assert.deepEqual(skillTarget(targetId, masterRefs), { kind: 'group', value: 'grp-indonesia', count: 5 });
+const changedTarget = { targets: { 'live_skill_effect_target-self': {
+  type: 'LiveSkillEffectTargetType_LIVE_SKILL_EFFECT_TARGET_TYPE_CHARACTER_GROUPING',
+  characterGroupingId: 'grp-test', targetCount: 2,
+} } };
+assert.deepEqual(skillTarget('live_skill_effect_target-self', changedTarget),
+  { kind: 'group', value: 'grp-test', count: 2 });
+assert.equal(skillTarget('live_skill_effect_target-all', changedTarget), null);
+assert.equal(leaderSupportStatus({ trigger_id: 'missing', trigger: [] }, masterRefs).understood, false);

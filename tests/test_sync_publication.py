@@ -23,10 +23,14 @@ def load(name):
 publisher, planner = load("sync-pr"), load("plan-master-sync")
 
 
-@pytest.mark.parametrize("mutation", [None, "version", "success", "contract", "locales"])
+@pytest.mark.parametrize("mutation", [None, "version", "success", "contract", "locales", "schema", "state", "app", "counts", "duplicate", "report_locales"])
 def test_publication_metadata_is_verified_before_any_descriptor_or_chart_fetch(monkeypatch, mutation):
     manifest = {"schemaVersion": 1, "masterVersion": "c" * 64, "languages": ["kor", "eng", "jpn"]}
-    report = {"success": True, "masterVersion": "c" * 64, "inputs": {"contractRevision": HEAD}}
+    manifest.update(app={"versionCode": 100}, files=[{"path": "tables/Card.json", "rows": 1}],
+                    databases={"packs": 1, "tables": 1, "rows": 1})
+    report = {"schemaVersion": 1, "state": "completed", "success": True, "masterVersion": "c" * 64,
+              "inputs": {"contractRevision": HEAD}, "app": {"versionCode": 100},
+              "languages": list(manifest["languages"]), "outputs": dict(manifest["databases"])}
     if mutation == "version":
         report["masterVersion"] = "d" * 64
     elif mutation == "success":
@@ -35,6 +39,12 @@ def test_publication_metadata_is_verified_before_any_descriptor_or_chart_fetch(m
         report["inputs"]["contractRevision"] = "main"
     elif mutation == "locales":
         manifest["languages"].remove("kor")
+    if mutation == "schema": report["schemaVersion"] = 999
+    if mutation == "state": report["state"] = "failed"
+    if mutation == "app": report["app"]["versionCode"] = 101
+    if mutation == "counts": report["outputs"]["rows"] = 999
+    if mutation == "duplicate": manifest["files"] *= 2
+    if mutation == "report_locales": report["languages"] = ["kor"]
     reads = []
     def read(repository, commit, path):
         reads.append((commit, path))
@@ -104,17 +114,16 @@ def test_merge_only_certifies_and_merges_the_validated_head_and_base(failure):
         return ""
     if failure:
         with pytest.raises((ValueError, subprocess.CalledProcessError)):
-            publisher.merge("42", HEAD, "owner/repo", "https://github.com/owner/repo/actions/runs/1", run=run)
+            publisher.merge("42", HEAD, "owner/repo", run=run)
     else:
-        publisher.merge("42", HEAD, "owner/repo", "https://github.com/owner/repo/actions/runs/1", run=run)
+        publisher.merge("42", HEAD, "owner/repo", run=run)
     status_calls = [args for args in calls if "POST" in args]
     merge_calls = [args for args in calls if args[:3] == ("gh", "pr", "merge")]
     if failure in {"checkout", "pr_head", "base_branch", "closed", "advanced_main"}:
         assert status_calls == merge_calls == []
     else:
-        assert len(status_calls) == 1
+        assert status_calls == []
         assert merge_calls == [("gh", "pr", "merge", "42", "--squash", "--match-head-commit", HEAD)]
-        assert calls.index(status_calls[0]) < calls.index(merge_calls[0])
 
 
 @pytest.mark.parametrize("existing", [False, True])

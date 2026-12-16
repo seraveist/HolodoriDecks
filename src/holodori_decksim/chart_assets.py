@@ -13,6 +13,7 @@ import sys
 from urllib.parse import urlparse
 
 from .master_source import AndroidMaster, request_bytes
+from .asset_integrity import verify_resource
 from .chart_parser import ADAPTER_VERSION, repair_overlapping_flick_ends, repair_verified_chart
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -35,15 +36,6 @@ VISUAL_GHOST_SOURCES = {
 
 def read_json(path, default):
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else default
-
-
-def verify_resource(raw: bytes, expected_hash: str, expected_size: int) -> None:
-    # Octo's historical representation omits zero padding on individual bytes.
-    digest = hashlib.md5(raw).digest()
-    if expected_hash not in {digest.hex(), "".join(format(b, "x") for b in digest)}:
-        raise ValueError("Downloaded chart MD5 mismatch")
-    if len(raw) != expected_size:
-        raise ValueError("Downloaded chart size mismatch")
 
 
 def fetch_catalog(fetcher, request_errors):
@@ -208,7 +200,7 @@ def verified_source_timeline(raw, score, lengths, chart, values, load_sus, chart
     return validate_timeline(result, chart, values, visual_guides_verified=visual, source_slots=source_slots), changes
 
 
-def sync_chart_assets(commit: str, *, root: Path = ROOT) -> bool:
+def sync_chart_assets(commit: str, *, root: Path = ROOT, diagnostic: bool = False) -> bool | dict:
     from holodori_asset_tools import catalog
     from holodori_asset_tools.crypto.resource import decrypt
     from holodori.scores import chart_metadata, load_sus
@@ -223,6 +215,7 @@ def sync_chart_assets(commit: str, *, root: Path = ROOT) -> bool:
     master = AndroidMaster(commit)
     rows = json.loads(master.table("MusicDifficultyChart.json")[0])
     details = json.loads(master.table("MusicDifficulty.json")[0])
+    master.validate_references(("MusicDifficultyChart.json", "MusicDifficulty.json"))
     detail_index = {(x["music_id"], x["difficulty_type"]): x["data"] for x in details}
     # Always refresh the catalogue, including runs where the master is unchanged.
     current = fetch_catalog(catalog.fetch, HTTPError)
@@ -234,6 +227,7 @@ def sync_chart_assets(commit: str, *, root: Path = ROOT) -> bool:
     runtime = read_json(generated / "exact-runtime-index.json", {}).get("charts", {})
     cache.mkdir(parents=True, exist_ok=True)
     pending_metadata = {}
+    failures, regressions = [], []
 
     def resolve(row):
         music_id, difficulty_type = row["music_id"], row["difficulty_type"]
@@ -262,10 +256,13 @@ def sync_chart_assets(commit: str, *, root: Path = ROOT) -> bool:
         local = read_json(generated / "charts" / f"{music_id}-{difficulty}.json", {})
         previous_runtime = runtime.get(key, {})
         identity = ("musicId", "difficulty", "chartAssetId", "chartHash", "fullComboNoteCount")
-        if all(local.get(field) == chart[field] for field in identity) and len(local.get("notes", [])) == chart["fullComboNoteCount"]:
+        local_matches = (all(local.get(field) == chart[field] for field in identity)
+                         and len(local.get("notes", [])) == chart["fullComboNoteCount"])
+        runtime_matches = (all(previous_runtime.get(field) == chart[field] for field in identity)
+                           and previous_runtime.get("normalNoteCount") == chart["normalNoteCount"])
+        if not diagnostic and local_matches:
             return key, chart
-        if (all(previous_runtime.get(field) == chart[field] for field in identity)
-                and previous_runtime.get("normalNoteCount") == chart["normalNoteCount"]):
+        if not diagnostic and runtime_matches:
             return key, chart
         sus_path = cache / f"{entry.md5}.sus"
         sus_path.write_bytes(raw)
@@ -274,6 +271,10 @@ def sync_chart_assets(commit: str, *, root: Path = ROOT) -> bool:
             metadata, repairs = verified_source_timeline(raw, score, lengths, chart, values, load_sus, chart_metadata)
         except (ValueError, AssertionError, KeyError, IndexError, ZeroDivisionError) as exc:
             chart["timelineUnavailable"] = f"{type(exc).__name__}: {exc}"
+            if diagnostic:
+                chart["diagnostic"] = "runtime-exact-retained" if runtime_matches else "master-fallback"
+                if local_matches and not runtime_matches:
+                    regressions.append(key)
         else:
             pending_metadata[key] = {"version": 1, **chart, "sourceFile": entry.name,
                                      "parserCommit": PARSER_COMMIT, "converterCommit": CONVERTER_COMMIT, **metadata}
@@ -282,10 +283,28 @@ def sync_chart_assets(commit: str, *, root: Path = ROOT) -> bool:
                     "version": ADAPTER_VERSION, "sourceSusSha256": chart["susSha256"],
                     "reclassifiedEnds": sum(item["reclassifiedEnds"] for item in repairs),
                 }
+            if diagnostic:
+                chart["diagnostic"] = "source-timeline-verified"
         return key, chart
 
+    def inspect(row):
+        try:
+            return resolve(row)
+        except Exception as error:
+            if not diagnostic:
+                raise
+            key = f"{row['music_id']}:{DIFFICULTIES[row['difficulty_type']]}"
+            failures.append({"chart": key, "error": f"{type(error).__name__}: {error}"})
+            return key, {"diagnostic": "integrity-failed"}
+
     with ThreadPoolExecutor(max_workers=8) as pool:
-        charts = dict(sorted(pool.map(resolve, rows)))
+        charts = dict(sorted(pool.map(inspect, rows)))
+    if diagnostic:
+        return {"source_commit": commit, "catalogRevision": current.revisionId,
+                "counts": dict(Counter(row["diagnostic"] for row in charts.values())),
+                "integrityFailures": sorted(failures, key=lambda row: row["chart"]),
+                "exactRegressions": sorted(regressions), "charts": charts,
+                "success": not failures and not regressions}
     payload = {"version": 1, "source_commit": commit, "master_version": master.version,
                "catalogRevision": current.revisionId, "assetToolCommit": TOOL_COMMIT, "charts": charts}
     # Publish only after every asset's hash, header and master relationship passed.
