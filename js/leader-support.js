@@ -1,4 +1,4 @@
-import { skillTarget } from "./skill-target.js?v=1.3.2";
+import { skillTarget } from "./skill-target.js?v=1.3.3";
 
 export const LEADER_SUPPORT_REGISTRY = Object.freeze({
   version: 1,

@@ -2,9 +2,9 @@ import {
   leaderPotential,
   memberIntrinsicValue,
   memberPotentialValue,
-} from "./score.js?v=1.3.2";
-import { compareByPower } from "./card-sort.js?v=1.3.2";
-export { cardPower, compareByPower } from "./card-sort.js?v=1.3.2";
+} from "./score.js?v=1.3.3";
+import { compareByPower } from "./card-sort.js?v=1.3.3";
+export { cardPower, compareByPower } from "./card-sort.js?v=1.3.3";
 
 const MEMBER_PRUNE_THRESHOLD = 36;
 const FOUR_STAR_VALUE_LIMIT = 12;

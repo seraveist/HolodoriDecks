@@ -61,25 +61,28 @@ def test_publication_metadata_is_verified_before_any_descriptor_or_chart_fetch(m
 @pytest.mark.parametrize("lightweight,current,expected", [(True, HEAD, False), (True, BASE, True), (False, HEAD, True)])
 def test_planner_validates_one_immutable_commit_even_for_no_change(lightweight, current, expected):
     checked = []
-    def validate(commit):
-        checked.append(commit)
-        return {"masterVersion": "c" * 64}, {}
+    def resolve():
+        checked.append(HEAD)
+        return {"commit": HEAD, "tag": "master-" + "c" * 64, "master_version": "c" * 64}
     result = planner.plan({"repository": master_source.DATABASE_REPOSITORY, "ref": "main", "commit": current},
-                          lightweight=lightweight, resolve=lambda: HEAD, validate=validate)
+                          lightweight=lightweight, resolve=resolve)
     assert result["run_sync"] is expected and result["upstream_commit"] == HEAD
     assert checked == [HEAD]
 
 
 def test_preflight_mismatch_never_produces_a_runnable_plan():
-    def reject(commit):
+    def reject():
         raise ValueError("Android master/report version mismatch")
     with pytest.raises(ValueError, match="version mismatch"):
         planner.plan({"repository": master_source.DATABASE_REPOSITORY, "ref": "main", "commit": HEAD},
-                     lightweight=True, resolve=lambda: HEAD, validate=reject)
+                     lightweight=True, resolve=reject)
 
 
-def test_explicit_snapshot_never_resolves_a_new_head(monkeypatch):
-    monkeypatch.setattr(sync, "_resolve_head_commit", lambda *args: pytest.fail("moving head read"))
+def test_explicit_snapshot_rechecks_the_preflight_commit(monkeypatch):
+    def release(*, commit):
+        assert commit == HEAD
+        return {"commit": HEAD}
+    monkeypatch.setattr(sync, "resolve_publication", release)
     class Captured(Exception):
         pass
     def capture(commit):
@@ -90,6 +93,26 @@ def test_explicit_snapshot_never_resolves_a_new_head(monkeypatch):
         sync._resolve_snapshot(commit=HEAD)
     with pytest.raises(ValueError):
         sync._resolve_snapshot(commit=HEAD, pinned=True)
+
+
+def test_preflight_failure_writes_diagnosis_but_no_collector_outputs(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "data").mkdir()
+    upstream = tmp_path / "data/upstream.json"
+    upstream.write_text(json.dumps({"commit": HEAD}))
+    before = upstream.read_bytes()
+    output, summary = tmp_path / "output", tmp_path / "summary"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    def reject(*args, **kwargs):
+        raise ValueError("SQLite release asset/report mismatch")
+    monkeypatch.setattr(planner, "plan", reject)
+    with pytest.raises(SystemExit) as error:
+        planner.main()
+    assert error.value.code == 1 and not output.exists()
+    report = json.loads((tmp_path / ".local/master-publication/report.json").read_text())
+    assert report["status"] == "blocked" and report["retained_commit"] == HEAD
+    assert "SQLite" in summary.read_text() and upstream.read_bytes() == before
 
 
 @pytest.mark.parametrize("failure", [None, "checkout", "pr_head", "base_branch", "closed", "advanced_main", "merge_command", "unmerged"])

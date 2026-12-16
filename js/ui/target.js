@@ -1,5 +1,5 @@
-import { getCalculationMode } from "../calculation-mode.js?v=1.3.2";
-import { requiredElement } from "./dom.js?v=1.3.2";
+import { getCalculationMode } from "../calculation-mode.js?v=1.3.3";
+import { requiredElement } from "./dom.js?v=1.3.3";
 
 export function mountMemberOptions(store) {
   const modes = [...requiredElement(".calculation-modes").querySelectorAll('[name="calculation-mode"]')];

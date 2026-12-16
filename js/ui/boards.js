@@ -1,12 +1,12 @@
-import { connectInfo, connectRange, boardDescription, memoryBonus } from "../board-data.js?v=1.3.2";
-import { boostedBoardEffects } from "../board-score.js?v=1.3.2";
+import { connectInfo, connectRange, boardDescription, memoryBonus } from "../board-data.js?v=1.3.3";
+import { boostedBoardEffects } from "../board-score.js?v=1.3.3";
 import {
   BOARD_STORAGE_KEY, PREVIEW_STORAGE_KEY, migrateBoardPreview, createBoardStore, assignConnector,
   findCardPlacement, samePlacement, decodeBoardImport, validateMemoryCount,
-} from "../board-state.js?v=1.3.2";
-import { planBoardNodeChange, planBoardCategoryChange, boardCategoryStatus, applyBoardNodePlan } from "../board-paths.js?v=1.3.2";
-import { boardText } from "../board-copy.js?v=1.3.2";
-import { escapeHtml, renderLandscapeCardArt, wirePortraitFallback } from "./cards.js?v=1.3.2";
+} from "../board-state.js?v=1.3.3";
+import { planBoardNodeChange, planBoardCategoryChange, boardCategoryStatus, applyBoardNodePlan } from "../board-paths.js?v=1.3.3";
+import { boardText } from "../board-copy.js?v=1.3.3";
+import { escapeHtml, renderLandscapeCardArt, wirePortraitFallback } from "./cards.js?v=1.3.3";
 
 export function createBoardsView({ container, data, store, catalog, onGoOwned, onGoDeck, onChange = () => {}, locale = "ko" }) {
   const t = (key, args) => boardText(locale, key, args);

@@ -3,34 +3,45 @@
 import json
 import os
 from pathlib import Path
-import re
+import sys
 
-from holodori_decksim.master_source import DATABASE_REPOSITORY, request_bytes, snapshot_metadata
+from holodori_decksim.master_source import DATABASE_REPOSITORY
+from holodori_decksim.master_publication import resolve_publication
 
 
-def plan(current: dict, *, lightweight: bool, resolve, validate=snapshot_metadata) -> dict:
-    if current.get("repository") != DATABASE_REPOSITORY or current.get("ref") != "main":
+def plan(current: dict, *, lightweight: bool, resolve=resolve_publication) -> dict:
+    if current.get("repository") != DATABASE_REPOSITORY:
         raise ValueError("Unexpected Master source configuration")
-    commit = resolve()
-    if not re.fullmatch(r"[0-9a-f]{40}", commit):
-        raise ValueError("Invalid upstream commit")
-    manifest, _ = validate(commit)
-    return {"run_sync": not lightweight or current.get("commit") != commit,
-            "upstream_commit": commit, "master_version": manifest["masterVersion"]}
+    publication = resolve()
+    return {"run_sync": not lightweight or current.get("commit") != publication["commit"],
+            "upstream_commit": publication["commit"], "upstream_tag": publication["tag"],
+            "master_version": publication["master_version"]}
 
 
 def main():
     current = json.loads(Path("data/upstream.json").read_text())
-    result = plan(current, lightweight=os.environ.get("SCHEDULE") == "37 0-22/2 * * *",
-                  resolve=lambda: json.loads(request_bytes(
-                      f"https://api.github.com/repos/{DATABASE_REPOSITORY}/commits/main"))["sha"])
+    report = {"retained_commit": current.get("commit")}
+    try:
+        result = plan(current, lightweight=os.environ.get("SCHEDULE") == "37 0-22/2 * * *")
+        report.update(status="ready" if result["run_sync"] else "unchanged", **result)
+    except (ValueError, OSError) as error:
+        report.update(status="blocked", error=str(error))
+    target = Path(".local/master-publication/report.json")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
+    target.write_text(text, encoding="utf-8")
+    if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(summary, "a", encoding="utf-8") as stream:
+            stream.write("## Master publication\n\n```json\n" + text + "```\n")
+    if report["status"] == "blocked":
+        print(text, end="")
+        sys.exit(1)
     lines = "\n".join(f"{key}={str(value).lower() if isinstance(value, bool) else value}"
                       for key, value in result.items()) + "\n"
     print(lines, end="")
-    for variable in ("GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY"):
-        if target := os.environ.get(variable):
-            with open(target, "a", encoding="utf-8") as stream:
-                stream.write(lines)
+    if output := os.environ.get("GITHUB_OUTPUT"):
+        with open(output, "a", encoding="utf-8") as stream:
+            stream.write(lines)
 
 
 if __name__ == "__main__":

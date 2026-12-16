@@ -1,10 +1,10 @@
 import { combinationCountByCharacter, combinedBeamCandidates, deckSearchSpace, exactShortlistSize, forEachCombination,
-  MAX_RESULT_COUNT, recommendationValue } from "./search-model.js?v=1.3.2";
-import { compositionKey, dedupeRecommendationResults, optimizeRecommendationOrders } from "./order.js?v=1.3.2";
-import { evaluateDeck, evaluateUnitScore, prepareScoringAccount } from "./score.js?v=1.3.2";
+  MAX_RESULT_COUNT, recommendationValue } from "./search-model.js?v=1.3.3";
+import { compositionKey, dedupeRecommendationResults, optimizeRecommendationOrders } from "./order.js?v=1.3.3";
+import { evaluateDeck, evaluateUnitScore, prepareScoringAccount } from "./score.js?v=1.3.3";
 import { unitScoreOrders } from "./search-order-bounds.js";
-import { exploreCore, leaderCores, leaderSeeds, prepareLeaderPools, remainingDecks, singleCardExchanges, visitNeighbors } from "./search-candidates.js?v=1.3.2";
-import { recheckFinalists } from "./finalist-exchanges.js?v=1.3.2";
+import { exploreCore, leaderCores, leaderSeeds, prepareLeaderPools, remainingDecks, singleCardExchanges, visitNeighbors } from "./search-candidates.js?v=1.3.3";
+import { recheckFinalists } from "./finalist-exchanges.js?v=1.3.3";
 import { certifyRecommendations } from "./search-proof.js";
 
 const UNIT_EXHAUSTIVE_LIMIT = 120_000;

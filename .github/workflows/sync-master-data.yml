@@ -76,6 +76,15 @@ jobs:
           PYTHONPATH: src
           SCHEDULE: ${{ github.event.schedule }}
         run: python scripts/plan-master-sync.py
+      - name: Record Master publication diagnosis
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: master-publication
+          path: .local/master-publication/report.json
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 7
 
   sync:
     needs: preflight

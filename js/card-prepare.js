@@ -1,10 +1,10 @@
-import { skillTarget } from "./skill-target.js?v=1.3.2";
-import { conditionFromId, conditionFromTrigger, parseLeaderEffects, prepareScoreCards as legacyPrepareScoreCards } from "./score.js?v=1.3.2";
+import { skillTarget } from "./skill-target.js?v=1.3.3";
+import { conditionFromId, conditionFromTrigger, parseLeaderEffects, prepareScoreCards as legacyPrepareScoreCards } from "./score.js?v=1.3.3";
 import {
   POTENTIAL_EFFECT_TYPE as POTENTIAL_TYPE,
   auditPotentialSupport,
   potentialEffectTypeSuffix,
-} from "./skill-support.js?v=1.3.2";
+} from "./skill-support.js?v=1.3.3";
 
 const finite = (value, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback;
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));

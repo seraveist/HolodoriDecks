@@ -1,5 +1,5 @@
-import { connectInfo, connectRange, memoryBonus } from './board-data.js?v=1.3.2';
-import { validateBoardState, reconcileBoardOwnership } from './board-state.js?v=1.3.2';
+import { connectInfo, connectRange, memoryBonus } from './board-data.js?v=1.3.3';
+import { validateBoardState, reconcileBoardOwnership } from './board-state.js?v=1.3.3';
 
 const suffix = (value, marker) => String(value ?? '').split(marker).at(-1);
 const STATS = ['p', 't', 's'];
