@@ -77,7 +77,7 @@ def test_corrupt_download_preserves_old_file_and_other_imports(source):
     assert report["error_count"] == 1
     assert [row["id"] for row in report["imported"]] == ["chr-00002"]
     assert previous.read_bytes() == b"previous corrupt icon"
-    assert "integrity mismatch" in report["unresolved"][0]["reason"]
+    assert "MD5 mismatch" in report["unresolved"][0]["reason"]
     assert not list(args["assets_dir"].glob("*.tmp"))
 
 

@@ -6,6 +6,7 @@ import json
 import re
 from pathlib import Path
 from typing import Any
+from .asset_integrity import verify_resource
 
 from .card_assets import (
     ROOT, ASSET_TOOL_REPOSITORY, ASSET_TOOL_COMMIT,
@@ -62,8 +63,7 @@ def _download_icon(target, catalog, entry, client, crypto, unity) -> tuple[Any, 
         response = client.get(bundle.url)
         response.raise_for_status()
         raw = response.content
-        if len(raw) != bundle.size or not bundle.md5 or hashlib.md5(raw).hexdigest() != bundle.md5.lower():
-            raise ValueError(f"Bundle integrity mismatch: {bundle.name}")
+        verify_resource(raw, bundle.md5, bundle.size)
         sources.append({"name": bundle.name, "md5": bundle.md5, "size": len(raw),
                         "sha256": hashlib.sha256(raw).hexdigest()})
         payloads.append(crypto.decrypt(raw, bundle.name))

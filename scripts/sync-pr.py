@@ -73,7 +73,7 @@ def publish(expected, branch, title, encoded_body, *, run=command):
     return number
 
 
-def merge(number, expected, repository, run_url, *, run=command):
+def merge(number, expected, repository, *, run=command):
     require_head(expected, run=run)
     pr = json.loads(run("gh", "pr", "view", number, "--json", "headRefOid,baseRefName,state"))
     if pr != {"headRefOid": expected, "baseRefName": "main", "state": "OPEN"}:
@@ -81,10 +81,6 @@ def merge(number, expected, repository, run_url, *, run=command):
     base = run("git", "rev-parse", "HEAD^")
     if run("gh", "api", f"repos/{repository}/commits/main", "--jq", ".sha") != base:
         raise ValueError("main advanced after synchronization; regenerate and validate the candidate")
-    run("gh", "api", "--method", "POST", f"repos/{repository}/statuses/{expected}",
-        "-f", "state=success", "-f", "context=validate",
-        "-f", "description=Sync validation and safety gate passed for this exact commit",
-        "-f", f"target_url={run_url}")
     run("gh", "pr", "merge", number, "--squash", "--match-head-commit", expected)
     if run("gh", "pr", "view", number, "--json", "state", "--jq", ".state") != "MERGED":
         raise ValueError("Sync PR was not merged")
@@ -104,8 +100,7 @@ def main():
     elif args.action == "publish":
         output(number=publish(env["EXPECTED_HEAD"], env["SYNC_BRANCH"], env["PR_TITLE"], env["PR_BODY"]))
     else:
-        merge(env["PR_NUMBER"], env["EXPECTED_HEAD"], env["GITHUB_REPOSITORY"],
-              f"{env['GITHUB_SERVER_URL']}/{env['GITHUB_REPOSITORY']}/actions/runs/{env['GITHUB_RUN_ID']}")
+        merge(env["PR_NUMBER"], env["EXPECTED_HEAD"], env["GITHUB_REPOSITORY"])
         output(merged="true")
 
 

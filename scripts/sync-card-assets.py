@@ -57,20 +57,6 @@ def _octo_failure_result(before: dict, exc: Exception) -> dict:
     }
 
 
-def _is_pending_publication_fallback(public: dict, octo: dict) -> bool:
-    error = str(octo.get("fallback_error") or "")
-    if "403 Forbidden" not in error or "/asset/v2/pub/" not in error or "/list/" not in error:
-        return False
-
-    public_pending = {
-        str(item.get("id") or "")
-        for item in public.get("unresolved", [])
-        if item.get("reason") == "card illustration missing from public snapshot manifest"
-    }
-    octo_unresolved = {str(item.get("id") or "") for item in octo.get("unresolved", [])}
-    return bool(octo_unresolved) and octo_unresolved.issubset(public_pending)
-
-
 def _merge_unresolved(public: dict, octo: dict) -> list[dict]:
     """Preserve repair/source errors, removing only IDs successfully resolved later."""
     resolved = {item["id"] for item in [*public["imported"], *octo["imported"]]}
@@ -82,12 +68,8 @@ def _merge_unresolved(public: dict, octo: dict) -> list[dict]:
         remaining[item["id"]] = {**item, "status": status}
     for item in octo.get("unresolved", []):
         previous = remaining.get(item["id"], {})
-        # Classify the 403 exception per card, so one bad public image cannot
-        # change the status of unrelated unpublished cards in the same batch.
-        pending_fallback = _is_pending_publication_fallback(public, {**octo, "unresolved": [item]})
-        error = previous.get("status") == "error" or (
-            bool(octo.get("fallback_error")) and not pending_fallback
-        ) or bool(item.get("catalog_candidates") or item.get("attempts"))
+        error = (previous.get("status") == "error" or bool(octo.get("fallback_error"))
+                 or bool(item.get("catalog_candidates") or item.get("attempts")))
         remaining[item["id"]] = {
             **item, "status": "error" if error else "pending",
             "public_reason": previous.get("reason"),
@@ -142,7 +124,6 @@ def main() -> int:
                 "after": public["after"],
             }
 
-        pending_publication_fallback = _is_pending_publication_fallback(public, octo)
         imported = [*public["imported"], *octo["imported"]]
         unresolved = _merge_unresolved(public, octo)
         result = {
@@ -165,9 +146,7 @@ def main() -> int:
             "error_count": sum(item["status"] == "error" for item in unresolved),
             "after": octo["after"],
         }
-        if pending_publication_fallback:
-            result["octo_pending_fallback"] = True
-        elif octo.get("fallback_error"):
+        if octo.get("fallback_error"):
             result["octo_fallback_error"] = octo["fallback_error"]
 
         _write_report(args.report, result)

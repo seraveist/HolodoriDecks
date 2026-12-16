@@ -1,6 +1,7 @@
-import { buildSongContext, expectedSupportedMaximum, songKernel, timelineSongProjection } from "./chart-score.js?v=1.3.1";
-import { unitDisplayBonuses, UNIT_DISPLAY_MODEL, UNIT_SUPPORT_DISPLAY_MODEL, UNIT_DISPLAY_CONTEXT } from "./unit-score.js?v=1.3.1";
-import { resolveBoardProfile, boardStatBonuses } from "./board-score.js?v=1.3.1";
+import { skillTarget } from "./skill-target.js?v=1.3.2";
+import { buildSongContext, expectedSupportedMaximum, songKernel, timelineSongProjection } from "./chart-score.js?v=1.3.2";
+import { unitDisplayBonuses, UNIT_DISPLAY_MODEL, UNIT_SUPPORT_DISPLAY_MODEL, UNIT_DISPLAY_CONTEXT } from "./unit-score.js?v=1.3.2";
+import { resolveBoardProfile, boardStatBonuses } from "./board-score.js?v=1.3.2";
 
 export const SCORE_ENGINE_VERSION = "unit-score-v1.1-support-display + song-score-v0.5-independent-song-base";
 export const UNIT_SCORE_K = 2.037342;
@@ -107,15 +108,6 @@ export function conditionFromTrigger(trigger) {
   return conditionFromId(trigger.groupId);
 }
 
-function targetFromEffectId(effectId) {
-  const value = String(effectId ?? "");
-  if (value.endsWith("live_skill_effect_target-self")) return { kind: "self", count: 1 };
-  let match = value.match(/live_skill_effect_target-attribute-attribute_(\d+)-(\d+)$/);
-  if (match) return { kind: "attribute", value: Number(match[1]), count: Number(match[2]) };
-  match = value.match(/live_skill_effect_target-character_grouping-(.+)-(\d+)$/);
-  if (match) return { kind: "group", value: match[1], count: Number(match[2]) };
-  return { kind: "all", count: 5 };
-}
 
 function permilValueFromId(groupId) {
   const match = String(groupId ?? "").match(/per(?:mil|myriad)_up-(\d+)/);
@@ -132,7 +124,7 @@ function parsePassive(skill, potential) {
   if (!level) return null;
   const parseEffect = (effectId = "") => {
     const value = permilValueFromId(effectId);
-    const target = targetFromEffectId(effectId);
+    const target = skillTarget(effectId);
     let kind = "support";
     let stat = null;
     if (effectId.includes("all_parameter_up")) kind = target.kind === "self" ? "selfAll" : "all";
@@ -198,12 +190,12 @@ function parseSpecial(skill, potential) {
   };
 }
 
-export function parseLeaderEffects(effects) {
+export function parseLeaderEffects(effects, masterRefs = null) {
   const parsed = { p: 0, t: 0, s: 0, support: 0 };
   for (const effect of effects ?? []) {
     const value = finite(effect.value) / 10;
     const type = String(effect.type ?? "");
-    const target = targetFromEffectId(effect.liveSkillEffectTargetId);
+    const target = skillTarget(effect.liveSkillEffectTargetId, masterRefs);
     if (target.kind === "group" && type.includes("ALL_PARAMETER")) {
       (parsed.targeted ??= []).push({ target, value });
     } else if (type.includes("ALL_PARAMETER")) {

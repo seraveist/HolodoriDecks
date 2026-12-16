@@ -4,11 +4,11 @@ import {
   renderLandscapeCardArt,
   renderLandscapeCardTitle,
   wirePortraitFallback,
-} from "./cards.js?v=1.3.1";
-import { getSlotLabel } from "./member.js?v=1.3.1";
-import { compareByPower } from "../card-sort.js?v=1.3.1";
-import { localeCompare, t } from "../i18n.js?v=1.3.1";
-import { requiredElement } from "./dom.js?v=1.3.1";
+} from "./cards.js?v=1.3.2";
+import { getSlotLabel } from "./member.js?v=1.3.2";
+import { compareByPower } from "../card-sort.js?v=1.3.2";
+import { localeCompare, t } from "../i18n.js?v=1.3.2";
+import { requiredElement } from "./dom.js?v=1.3.2";
 
 export function compareByRarityThenDataOrder(a, b) {
   return Number(b.rarity) - Number(a.rarity)

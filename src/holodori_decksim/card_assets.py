@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from .asset_integrity import verify_resource
+
 import hashlib
 import json
 import math
@@ -249,6 +251,7 @@ def _download_required_bundle_payloads(
     for required_entry in required:
         response = client.get(required_entry.url)
         response.raise_for_status()
+        verify_resource(response.content, required_entry.md5, required_entry.size)
         payloads.append(crypto.decrypt(response.content, required_entry.name))
     return payloads
 

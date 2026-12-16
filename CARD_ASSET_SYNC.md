@@ -9,41 +9,11 @@ Card Master data and card portrait binaries are intentionally synchronized by se
 
 ## Production flow
 
-```text
-Master-data PR merged to main
-        ↓
-main/data/generated/cards.json changes
-        ↓
-Sync Holodori card assets workflow
-        ↓
-audit assets/cards/{card.id}.webp for ★4/★5
-        ↓
-missing cards + legacy wrong-class snapshot portraits
-        ↓
-resolve current asciisyaez/yagoo-dori public card-art commit
-        ↓
-validate card-art-manifest.json + per-file SHA-256
-        ↓
-fetch /game/illustrations/{card.id}.webp
-        ↓
-normalize verified landscape illustration to WebP (max 768px, quality 90)
-        ↓ snapshot lacks current card only
-Octo catalog fallback
-        ↓
-assetId-based AssetBundle candidate search / decrypt / UnityPy extraction
-        ↓
-validate successful images + generated-data validation + staged path checks
-        ↓
-automation/card-asset-sync
-        ↓
-automated review PR
-        ↓
-automatic merge of verified images (remaining cards are retried)
-        ↓
-GitHub Pages deployment
-```
+Ubuntu audits local portraits and pins the checkout SHA. Missing/corrupt cards or member icons select `macos-15-intel` for official Octo access; otherwise public snapshot refresh and repair run on Ubuntu. Public-manifest changes are still checked when no images are missing.
 
-The image workflow uses the standard macos-15-intel collector and automatically merges safe changes, including partial batches. PR descriptions and publication use the same scripts/sync-pr.py as Master sync. Before writing the success status or merging, it checks the validated HEAD and requires that main still equals the candidate parent. A card still pending publication or failing to download does not block verified images for other cards. Anomalous output changes remain open for manual review.
+The collector resolves the public snapshot first, verifies SHA-256, and uses Octo for missing images. Every Octo dependency bundle is checked against catalogue MD5/size before decryption, using the same verifier as member icons and charts. Successful outputs are normalized and checked, then committed to a candidate branch (or a local Git bundle for dry runs).
+
+Both candidate paths run the common `validate.yml` checks. Image-only candidates normally select metadata and optimized public build/browser checks. Only after CI succeeds does an Ubuntu job publish the PR branch and merge a safe candidate whose parent still matches main. `validate=success` is recorded by CI, never by the merge helper. Partial valid batches remain publishable; a final report job exposes collection errors after those batches have been processed.
 
 Master data is deployed independently after its own validation and merge. Portrait failures do not block card selection, calculation, or Master-data publication. Pages injects a new asset revision when imported portraits are deployed, allowing previously missing images to load on the next page load.
 
@@ -57,11 +27,11 @@ Master data is deployed independently after its own validation and merge. Portra
 - after a successful automated Master merge when its card or member images are missing;
 - by manual `workflow_dispatch`.
 
-A manual `dry_run` resolves portraits but does not push the automation branch or create a PR.
+A manual `dry_run` resolves portraits and validates the exact local candidate through common CI without pushing a branch, creating a PR, or writing a commit status.
 
 Dry runs use the selected workflow ref for testing fixes before merge; publishing runs always start from current `main`.
 
-The manual `auto_merge` input defaults to `true`; set it to `false` to leave a generated PR open. After a successful image merge or a no-change audit, Pages is requested if the live revision differs from current `main` and no deployment for that SHA is active.
+The manual `auto_merge` input defaults to `true`; set it to `false` to leave a generated PR open. After a successful image merge or a no-change audit, the deployment reconciler checks the live SHA plus smoke and release completion, repairing only the failed or missing stage.
 
 ## Primary public card-art snapshot
 
@@ -88,7 +58,7 @@ A public-snapshot illustration is accepted only when:
 
 The synchronizer also inspects `assets/card-portrait-sync.json`. An existing public-snapshot portrait is automatically repaired when its provenance shows the obsolete square `/game/cards/` icon class or a square output. This repair rule exists so a bad automated asset selection does not become permanent merely because the file now exists.
 
-The current published snapshot contains the five 2026-08 additions and their landscape illustrations, so those cards do not require the game catalog request that currently returns HTTP 403 from GitHub-hosted runners.
+Public snapshot images avoid unnecessary game-server requests. Hosted Ubuntu was denied by the official catalogue in the 2026-12-16 probe; macOS Intel verified all three regions and a chart payload.
 
 The snapshot itself records the public page/image source used for each card; DeckSim copies those provenance fields into `assets/card-portrait-sync.json`.
 
@@ -105,9 +75,9 @@ The fallback searches the current Octo AssetBundle catalog using Master `asset_i
 
 If the Octo catalog itself is unavailable, the sync report records the fallback error and unresolved IDs instead of losing the earlier public-snapshot result.
 
-Public manifest/API failures are also recorded per card, and missing cards can still use Octo. Public-source repair errors remain unresolved until that card is actually repaired. Each unresolved card is classified as `pending` or `error`; a public-manifest miss combined with the known Octo catalog 403 is pending, while hash/format errors remain errors. A reported pending card is unavailable through the checked sources, not proven unpublished in the game.
+Public manifest/API failures are also recorded per card, and missing cards can still use Octo. Public-source repair errors remain unresolved until that card is actually repaired. Each unresolved card is classified as `pending` or `error`; confirmed catalogue misses remain pending; transport failures (including HTTP 403), hash failures and format errors remain errors. A reported pending card is unavailable through the checked sources, not proven unpublished in the game.
 
-The CLI returns 0 for a resolved run, 2 for pending cards, and 1 for actual errors. The workflow processes verified imports before reporting actual source errors as a failed run. Errors therefore remain visible without discarding successful images. Optional Octo tooling installation failures also do not block the Pillow-based public snapshot path. Octo tooling is installed only when a local audit finds missing cards or member icons; repairs of existing public illustrations still run with Pillow. Scheduled retries validate downloaded outputs and the anomaly gate without repeating helper unit tests already covered by CI and implementation push/manual runs.
+The CLI returns 0 for a resolved run, 2 for pending cards, and 1 for actual errors. The workflow processes verified imports before reporting actual source errors as a failed run. Errors therefore remain visible without discarding successful images. Optional Octo tooling installation failures also do not block the Pillow-based public snapshot path. Octo tooling is installed only when a local audit finds missing cards or member icons; repairs of existing public illustrations still run with Pillow. Scheduled retries validate downloaded outputs and the anomaly gate without repeating helper unit tests already covered by common CI.
 
 ## Safety properties
 

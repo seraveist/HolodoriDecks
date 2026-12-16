@@ -8,6 +8,7 @@ import os
 import re
 import subprocess
 import time
+from datetime import datetime, timezone
 from urllib.error import URLError
 from urllib.request import Request, urlopen
 
@@ -38,16 +39,42 @@ def production_revision() -> str | None:
     return marker.group(1).decode("ascii") if marker else None
 
 
-def ensure_pages_deployment(repository: str, *, api=github_api, observe=production_revision) -> dict:
+def ensure_pages_deployment(repository: str, *, api=github_api, observe=production_revision, now=None) -> dict:
     prefix = f"repos/{repository}"
     head = api(f"{prefix}/commits/main")["sha"]
     live = observe()
     result = {"dispatched": False, "head_sha": head, "live_sha": live}
-    if live == head:
-        return {**result, "reason": "already-deployed"}
     runs = api(f"{prefix}/actions/workflows/pages.yml/runs?branch=main&head_sha={head}")["workflow_runs"]
+    runs = [run for run in runs if run["head_sha"] == head]
     if any(run["head_sha"] == head and run["status"] != "completed" for run in runs):
         return {**result, "reason": "deployment-active"}
+    def retry(run, reason):
+        api(f"{prefix}/actions/runs/{run['id']}/rerun-failed-jobs", method="POST")
+        return {**result, "dispatched": True, "reason": reason}
+    if live == head:
+        if not runs:
+            # An HTML marker alone does not prove a successful production smoke.
+            pass
+        elif runs[0]["conclusion"] != "success":
+            return retry(runs[0], "smoke-retry")
+        else:
+            releases = api(f"{prefix}/actions/workflows/release.yml/runs?branch=main&head_sha={head}")["workflow_runs"]
+            releases = [run for run in releases if run["head_sha"] == head]
+            if releases:
+                if releases[0]["status"] != "completed":
+                    return {**result, "reason": "release-active"}
+                if releases[0]["conclusion"] != "success":
+                    return retry(releases[0], "release-retry")
+                return {**result, "reason": "already-deployed"}
+            # Allow workflow_run delivery before repairing a missed release trigger.
+            completed = datetime.fromisoformat(runs[0]["updated_at"].replace("Z", "+00:00"))
+            if ((now or datetime.now(timezone.utc)) - completed).total_seconds() < 300:
+                return {**result, "reason": "release-pending"}
+            jobs = api(f"{prefix}/actions/runs/{runs[0]['id']}/jobs")["jobs"]
+            smoke = next((job for job in jobs if job["name"] == "smoke" and job["conclusion"] == "success"), None)
+            if smoke:
+                api(f"{prefix}/actions/jobs/{smoke['id']}/rerun", method="POST")
+                return {**result, "dispatched": True, "reason": "release-trigger-retry"}
     api(f"{prefix}/actions/workflows/pages.yml/dispatches", method="POST", payload={"ref": "main"})
     return {**result, "dispatched": True, "reason": "deployment-needed"}
 

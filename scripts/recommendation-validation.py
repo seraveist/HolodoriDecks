@@ -31,6 +31,7 @@ WORKFLOWS = {
     ".github/workflows/pages.yml",
     # validate.yml is also called on the exact generated candidate by Master sync.
     ".github/workflows/sync-master-data.yml",
+    ".github/workflows/sync-card-assets.yml",
 }
 PORTRAITS = re.compile(r"assets/(?:cards|characters)/[^/]+\.webp\Z")
 PROVENANCE = {"assets/card-portrait-sync.json", "assets/character-portrait-sync.json"}

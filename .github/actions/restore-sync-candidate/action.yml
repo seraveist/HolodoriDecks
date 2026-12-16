@@ -1,4 +1,4 @@
-name: Restore dry-run Master candidate
+name: Restore dry-run sync candidate
 description: Check out the exact candidate commit transferred by a preceding sync job
 inputs:
   artifact:

@@ -2,12 +2,21 @@ name: Check chart integrity
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/holodori_decksim/chart_assets.py'
+      - 'src/holodori_decksim/chart_parser.py'
+      - 'src/holodori_decksim/master_source.py'
+      - 'src/holodori_decksim/asset_integrity.py'
+      - 'scripts/check-chart-integrity.py'
+      - '.github/workflows/check-chart-integrity.yml'
 
 permissions:
   contents: read
 
 concurrency:
-  group: chart-integrity
+  group: chart-integrity-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: false
 
 jobs:
@@ -31,11 +40,11 @@ jobs:
           python -m pip install --disable-pip-version-check --retries 5 --timeout 30 -e '.[test,sync]'
           python -m pip install --disable-pip-version-check --retries 5 --timeout 30 --no-deps 'git+https://github.com/HolodoriDB/holodori-scores@292549eaf4ac7b82bd239fcacb719bae6dfa7ad9'
       - name: Run parser and integrity regressions
-        run: python -m pytest -q tests/test_chart_asset_sync.py tests/test_chart_parser_regression.py tests/test_pr93_investigation.py
-      - name: Verify and inspect six original charts without publication
+        run: python -m pytest -q tests/test_chart_asset_sync.py tests/test_chart_parser_regression.py tests/test_master_migration.py
+      - name: Verify all committed charts with the production validator
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python scripts/investigate-pr93-exact.py --regression-corpus --output .local/pr93-investigation/report.json
+        run: python scripts/check-chart-integrity.py
       - name: Require unchanged generated data
         if: always()
         run: git diff --exit-code -- data
@@ -43,7 +52,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: pr93-exact-investigation
-          path: .local/pr93-investigation/report.json
+          name: chart-integrity
+          path: .local/chart-integrity/report.json
           if-no-files-found: warn
           retention-days: 7

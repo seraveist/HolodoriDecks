@@ -1,4 +1,4 @@
-import { formatNumber, getLocale, t } from "../i18n.js?v=1.3.1";
+import { formatNumber, getLocale, t } from "../i18n.js?v=1.3.2";
 import {
   ATTRIBUTE_META,
   attributeStyle,
@@ -6,8 +6,8 @@ import {
   escapeHtml,
   renderLandscapeCardArt,
   wirePortraitFallback,
-} from "./cards.js?v=1.3.1";
-import { requiredElement } from "./dom.js?v=1.3.1";
+} from "./cards.js?v=1.3.2";
+import { requiredElement } from "./dom.js?v=1.3.2";
 
 const LOCAL_COPY = Object.freeze({
   ko: {
@@ -104,7 +104,7 @@ export function createCardDetail({ cardsById, charactersById, store }) {
     if (!prepareScoreCards) {
       content.setAttribute("aria-busy", "true");
       content.innerHTML = `<div class="empty-state" role="status"><p>${escapeHtml(t("card.loadingDetails"))}</p></div>`;
-      pending ??= import("../score.js?v=1.3.1").then((module) => {
+      pending ??= import("../score.js?v=1.3.2").then((module) => {
         prepareScoreCards = module.prepareScoreCards;
         render();
       }).catch((error) => {

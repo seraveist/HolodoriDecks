@@ -69,9 +69,9 @@ def read_report(sources):
 
 def test_partial_import_is_publishable_and_next_run_only_retries_missing(sync_cli, sources, monkeypatch):
     monkeypatch.setattr(sync_cli, "sync_missing_portraits", fail_octo)
-    assert sync_cli.main() == 2
+    assert sync_cli.main() == 1
     report = read_report(sources)
-    assert (report["imported_count"], report["pending_count"], report["error_count"]) == (1, 1, 0)
+    assert (report["imported_count"], report["pending_count"], report["error_count"]) == (1, 0, 1)
     assert (sources["assets"] / "card-one.webp").is_file()
     assert evaluate_card_asset_gate(report=report, diff_lines=[
         "A\tassets/cards/card-one.webp", "A\tassets/card-portrait-sync.json",
@@ -147,4 +147,10 @@ def test_public_validation_error_is_not_downgraded_to_pending(sync_cli):
     octo = {"imported": [], "unresolved": [{"id": "bad"}, {"id": "pending"}],
             "fallback_error": "403 Forbidden /asset/v2/pub/a/5/list/0"}
     merged = sync_cli._merge_unresolved(public_result, octo)
-    assert {item["id"]: item["status"] for item in merged} == {"bad": "error", "pending": "pending"}
+    assert {item["id"]: item["status"] for item in merged} == {"bad": "error", "pending": "error"}
+
+
+def test_confirmed_absent_asset_stays_pending_without_a_transport_error(sync_cli):
+    public = {'imported': [], 'unresolved': [{'id': 'new', 'status': 'pending', 'reason': 'not published'}]}
+    octo = {'imported': [], 'unresolved': [{'id': 'new', 'reason': 'no matching catalogue entry'}]}
+    assert sync_cli._merge_unresolved(public, octo)[0]['status'] == 'pending'

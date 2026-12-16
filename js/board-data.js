@@ -1,4 +1,4 @@
-import { dataAssetRequest } from './data-assets.js?v=1.3.1';
+import { dataAssetRequest } from './data-assets.js?v=1.3.2';
 
 const base = new URL('../data/generated/', import.meta.url);
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);

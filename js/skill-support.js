@@ -1,3 +1,4 @@
+import { skillTarget } from "./skill-target.js?v=1.3.2";
 export const POTENTIAL_EFFECT_TYPE = Object.freeze({
   active: "ACTIVE_SKILL_LEVEL_UP",
   passive: "PASSIVE_SKILL_LEVEL_UP",
@@ -147,14 +148,6 @@ function typeString(row) {
   return String(row?.type ?? "").trim();
 }
 
-function targetKind(targetId) {
-  const value = String(targetId ?? "");
-  if (value === "live_skill_effect_target-all") return "all";
-  if (value === "live_skill_effect_target-self") return "self";
-  if (/^live_skill_effect_target-attribute-attribute_\d+-\d+$/.test(value)) return "attribute";
-  if (/^live_skill_effect_target-character_grouping-.+-\d+$/.test(value)) return "group";
-  return null;
-}
 
 export function potentialEffectTypeSuffix(effect) {
   const value = String(effect?.effectType ?? effect?.type ?? "");
@@ -222,7 +215,7 @@ function checkMasterGroup({
   }
   if (rule.supportedTargetKinds) {
     const target = String(row?.liveSkillEffectTargetId ?? "");
-    const resolvedTargetKind = targetKind(target);
+    const resolvedTargetKind = skillTarget(target, masterRefs)?.kind;
     if (!resolvedTargetKind || !rule.supportedTargetKinds.includes(resolvedTargetKind)) {
       issues.push({
         ...base,

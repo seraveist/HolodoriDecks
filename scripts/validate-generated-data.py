@@ -102,6 +102,20 @@ def main() -> None:
 
     missing_skill_levels: list[str] = []
     for card in cards:
+        leader = card.get("leader") or {}
+        for id_field, rows_field, collection in (
+            ("trigger_id", "trigger", "triggers"), ("effect_group_id", "effect", "passive_effects"),
+            ("additional_trigger_id", "additional_trigger", "triggers"),
+            ("additional_effect_group_id", "additional_effect", "passive_effects"),
+        ):
+            reference, rows = leader.get(id_field), leader.get(rows_field, [])
+            if reference and (not rows or rows != master_refs.get(collection, {}).get(reference)):
+                raise AssertionError(f"{card['id']}: missing/inconsistent leader group {reference}")
+        growth = card.get("growth", {})
+        for field, rows in (("level_group_id", "levels"), ("level_limit_group_id", "level_limits"),
+                            ("potential_group_id", "potential_effects")):
+            if growth.get(field) and not growth.get(rows):
+                raise AssertionError(f"{card['id']}: missing growth group {growth[field]}")
         for kind in ("active", "passive", "special"):
             skill = card.get("skills", {}).get(kind, {})
             if skill.get("id") and not skill.get("levels"):
@@ -119,9 +133,15 @@ def main() -> None:
     if len(raden) < 3 or not any(card.get("rarity") == 5 and card.get("leader") for card in raden):
         raise AssertionError("Raden leader regression detected")
 
-    for key in ("triggers", "active_effects", "passive_effects"):
+    for key in ("targets", "triggers", "active_effects", "passive_effects"):
         if not isinstance(master_refs.get(key), dict) or not master_refs[key]:
             raise AssertionError(f"master_refs.{key} is missing or empty")
+    for collection in ("active_effects", "passive_effects"):
+        for rows in master_refs[collection].values():
+            for row in rows:
+                target = row.get("liveSkillEffectTargetId")
+                if target and target not in master_refs["targets"]:
+                    raise AssertionError(f"missing skill target: {target}")
 
     if args.baseline and args.baseline.exists():
         baseline = load_json(args.baseline)
