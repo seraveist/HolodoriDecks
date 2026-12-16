@@ -1,6 +1,6 @@
-import { t } from "./i18n.js?v=1.3.3";
-import { decodeCards } from "./data-codec.js?v=1.3.3";
-import { dataAssetRequest } from "./data-assets.js?v=1.3.3";
+import { t } from "./i18n.js?v=1.3.4";
+import { decodeCards } from "./data-codec.js?v=1.3.4";
+import { dataAssetRequest } from "./data-assets.js?v=1.3.4";
 
 const DATA_URLS = {
   manifest: new URL("../data/generated/manifest.json", import.meta.url),

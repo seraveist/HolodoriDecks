@@ -17,6 +17,10 @@ CONTRACT_REPOSITORY = "holodori-net/android-protos"
 CACHE = Path(__file__).resolve().parents[2] / ".local" / "master-source"
 
 
+class PublicationVersionMismatch(ValueError):
+    """The upstream manifest and completed report describe different revisions."""
+
+
 def request_bytes(url: str) -> bytes:
     headers = {"User-Agent": "HolodoriDecks-sync", "Accept": "application/vnd.github+json"}
     token = os.getenv("GITHUB_TOKEN", "")
@@ -68,10 +72,15 @@ def snapshot_metadata(commit: str) -> tuple[dict, dict]:
             or report.get("success") is not True or report.get("state") != "completed"):
         raise ValueError(f"Unsuccessful or unsupported Android master snapshot at {commit}")
     version = manifest.get("masterVersion", "")
-    if not re.fullmatch(r"[0-9a-f]{64}", version) or report.get("masterVersion") != version:
-        raise ValueError(f"Android master/report version mismatch at {commit}: "
-                         f"manifest={version}, report={report.get('masterVersion')}. "
-                         "Upstream must publish matching metadata; existing data is retained.")
+    report_version = report.get("masterVersion", "")
+    if any(not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{64}", value)
+           for value in (version, report_version)):
+        raise ValueError(f"Invalid Android master/report revision at {commit}")
+    if report_version != version:
+        raise PublicationVersionMismatch(
+            f"Android master/report version mismatch at {commit}: "
+            f"manifest={version}, report={report_version}. "
+            "Upstream must publish matching metadata; existing data is retained.")
     if not {"kor", "eng", "jpn"} <= set(manifest.get("languages", [])):
         raise ValueError("Android master is missing required locales")
     if set(manifest["languages"]) != set(report.get("languages", [])):

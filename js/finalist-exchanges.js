@@ -1,5 +1,5 @@
-import { compositionKey } from "./order.js?v=1.3.3";
-import { singleCardExchanges } from "./search-candidates.js?v=1.3.3";
+import { compositionKey } from "./order.js?v=1.3.4";
+import { singleCardExchanges } from "./search-candidates.js?v=1.3.4";
 
 // Verify exact competitors immediately. A song score in one feasible order is a
 // lower bound, so also try alternate orders on the strongest remaining near misses.

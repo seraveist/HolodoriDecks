@@ -9,7 +9,7 @@ export async function runOptimizationAsync(payload, {
   if (signal?.aborted) return { ok: false, cancelled: true };
   const budget = Number.isFinite(timeoutMs) && timeoutMs > 0 ? Math.max(1_000, timeoutMs) : null;
   if (!preferWorker) {
-    const { runOptimization } = await import("./optimizer-core.js?v=1.3.3");
+    const { runOptimization } = await import("./optimizer-core.js?v=1.3.4");
     if (signal?.aborted) return { ok: false, cancelled: true };
     return runOptimization(payload, { onProgress, deadline: budget == null ? Infinity : performance.now() + Math.max(100, budget - 1500) });
   }
@@ -17,7 +17,7 @@ export async function runOptimizationAsync(payload, {
   if (typeof Worker === "undefined") return failed();
   let worker;
   try {
-    worker = new Worker(new URL("./optimizer-worker.js?v=1.3.3", import.meta.url), { type: "module" });
+    worker = new Worker(new URL("./optimizer-worker.js?v=1.3.4", import.meta.url), { type: "module" });
   } catch {
     return failed();
   }

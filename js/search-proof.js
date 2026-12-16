@@ -1,5 +1,5 @@
 import { createSearchUpperBound } from "./search-upper-bound.js";
-import { conceptMemberValue } from "./search-model.js?v=1.3.3";
+import { conceptMemberValue } from "./search-model.js?v=1.3.4";
 
 // Canonical leader + increasing member indices covers every legal composition.
 // Heuristics only order the tree. Strict score pruning preserves all tie-breaks.

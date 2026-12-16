@@ -249,6 +249,19 @@ def test_master_polls_repair_pages_and_dispatches_missing_portraits_only_after_m
                                           "needs.sync.outputs.portraits_needed": needed}) is (merged == needed == "true")
 
 
+@pytest.mark.parametrize("preflight,dry_run,expected", [("success", False, True), ("success", True, False), ("failure", False, False)])
+def test_deferred_master_never_collects_but_can_reconcile_current_pages(preflight, dry_run, expected):
+    jobs = workflow("sync-master-data.yml")["jobs"]
+    values = {"needs.preflight.result": preflight, "needs.preflight.outputs.run_sync": "false",
+        "needs.preflight.outputs.publication_status": "deferred", "needs.sync.result": "skipped",
+        "needs.merge.result": "skipped", "inputs.dry_run": dry_run, "github.event_name": "schedule"}
+    assert jobs["preflight"]["outputs"]["publication_status"] == "${{ steps.plan.outputs.status }}"
+    assert not condition(jobs["sync"]["if"], values)
+    assert not condition(jobs["validate_sync"]["if"], values)
+    assert not condition(jobs["portraits"]["if"], values)
+    assert condition(jobs["deploy"]["if"], values) is expected
+
+
 def test_portrait_collection_uses_the_verified_octo_hosted_runner():
     # Ubuntu can pass the public snapshot sync while its Octo fallback returns
     # 403. Keep both game-asset collectors on the verified hosted environment.

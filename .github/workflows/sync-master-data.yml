@@ -61,6 +61,7 @@ jobs:
     outputs:
       run_sync: ${{ steps.plan.outputs.run_sync }}
       upstream_commit: ${{ steps.plan.outputs.upstream_commit }}
+      publication_status: ${{ steps.plan.outputs.status }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -404,7 +405,7 @@ jobs:
 
   deploy:
     needs: [preflight, sync, merge]
-    # Also reconcile a previously missed deployment on no-change runs.
+    # Reconcile current main on unchanged or deferred runs; no new data is used.
     if: >-
       always() && !cancelled() &&
       inputs.dry_run != true &&
@@ -426,7 +427,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python scripts/ensure-pages-deployment.py
       - name: Deployment summary
-        run: echo "Pages dispatched for current main = ${{ steps.pages.outputs.dispatched }}. Portrait collection is independent." >> "$GITHUB_STEP_SUMMARY"
+        run: echo "Master status = ${{ needs.preflight.outputs.publication_status }}; Pages dispatched for current main = ${{ steps.pages.outputs.dispatched }}. Portrait collection is independent." >> "$GITHUB_STEP_SUMMARY"
 
   portraits:
     needs: [sync, merge]

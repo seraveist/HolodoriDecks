@@ -1,6 +1,6 @@
-import { prepareScoringAccount, UNIT_SCORE_K, UNIT_CONTEXT } from "./score.js?v=1.3.3";
-import { buildSongContext, songKernel } from "./chart-score.js?v=1.3.3";
-import { UNIT_DISPLAY_CONTEXT, UNIT_SPECIAL_PERIOD } from "./unit-score.js?v=1.3.3";
+import { prepareScoringAccount, UNIT_SCORE_K, UNIT_CONTEXT } from "./score.js?v=1.3.4";
+import { buildSongContext, songKernel } from "./chart-score.js?v=1.3.4";
+import { UNIT_DISPLAY_CONTEXT, UNIT_SPECIAL_PERIOD } from "./unit-score.js?v=1.3.4";
 
 const STATS = ["p", "t", "s"];
 const nonnegative = value => Math.max(0, Number(value) || 0);
