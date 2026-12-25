@@ -561,3 +561,14 @@ def test_image_ci_failure_cannot_publish_or_dispatch_deployment():
     for name in ('sync-card-assets.yml', 'sync-master-data.yml'):
         job = workflow(name)['jobs']['validate_sync']
         assert job['permissions']['statuses'] == 'write'
+
+
+def test_master_hold_is_visible_and_collection_is_bound_to_the_preflight_receipt():
+    jobs = workflow("sync-master-data.yml")["jobs"]
+    hold = jobs["report_hold"]
+    assert hold["needs"] == "preflight" and hold["permissions"] == {}
+    assert hold["if"] == "needs.preflight.outputs.publication_status == 'deferred'"
+    assert "exit 1" in hold["steps"][0]["run"]
+    assert jobs["preflight"]["outputs"]["publication_proof"] == "${{ steps.plan.outputs.publication_proof }}"
+    step = next(s for s in jobs["sync"]["steps"] if s.get("id") == "sync")
+    assert step["env"]["EXPECTED_MASTER_PROOF"] == "${{ needs.preflight.outputs.publication_proof }}"

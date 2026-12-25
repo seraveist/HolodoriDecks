@@ -81,22 +81,12 @@ def snapshot_metadata(commit: str) -> tuple[dict, dict]:
             f"Android master/report version mismatch at {commit}: "
             f"manifest={version}, report={report_version}. "
             "Upstream must publish matching metadata; existing data is retained.")
-    if not {"kor", "eng", "jpn"} <= set(manifest.get("languages", [])):
-        raise ValueError("Android master is missing required locales")
+    validate_manifest(manifest)
     if set(manifest["languages"]) != set(report.get("languages", [])):
         raise ValueError("Android master/report locale mismatch")
-    code = manifest.get("app", {}).get("versionCode")
-    if type(code) is not int or code <= 0 or report.get("app", {}).get("versionCode") != code:
+    if report.get("app", {}).get("versionCode") != manifest["app"]["versionCode"]:
         raise ValueError("Android master/report app code mismatch")
-    files = manifest.get("files", [])
-    paths = [row.get("path", "") for row in files]
-    if (not files or len(paths) != len(set(paths))
-            or any(not re.fullmatch(r"(?:tables|languages/[a-z]+)/[A-Za-z0-9]+\.json", path) for path in paths)
-            or any(type(row.get("rows")) is not int or row["rows"] < 0 for row in files)):
-        raise ValueError("Invalid or duplicate Android manifest files")
-    counts = {"packs": len(files), "tables": len(files), "rows": sum(row["rows"] for row in files)}
-    if any(manifest.get("databases", {}).get(key) != value
-           or report.get("outputs", {}).get(key) != value for key, value in counts.items()):
+    if any(report.get("outputs", {}).get(key) != manifest["databases"][key] for key in ("packs", "tables", "rows")):
         raise ValueError("Android master/report output counts mismatch")
     contract = report.get("inputs", {}).get("contractRevision", "")
     if not re.fullmatch(r"[0-9a-f]{40}", contract):
@@ -104,16 +94,44 @@ def snapshot_metadata(commit: str) -> tuple[dict, dict]:
     return manifest, report
 
 
+def validate_manifest(manifest):
+    if manifest.get("schemaVersion") != 1 or not re.fullmatch(r"[0-9a-f]{64}", manifest.get("masterVersion", "")):
+        raise ValueError("Invalid Android master version")
+    languages = manifest.get("languages", [])
+    if (not isinstance(languages, list) or len(set(languages)) != len(languages)
+            or not {"kor", "eng", "jpn"} <= set(languages)):
+        raise ValueError("Android master is missing required locales")
+    code = manifest.get("app", {}).get("versionCode")
+    if type(code) is not int or code <= 0:
+        raise ValueError("Invalid Android master app code")
+    files = manifest.get("files", [])
+    paths = [row.get("path", "") for row in files]
+    if (not files or len(paths) != len(set(paths))
+            or any(not re.fullmatch(r"(?:tables|languages/[a-z]+)/[A-Za-z0-9]+\.json", path) for path in paths)
+            or any(type(row.get("rows")) is not int or row["rows"] < 0 for row in files)):
+        raise ValueError("Invalid or duplicate Android manifest files")
+    counts = {"packs": len(files), "tables": len(files), "rows": sum(row["rows"] for row in files)}
+    if any(manifest.get("databases", {}).get(k) != v for k, v in counts.items()):
+        raise ValueError("Android manifest output counts mismatch")
+
+
 class AndroidMaster:
-    def __init__(self, commit: str):
+    def __init__(self, commit: str, *, publication=None):
         from google.protobuf import descriptor_pool, message_factory
         from google.protobuf.descriptor_pb2 import FileDescriptorSet
 
         self.commit = commit
-        self.manifest, self.report = snapshot_metadata(commit)
+        self._mirror_files = None
+        if publication is None:
+            self.manifest, self.report = snapshot_metadata(commit)
+            self.contract_commit = self.report["inputs"]["contractRevision"]
+        else:
+            from .master_mirror import replay
+            self.manifest, self._mirror_files = replay(commit, publication)
+            self.report = None
+            self.contract_commit = publication["contract_commit"]
         self.version = self.manifest["masterVersion"]
         self.files = {row["path"]: row for row in self.manifest["files"]}
-        self.contract_commit = self.report["inputs"]["contractRevision"]
         descriptor_bytes = read_source(CONTRACT_REPOSITORY, self.contract_commit, "descriptor-set.pb")
         self.contract_sha256 = hashlib.sha256(descriptor_bytes).hexdigest()
         contract = json.loads(read_source(CONTRACT_REPOSITORY, self.contract_commit, "report.json"))
@@ -267,7 +285,8 @@ class AndroidMaster:
         path = source_path(filename)
         if path not in self.files:
             raise ValueError(f"Required table absent from manifest: {path}")
-        raw = read_source(DATABASE_REPOSITORY, self.commit, path)
+        raw = (self._mirror_files[path] if self._mirror_files is not None
+               else read_source(DATABASE_REPOSITORY, self.commit, path))
         rows = json.loads(raw)
         if not isinstance(rows, list) or len(rows) != self.files[path]["rows"]:
             raise ValueError(f"Android table row count mismatch: {path}")

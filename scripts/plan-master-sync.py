@@ -4,10 +4,12 @@ import json
 import os
 from pathlib import Path
 import re
+import sqlite3
 import sys
+import tarfile
 
 from holodori_decksim.master_source import DATABASE_REPOSITORY, PublicationVersionMismatch
-from holodori_decksim.master_publication import resolve_publication
+from holodori_decksim.master_publication import publication_proof, resolve_publication
 
 
 def plan(current: dict, *, lightweight: bool, resolve=resolve_publication) -> dict:
@@ -25,8 +27,13 @@ def plan(current: dict, *, lightweight: bool, resolve=resolve_publication) -> di
                 or manifest.get("master_version") != current.get("master_version")):
             raise ValueError("Cannot defer Master sync without a coherent retained snapshot") from error
         return {"status": "deferred", "run_sync": False, "reason": str(error)}
+    if (current.get("commit") == publication["commit"] and current.get("publication")
+            and current["publication"] != publication):
+        raise ValueError("Publication changed for the retained commit. Review release and contract pins.")
     run_sync = not lightweight or current.get("commit") != publication["commit"]
     return {"status": "ready" if run_sync else "unchanged", "run_sync": run_sync,
+            "publication_method": publication.get("method", "completed-report"),
+            "publication_proof": publication_proof(publication),
             "upstream_commit": publication["commit"], "upstream_tag": publication["tag"],
             "master_version": publication["master_version"]}
 
@@ -37,7 +44,7 @@ def main():
     try:
         result = plan(current, lightweight=os.environ.get("SCHEDULE") == "37 0-22/2 * * *")
         report.update(result)
-    except (ValueError, OSError) as error:
+    except (ValueError, OSError, KeyError, TypeError, sqlite3.Error, tarfile.TarError) as error:
         report.update(status="blocked", error=str(error))
     target = Path(".local/master-publication/report.json")
     target.parent.mkdir(parents=True, exist_ok=True)

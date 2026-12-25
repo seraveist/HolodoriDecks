@@ -220,3 +220,10 @@ def test_publish_preserves_literal_body_and_reuses_existing_pr(tmp_path, monkeyp
                              base64.b64encode(body.encode()).decode(), run=run) == "42"
     assert (tmp_path / "sync-pr-body.md").read_text() == body
     assert sum(call[:3] == ("gh", "pr", "create") for call in calls) == (0 if existing else 1)
+
+
+def test_unchanged_commit_cannot_hide_a_replaced_release():
+    receipt = {"commit": HEAD, "asset_id": 1}
+    with pytest.raises(ValueError, match="changed for the retained commit"):
+        planner.plan({"repository": master_source.DATABASE_REPOSITORY, "commit": HEAD, "publication": receipt},
+                     lightweight=True, resolve=lambda: {**receipt, "asset_id": 2})

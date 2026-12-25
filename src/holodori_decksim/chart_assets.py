@@ -200,7 +200,8 @@ def verified_source_timeline(raw, score, lengths, chart, values, load_sus, chart
     return validate_timeline(result, chart, values, visual_guides_verified=visual, source_slots=source_slots), changes
 
 
-def sync_chart_assets(commit: str, *, root: Path = ROOT, diagnostic: bool = False) -> bool | dict:
+def sync_chart_assets(commit: str, *, root: Path = ROOT, diagnostic: bool = False,
+                      publication: dict | None = None) -> bool | dict:
     from holodori_asset_tools import catalog
     from holodori_asset_tools.crypto.resource import decrypt
     from holodori.scores import chart_metadata, load_sus
@@ -212,7 +213,7 @@ def sync_chart_assets(commit: str, *, root: Path = ROOT, diagnostic: bool = Fals
     cache = root / ".local/chart-assets"
     observation_path = cache / "catalog-observation.json"
     observation = read_json(observation_path, {})
-    master = AndroidMaster(commit)
+    master = AndroidMaster(commit, publication=publication) if publication else AndroidMaster(commit)
     rows = json.loads(master.table("MusicDifficultyChart.json")[0])
     details = json.loads(master.table("MusicDifficulty.json")[0])
     master.validate_references(("MusicDifficultyChart.json", "MusicDifficulty.json"))

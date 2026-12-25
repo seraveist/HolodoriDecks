@@ -3,13 +3,15 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 from pathlib import Path
 from typing import Any
 
 from .board_data import build_board_data, validate_board_data
 from .master_source import AndroidMaster
-from .master_publication import resolve_publication
+from .master_publication import publication_proof, resolve_publication
+from .master_mirror import METHOD as MIRROR_METHOD
 from concurrent.futures import ThreadPoolExecutor
 
 from .sources import (
@@ -60,7 +62,11 @@ def _resolve_snapshot(force: bool = False, *, pinned: bool = False, commit: str 
         raise ValueError("Pinned synchronization requires a valid data/upstream.json")
     if pinned and pinned_meta.get("repository") != CORE_REPO:
         raise ValueError("Pinned snapshot belongs to the old source; run an unpinned migration first")
-    master = AndroidMaster(core_commit)
+    expected = os.environ.get("EXPECTED_MASTER_PROOF")
+    if not pinned and expected is not None and expected != publication_proof(publication):
+        raise ValueError("Master publication changed after preflight")
+    mirror = publication and publication.get("method") == MIRROR_METHOD
+    master = AndroidMaster(core_commit, publication=publication) if mirror else AndroidMaster(core_commit)
     master_version = master.version
     if not re.fullmatch(r"[0-9a-f]{64}", master_version):
         raise ValueError(f"Unexpected master version: {master_version!r}")
@@ -86,6 +92,12 @@ def _resolve_snapshot(force: bool = False, *, pinned: bool = False, commit: str 
             contents[filename] = content
             file_hashes[filename] = digest
     master.validate_references(MASTER_FILES)
+
+    if pinned and mirror and (pinned_meta.get("master_version") != master.version
+            or pinned_meta.get("contract_commit") != master.contract_commit
+            or pinned_meta.get("contract_sha256") != master.contract_sha256
+            or pinned_meta.get("fileHashes") != file_hashes):
+        raise ValueError("Pinned Master inputs differ from the committed mirror receipt")
 
     previous_manifest = _read_json_file(GENERATED_DIR / "manifest.json", {}) or {}
     previous_upstream = _read_json_file(UPSTREAM_META_FILE, {}) or {}
@@ -552,7 +564,9 @@ def sync(force: bool = False, *, pinned: bool = False, commit: str | None = None
             raise ValueError("Pinned rebuild requires matching committed chart assets")
     else:
         from .chart_assets import sync_chart_assets
-        if sync_chart_assets(snapshot["upstream_commit"]):
+        receipt = snapshot.get("publication") or {}
+        options = {"publication": receipt} if receipt.get("method") == MIRROR_METHOD else {}
+        if sync_chart_assets(snapshot["upstream_commit"], **options):
             snapshot["changed"] = True
             snapshot["changed_refs"].append("chart_assets")
     if not snapshot["changed"]:
