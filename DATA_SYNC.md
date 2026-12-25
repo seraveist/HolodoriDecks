@@ -50,6 +50,8 @@ Changes to scoring support or the chart parser on main immediately request a fre
 
 A previously rejected chart can qualify for Local Exact when removing every visual-guide token preserves all scoring notes, skill markers and fever timing, or when a shared endpoint has one matching flick marker and the repaired stream passes every Master category count and timing check. Damage notes and unverified SP layouts remain in Master fallback.
 
+For a short count on a 24-lane SUS grid, `double-grid-v1` accepts only even coordinates and widths that map exactly to the converter's 12 lanes. A second parse swaps the left and right halves while retaining the original widths. Every single in the scaled parse must be present in those two halves with identical type, critical status, multiplicity and time. Hold events, bar lengths, SP slot times and Fever must agree. All original header, visual-guide and timeline checks still apply. Store the original digest and recovered count in `parserAdapter`. Any remaining parser rejection emits a workflow warning with the affected chart IDs.
+
 ## Generated data flow
 
 ```text

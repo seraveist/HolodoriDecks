@@ -14,7 +14,7 @@ from urllib.parse import urlparse
 
 from .master_source import AndroidMaster, request_bytes
 from .asset_integrity import verify_resource
-from .chart_parser import ADAPTER_VERSION, repair_overlapping_flick_ends, repair_verified_chart
+from .chart_parser import ADAPTER_VERSION, double_grid_views, repair_overlapping_flick_ends, repair_verified_chart
 
 ROOT = Path(__file__).resolve().parents[2]
 DIFFICULTIES = {1: "EASY", 2: "NORMAL", 3: "HARD", 4: "EXPERT"}
@@ -146,12 +146,52 @@ def validate_timeline(meta: dict, chart: dict, values: dict, *, visual_guides_ve
     return result
 
 
+def _check_grid_projection(left, right, scaled):
+    """Require the exact union of both sets of singles and identical hold events."""
+    def partition(meta):
+        singles, holds = Counter(), []
+        for kind, time in meta["notes"]:
+            if kind.removeprefix("critical_") in ("tap", "flick"):
+                singles[kind, time] += 1
+            else:
+                holds.append((kind, time))
+        return singles, holds
+
+    first, holds = partition(left)
+    second, swapped_holds = partition(right)
+    combined, scaled_holds = partition(scaled)
+    if (not second or first + second != combined or holds != swapped_holds or holds != scaled_holds):
+        raise ValueError("Double grid changed scoring events")
+    # The extra singles change SP combo positions. Verify slot/time independently.
+    def markers(meta):
+        return [(m["skill_slot_no"], m["time"]) for m in meta["skills"]]
+
+    for source in (left, right):
+        if source["fever"] != scaled["fever"] or markers(source) != markers(scaled):
+            raise ValueError("Double grid changed SP/Fever timing")
+    return sum(second.values())
+
+
 def verified_source_timeline(raw, score, lengths, chart, values, load_sus, chart_metadata):
     """Compare scoring streams before accepting visual guides or shared-end repairs."""
     text = raw.decode("utf-8-sig")
     ghosts = int(values.get("GHOST_NOTE_COUNT", 0))
     score, repairs = repair_verified_chart(score, raw, lengths, chart)
     meta = chart_metadata(score, lengths)
+    recovered = 0
+    if len(meta["notes"]) < chart["fullComboNoteCount"] and not repairs:
+        views = double_grid_views(text)
+        if views:
+            if hashlib.sha256(raw).hexdigest() != chart.get("susSha256"):
+                raise ValueError("Double grid SUS digest mismatch")
+            text, swapped = views
+            scaled_score, scaled_lengths = load_sus(StringIO(text))
+            control, control_lengths = load_sus(StringIO(swapped))
+            if lengths != scaled_lengths or lengths != control_lengths:
+                raise ValueError("Double grid changed bar lengths")
+            scaled_meta = chart_metadata(scaled_score, lengths)
+            recovered = _check_grid_projection(meta, chart_metadata(control, lengths), scaled_meta)
+            score, meta = scaled_score, scaled_meta
     source_slots = short_chart_sp_slots(text, chart.get("musicId"))
     visual = False
     if ghosts and not int(values.get("DAMAGE_NOTE_COUNT", 0)):
@@ -178,11 +218,15 @@ def verified_source_timeline(raw, score, lengths, chart, values, load_sus, chart
             visual = (not any(type(note).__name__ == "Guide" for note in stripped.notes)
                       and all(control.get(field) == meta.get(field) for field in ("notes", "skills", "fever")))
     try:
-        return validate_timeline(meta, chart, values, visual_guides_verified=visual, source_slots=source_slots), repairs
+        checked = validate_timeline(meta, chart, values, visual_guides_verified=visual, source_slots=source_slots)
+        if recovered:
+            checked["parserAdapter"] = {"version": "double-grid-v1", "sourceSusSha256": chart["susSha256"],
+                                        "recoveredSingles": recovered}
+        return checked, repairs
     except ValueError as error:
         if str(error).startswith("unsupported damage/ghost") and ghosts and not int(values.get("DAMAGE_NOTE_COUNT", 0)):
             raise ValueError(f"{error}; source guide cells={count}") from error
-        if not str(error).startswith("parser long_end count differs") or repairs or not hasattr(score, "notes"):
+        if not str(error).startswith("parser long_end count differs") or repairs or recovered or not hasattr(score, "notes"):
             raise
         original_error = error
     # A single width-matched flick marker at the shared tick/lane belongs
@@ -300,6 +344,10 @@ def sync_chart_assets(commit: str, *, root: Path = ROOT, diagnostic: bool = Fals
 
     with ThreadPoolExecutor(max_workers=8) as pool:
         charts = dict(sorted(pool.map(inspect, rows)))
+    unavailable = [key for key, row in charts.items() if "timelineUnavailable" in row]
+    if unavailable:
+        print(f"::warning title=Chart timeline unavailable::{len(unavailable)} timeline(s) failed validation. "
+              f"Check chart-assets or the diagnostic report for {', '.join(unavailable[:20])}", file=sys.stderr)
     if diagnostic:
         return {"source_commit": commit, "catalogRevision": current.revisionId,
                 "counts": dict(Counter(row["diagnostic"] for row in charts.values())),

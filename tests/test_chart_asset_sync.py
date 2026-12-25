@@ -240,11 +240,13 @@ def test_diagnostic_reports_integrity_failure_without_publication(chart_sync):
     assert published_bytes(state.root) == before
 
 
-def test_diagnostic_detects_local_exact_regression(chart_sync, monkeypatch):
+def test_diagnostic_detects_local_exact_regression(chart_sync, monkeypatch, capsys):
     state = chart_sync
     before = published_bytes(state.root)
     def reject(*args): raise ValueError('parser regression')
     monkeypatch.setattr(assets, 'verified_source_timeline', reject)
     report = assets.sync_chart_assets(state.commit, root=state.root, diagnostic=True)
     assert not report['success'] and report['exactRegressions'] == ['m0001:EASY']
+    warning = capsys.readouterr().err
+    assert "::warning title=Chart timeline unavailable::" in warning and "m0001:EASY" in warning
     assert published_bytes(state.root) == before

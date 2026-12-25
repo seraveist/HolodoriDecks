@@ -1,9 +1,6 @@
-"""Source-scoped repair for overlapping long ends sharing one flick marker.
-
-The pinned upstream parser is unchanged. Only audited SUS hashes are eligible;
-every repaired timeline still passes the category and timing validator.
-"""
+"""Checked input adapters for overlapping flick ends and double-width grids."""
 import hashlib
+import re
 from collections import defaultdict
 from copy import deepcopy
 
@@ -73,3 +70,53 @@ def repair_overlapping_flick_ends(score, text, bar_lengths, *, strict=False):
         changes.append({"tick": key[0], "lane": key[1], "markerWidth": marker.width,
                         "overlappingEnds": len(group), "reclassifiedEnds": len(group) - 1})
     return result, changes
+
+
+def double_grid_views(text):
+    """Project a losslessly divisible 24-lane grid and produce a right-half control.
+
+    The converter accepts singles only at lanes 2..13. Swapping the halves
+    makes it emit the other singles without changing any width or time cell.
+    Leave BPM, bar lengths, SP, Fever, hold slots and guide colors untouched.
+    """
+    alphabet = "0123456789abcdefghijklmnopqrstuvwxyz"
+    scaled, swapped = [], []
+    right_edge = 0
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not re.match(r"^#\d{3}", stripped) or re.match(r"^#\d{3}0[28ABCD]:", stripped):
+            scaled.append(line)
+            swapped.append(line)
+            continue
+        match = re.fullmatch(r"(#\d{3})([1356])([0-9a-z])([a-zA-Z0-9]*):\s*([a-zA-Z0-9]+)", stripped)
+        if not match:
+            return None
+        measure, kind, lane_char, suffix, grid = match.groups()
+        if (len(suffix) != {"1": 0, "3": 1, "5": 0, "6": 5}[kind]
+                or (kind == "6" and not re.fullmatch("[a-zA-Z0-9][a-fA-F0-9]{4}", suffix))):
+            return None
+        lane = alphabet.index(lane_char)
+        if lane % 2 or not 2 <= lane <= 24:
+            return None
+        cells = []
+        i = 0
+        while i < len(grid):
+            size = 4 if grid.startswith("0x", i) else 2
+            cell = grid[i:i + size]
+            if len(cell) != size:
+                return None
+            i += size
+            if cell.startswith("0"):
+                cells.append(cell)
+                continue
+            width = alphabet.find(cell[1])
+            if width <= 0 or width % 2 or lane + width > 26:
+                return None
+            right_edge = max(right_edge, lane + width)
+            cells.append(cell[0] + alphabet[width // 2])
+        scaled.append(measure + kind + alphabet[2 + (lane - 2) // 2] + suffix + ":" + "".join(cells))
+        opposite = lane + 12 if lane < 14 else lane - 12
+        swapped.append(measure + kind + alphabet[opposite] + suffix + ":" + grid)
+    if right_edge != 26:
+        return None
+    return "\n".join(scaled) + "\n", "\n".join(swapped) + "\n"
