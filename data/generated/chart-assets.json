@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "source_commit": "940f977665f4529d52e7430c6d2e54892485621e",
-  "master_version": "f3183ebf39419e79f16f3aed9b85300922023160b207dc90f12c39e8a4314f99",
-  "catalogRevision": 124,
+  "source_commit": "c0c6564e0fbd9222d0b49a438e15119f82d051e4",
+  "master_version": "4b823f00b847209471388e80c30114731b1ce85172402d656d75bc446982cf61",
+  "catalogRevision": 134,
   "assetToolCommit": "13f150fe9dfbd367be53e5ea1c0a4ceb258b74f2",
   "charts": {
     "m0001:EASY": {
@@ -7817,6 +7817,152 @@
       "normalNoteCount": 193,
       "susSha256": "c8d0a994699d1cfb574f146a28a52e543839bb79cf46ef4b3dc6d434abed6dc9"
     },
+    "m0379:EASY": {
+      "musicId": "m0379",
+      "difficulty": "EASY",
+      "chartAssetId": "chart_m0379_easy",
+      "chartHash": "a35aa7e11537b64218b4ebf27a44a8f3",
+      "fullComboNoteCount": 160,
+      "normalNoteCount": 54,
+      "susSha256": "3437f0de14576ab2df99d033f2398c38eca71b7c1b37364522602b1ea07797e3"
+    },
+    "m0379:EXPERT": {
+      "musicId": "m0379",
+      "difficulty": "EXPERT",
+      "chartAssetId": "chart_m0379_expert",
+      "chartHash": "f824d846d50af67e46b824bc394990ce",
+      "fullComboNoteCount": 680,
+      "normalNoteCount": 321,
+      "susSha256": "110623388eb8087842e436adf8f46abef7f50f18d4524dfd11251a4b0bcdbc46"
+    },
+    "m0379:HARD": {
+      "musicId": "m0379",
+      "difficulty": "HARD",
+      "chartAssetId": "chart_m0379_hard",
+      "chartHash": "3aeac12c851b9199323a6e7d0af757f1",
+      "fullComboNoteCount": 566,
+      "normalNoteCount": 184,
+      "susSha256": "9bf8e16ed3bf21b9b82f622231b82b27eb9f1c42db29c1b58d034d84a94525d3"
+    },
+    "m0379:NORMAL": {
+      "musicId": "m0379",
+      "difficulty": "NORMAL",
+      "chartAssetId": "chart_m0379_normal",
+      "chartHash": "ba4e810d32afa20902a6917dfe8773ec",
+      "fullComboNoteCount": 228,
+      "normalNoteCount": 80,
+      "susSha256": "ac7aff9e3f862c7cbee98006b22ccabed5b44d7f8bc30c2807a21ca553285011"
+    },
+    "m0380:EASY": {
+      "musicId": "m0380",
+      "difficulty": "EASY",
+      "chartAssetId": "chart_m0380_easy",
+      "chartHash": "b7d4b183b1bf2120883e2056f12417a6",
+      "fullComboNoteCount": 230,
+      "normalNoteCount": 62,
+      "susSha256": "7d86eae6a95355c4558bda6b21ebc7d4f4a1741efb5f4c149f19001976007c05"
+    },
+    "m0380:EXPERT": {
+      "musicId": "m0380",
+      "difficulty": "EXPERT",
+      "chartAssetId": "chart_m0380_expert",
+      "chartHash": "d3ba7c355a535b9f22212a5b41a2a4e3",
+      "fullComboNoteCount": 1044,
+      "normalNoteCount": 614,
+      "susSha256": "a5c6e010ad0b1ba266bbbec37254fdaab000f13a715fec72872533a4d0f24fa5"
+    },
+    "m0380:HARD": {
+      "musicId": "m0380",
+      "difficulty": "HARD",
+      "chartAssetId": "chart_m0380_hard",
+      "chartHash": "2308e9fa545d4592ea619844449b192e",
+      "fullComboNoteCount": 646,
+      "normalNoteCount": 276,
+      "susSha256": "b389decce54a3c4cfb68a55d72ca470741f5d30b60217128b8a7d0eb24a98379"
+    },
+    "m0380:NORMAL": {
+      "musicId": "m0380",
+      "difficulty": "NORMAL",
+      "chartAssetId": "chart_m0380_normal",
+      "chartHash": "059192f0df1d06e98ee22f1ea5435385",
+      "fullComboNoteCount": 418,
+      "normalNoteCount": 186,
+      "susSha256": "c1ff2fdf943d40d9db83879fb79f3413298645fffda8299d0d3f7cbe03d1b7e4"
+    },
+    "m0381:EASY": {
+      "musicId": "m0381",
+      "difficulty": "EASY",
+      "chartAssetId": "chart_m0381_easy",
+      "chartHash": "685439bd38c16eb923acd5e0fbb6515c",
+      "fullComboNoteCount": 255,
+      "normalNoteCount": 65,
+      "susSha256": "6ec6b0b3f2dd06eeae0ddc3b7c9ba3a275af2c6646da59da1b47df7d99e9ad53"
+    },
+    "m0381:EXPERT": {
+      "musicId": "m0381",
+      "difficulty": "EXPERT",
+      "chartAssetId": "chart_m0381_expert",
+      "chartHash": "126d8fbf4efeb093f6b39cd60ce1e01e",
+      "fullComboNoteCount": 838,
+      "normalNoteCount": 413,
+      "susSha256": "dd8343162c022421223981eb32e9160600acb6ca71b9276caf262f83d09327ff"
+    },
+    "m0381:HARD": {
+      "musicId": "m0381",
+      "difficulty": "HARD",
+      "chartAssetId": "chart_m0381_hard",
+      "chartHash": "c4df24f75aa40270a24dbaf192939f66",
+      "fullComboNoteCount": 669,
+      "normalNoteCount": 287,
+      "susSha256": "dcafb1f95562456d061afc0ccf24f9cbd58e5e7dc7d24e9efce5032047d8dbe8"
+    },
+    "m0381:NORMAL": {
+      "musicId": "m0381",
+      "difficulty": "NORMAL",
+      "chartAssetId": "chart_m0381_normal",
+      "chartHash": "0b518d14b53baa99db0ee4ae7d0677d4",
+      "fullComboNoteCount": 453,
+      "normalNoteCount": 146,
+      "susSha256": "73314d39eb1725684154dc2aaea759cdc2939892cd478c32a32c44f5d1909985"
+    },
+    "m0382:EASY": {
+      "musicId": "m0382",
+      "difficulty": "EASY",
+      "chartAssetId": "chart_m0382_easy",
+      "chartHash": "37d16fe863d651653608ed37be16f552",
+      "fullComboNoteCount": 227,
+      "normalNoteCount": 93,
+      "susSha256": "871d1cdb5111130eaf4cd982a7606dab1297611cdf1c47597e346c4fb4e7af51",
+      "timelineUnavailable": "ValueError: parser note count differs from verified SUS/master"
+    },
+    "m0382:EXPERT": {
+      "musicId": "m0382",
+      "difficulty": "EXPERT",
+      "chartAssetId": "chart_m0382_expert",
+      "chartHash": "d8bd8f7d24ad2acd7a34bd4443ab4026",
+      "fullComboNoteCount": 926,
+      "normalNoteCount": 309,
+      "susSha256": "3e6832971478f9c08d3ba297e46e6be4296139f8d6ddb0dcadbdc3c04ccece03",
+      "timelineUnavailable": "ValueError: parser note count differs from verified SUS/master"
+    },
+    "m0382:HARD": {
+      "musicId": "m0382",
+      "difficulty": "HARD",
+      "chartAssetId": "chart_m0382_hard",
+      "chartHash": "7fea262b61c83f462a8d4e7e4264ff84",
+      "fullComboNoteCount": 572,
+      "normalNoteCount": 233,
+      "susSha256": "cbeecc61669796af24228e9881731447476f7552658a4581ae12431575205d22"
+    },
+    "m0382:NORMAL": {
+      "musicId": "m0382",
+      "difficulty": "NORMAL",
+      "chartAssetId": "chart_m0382_normal",
+      "chartHash": "1e081c9aa78ed850b989cc4bb58060c8",
+      "fullComboNoteCount": 382,
+      "normalNoteCount": 145,
+      "susSha256": "de37f081234ff0354df9bd82dc7ab074c600f168ee568b29dc8cf245a64a3433"
+    },
     "m0383:EASY": {
       "musicId": "m0383",
       "difficulty": "EASY",
@@ -8501,6 +8647,150 @@
       "normalNoteCount": 187,
       "susSha256": "5165c4cda7d814a412e19873110ff374a834753c145e0f1d5d61c7eeb469f9db"
     },
+    "m0415:EASY": {
+      "musicId": "m0415",
+      "difficulty": "EASY",
+      "chartAssetId": "chart_m0415_easy",
+      "chartHash": "1f5c6efea36ea9fd83d7048a158db5b4",
+      "fullComboNoteCount": 229,
+      "normalNoteCount": 52,
+      "susSha256": "b7699e392771fe2df7874b37e09053c5c7849d0087ad31961080563adea1d77d"
+    },
+    "m0415:EXPERT": {
+      "musicId": "m0415",
+      "difficulty": "EXPERT",
+      "chartAssetId": "chart_m0415_expert",
+      "chartHash": "729ebe33fef39d15df167134729d64c3",
+      "fullComboNoteCount": 749,
+      "normalNoteCount": 326,
+      "susSha256": "a0e7220746e7a2150e0236065ed520d12ebc15ad4ea204c93bec4f09b9aec67d"
+    },
+    "m0415:HARD": {
+      "musicId": "m0415",
+      "difficulty": "HARD",
+      "chartAssetId": "chart_m0415_hard",
+      "chartHash": "86a5a94e22a39bdd7fb8354a9e3ddfc5",
+      "fullComboNoteCount": 535,
+      "normalNoteCount": 223,
+      "susSha256": "b44c8af47468593e2fe78cb7defb041a58d5cfb41936dce53e2fb93b70fc8b04"
+    },
+    "m0415:NORMAL": {
+      "musicId": "m0415",
+      "difficulty": "NORMAL",
+      "chartAssetId": "chart_m0415_normal",
+      "chartHash": "7f9a9cd98f1363d09bd76427d15a90de",
+      "fullComboNoteCount": 356,
+      "normalNoteCount": 88,
+      "susSha256": "c7200ea5684c882ce50f97700c384837469d5bf0a236e69cb6c87ff8bb3c7b6f"
+    },
+    "m0416:EASY": {
+      "musicId": "m0416",
+      "difficulty": "EASY",
+      "chartAssetId": "chart_m0416_easy",
+      "chartHash": "0dcc83e84ed9c654f5fc9929c8d4a16a",
+      "fullComboNoteCount": 212,
+      "normalNoteCount": 70,
+      "susSha256": "08a5e550f3b11172281b358f9894d57eeaa1a2fbf2591f37d9c6a66da47631b0"
+    },
+    "m0416:EXPERT": {
+      "musicId": "m0416",
+      "difficulty": "EXPERT",
+      "chartAssetId": "chart_m0416_expert",
+      "chartHash": "232665fa38a800be009a7db9811fee50",
+      "fullComboNoteCount": 897,
+      "normalNoteCount": 376,
+      "susSha256": "928b181efe95d59f951bb3cb7c806f4afb86dbdb1d5b10d194d7ff8295f0bd0d"
+    },
+    "m0416:HARD": {
+      "musicId": "m0416",
+      "difficulty": "HARD",
+      "chartAssetId": "chart_m0416_hard",
+      "chartHash": "29dcda5b89ef7519e72f79e15e76f292",
+      "fullComboNoteCount": 605,
+      "normalNoteCount": 236,
+      "susSha256": "70e717aa5563e22ac4d22ed2bbf8e94c053b37638f1877deacbda0b697a6a902"
+    },
+    "m0416:NORMAL": {
+      "musicId": "m0416",
+      "difficulty": "NORMAL",
+      "chartAssetId": "chart_m0416_normal",
+      "chartHash": "774dcd58b589602bab992b616aaead7f",
+      "fullComboNoteCount": 360,
+      "normalNoteCount": 125,
+      "susSha256": "5d4d10b726a6558920e48464ddef2d99f0f9f7e392485d2459ce1f2861d5cc02"
+    },
+    "m0417:EASY": {
+      "musicId": "m0417",
+      "difficulty": "EASY",
+      "chartAssetId": "chart_m0417_easy",
+      "chartHash": "d9614498c052bf0f90004123ac498fef",
+      "fullComboNoteCount": 295,
+      "normalNoteCount": 114,
+      "susSha256": "5ba9638d61e794bf5cd52ec6d4fcb1ea7332bd924b6536e278f42f73fca4876d"
+    },
+    "m0417:EXPERT": {
+      "musicId": "m0417",
+      "difficulty": "EXPERT",
+      "chartAssetId": "chart_m0417_expert",
+      "chartHash": "0429d86ed62b8ecbbffc942cbe959ef6",
+      "fullComboNoteCount": 1539,
+      "normalNoteCount": 589,
+      "susSha256": "a2b498d8c2e1fff8566ec277efba1c85de2d8ed0e301519536845e8c2f178d08"
+    },
+    "m0417:HARD": {
+      "musicId": "m0417",
+      "difficulty": "HARD",
+      "chartAssetId": "chart_m0417_hard",
+      "chartHash": "6fccdad6e82c3e8b3bcb6cbb0858cd6e",
+      "fullComboNoteCount": 870,
+      "normalNoteCount": 252,
+      "susSha256": "30aa5b86e17b74ec37e3778555f3c2751f5ccc7369b6d3488d96805e6e97b6ca"
+    },
+    "m0417:NORMAL": {
+      "musicId": "m0417",
+      "difficulty": "NORMAL",
+      "chartAssetId": "chart_m0417_normal",
+      "chartHash": "4c9ad12c87edb211b017993881de0deb",
+      "fullComboNoteCount": 525,
+      "normalNoteCount": 165,
+      "susSha256": "d1b9ccad05b8b75e44778517957170a74141273786a1de5e9ee057374d75ebd1"
+    },
+    "m0418:EASY": {
+      "musicId": "m0418",
+      "difficulty": "EASY",
+      "chartAssetId": "chart_m0418_easy",
+      "chartHash": "b76a075229b1e73118f7ca796ea0e283",
+      "fullComboNoteCount": 293,
+      "normalNoteCount": 83,
+      "susSha256": "d6dd062e86711659aa9a5bd33acda0665b52634844d8eb22499344c3f60b248d"
+    },
+    "m0418:EXPERT": {
+      "musicId": "m0418",
+      "difficulty": "EXPERT",
+      "chartAssetId": "chart_m0418_expert",
+      "chartHash": "31f1c5e71e57185f7e7dd16bac8f253e",
+      "fullComboNoteCount": 1099,
+      "normalNoteCount": 575,
+      "susSha256": "dc36d600f2f2d3923c3f3ac2fb3eaaa30dda5c2730db7216bb2d9a737972617c"
+    },
+    "m0418:HARD": {
+      "musicId": "m0418",
+      "difficulty": "HARD",
+      "chartAssetId": "chart_m0418_hard",
+      "chartHash": "a90b312629087a17648af720425bcc08",
+      "fullComboNoteCount": 751,
+      "normalNoteCount": 326,
+      "susSha256": "3111060fb5f35a420510adc402172793916bc61cd816c6abe3207f2ebebb3e4e"
+    },
+    "m0418:NORMAL": {
+      "musicId": "m0418",
+      "difficulty": "NORMAL",
+      "chartAssetId": "chart_m0418_normal",
+      "chartHash": "b9834edfcec9e6cda85b36f4447bb7f6",
+      "fullComboNoteCount": 511,
+      "normalNoteCount": 200,
+      "susSha256": "fb5ca371c611f46bfd9bd804e6385c36ef14ced9e80e48cf6fa0da5249f4b767"
+    },
     "m0459:EASY": {
       "musicId": "m0459",
       "difficulty": "EASY",
@@ -8969,6 +9259,42 @@
       "normalNoteCount": 106,
       "susSha256": "e5ae3a92771a35f648e20b1fddc4684438fe53a038cc74029b6813908c5fb360"
     },
+    "m0553:EASY": {
+      "musicId": "m0553",
+      "difficulty": "EASY",
+      "chartAssetId": "chart_m0553_easy",
+      "chartHash": "31e6c5d053a842d63f2919eddbee3856",
+      "fullComboNoteCount": 403,
+      "normalNoteCount": 60,
+      "susSha256": "f51a79b9dd417a644c0e9f20ab6ba1f8eb58a9156b87e1b66cdfc535dd4494e2"
+    },
+    "m0553:EXPERT": {
+      "musicId": "m0553",
+      "difficulty": "EXPERT",
+      "chartAssetId": "chart_m0553_expert",
+      "chartHash": "70c403c6ab41fa8ab2c6eca8f3c78f53",
+      "fullComboNoteCount": 1216,
+      "normalNoteCount": 346,
+      "susSha256": "b493da3bc495e2d6aef4f99b73a5f33b37ad43a4ce74a1883ab545d23551faea"
+    },
+    "m0553:HARD": {
+      "musicId": "m0553",
+      "difficulty": "HARD",
+      "chartAssetId": "chart_m0553_hard",
+      "chartHash": "c82411c1543d1554c913511fc51ec998",
+      "fullComboNoteCount": 806,
+      "normalNoteCount": 252,
+      "susSha256": "a80056d3a99acac5cb108c835fe1edf7fb7ff8eeabd4c0d3f21321a6fdee74ec"
+    },
+    "m0553:NORMAL": {
+      "musicId": "m0553",
+      "difficulty": "NORMAL",
+      "chartAssetId": "chart_m0553_normal",
+      "chartHash": "e0df2ff610cab0839ed8906a2eb1b874",
+      "fullComboNoteCount": 560,
+      "normalNoteCount": 136,
+      "susSha256": "5a27dcd97134a598dd379c0ecc2360d438c1b2dda7ee914f7c8e159cde702222"
+    },
     "m0726:EASY": {
       "musicId": "m0726",
       "difficulty": "EASY",
@@ -9004,6 +9330,42 @@
       "fullComboNoteCount": 363,
       "normalNoteCount": 70,
       "susSha256": "cc947e84bf565a73aba7ebe35d2ee59cf7dbca7d2db441f6ece7040615e1f078"
+    },
+    "m0727:EASY": {
+      "musicId": "m0727",
+      "difficulty": "EASY",
+      "chartAssetId": "chart_m0727_easy",
+      "chartHash": "3413e1365e8e6d3fd771596f2a5e8816",
+      "fullComboNoteCount": 254,
+      "normalNoteCount": 81,
+      "susSha256": "f75d06cc9165a932d2893cafe811dd6085fc3ea3539783d5130fecedb5d98215"
+    },
+    "m0727:EXPERT": {
+      "musicId": "m0727",
+      "difficulty": "EXPERT",
+      "chartAssetId": "chart_m0727_expert",
+      "chartHash": "fa176ba7c6997dfeec393531023ccbcf",
+      "fullComboNoteCount": 1054,
+      "normalNoteCount": 512,
+      "susSha256": "0bbc39c3d0d89739c2a679bf0557ad03af778c180c4c8fa2c20210d4557eb349"
+    },
+    "m0727:HARD": {
+      "musicId": "m0727",
+      "difficulty": "HARD",
+      "chartAssetId": "chart_m0727_hard",
+      "chartHash": "500dfb03c85721a92c5dcccd8baf77ef",
+      "fullComboNoteCount": 754,
+      "normalNoteCount": 249,
+      "susSha256": "21d2cb2663a92aae11b61c83312ae54398a79a1ef599d93354fcde3c7b8fb53e"
+    },
+    "m0727:NORMAL": {
+      "musicId": "m0727",
+      "difficulty": "NORMAL",
+      "chartAssetId": "chart_m0727_normal",
+      "chartHash": "ed65e5354ab45a4fde879470ec440493",
+      "fullComboNoteCount": 454,
+      "normalNoteCount": 151,
+      "susSha256": "fe80c65db84e3ab004b4cadee413feea07827c8d56158e48e06aa5c434d8784f"
     },
     "m9999:EASY": {
       "musicId": "m9999",
