@@ -1,5 +1,16 @@
 {
   "cards": {
+    "card-00001-5-uniq-0101-00": {
+      "asset_id": "00001-5-uniq-0101-00",
+      "catalog_entry": "img_card_full_00001-5-uniq-0101-00",
+      "catalog_object_name": "rersBb",
+      "catalog_revision": 134,
+      "height": 1024,
+      "sha256": "f6c5cc13e5fe47c73cfb8e7aea68a75585b72446e50b78e6bcf8da0ef14aaa47",
+      "unity_object": "img_card_full_00001-5-uniq-0101-00",
+      "unity_object_type": "Texture2D",
+      "width": 2048
+    },
     "card-00002-5-uniq-0104-00": {
       "asset_id": "00002-5-uniq-0104-00",
       "catalog_entry": "img_card_full_00002-5-uniq-0104-00",
@@ -94,6 +105,28 @@
       "unity_object": "apps/web/public/game/illustrations/card-00010-5-uniq-0069-00.webp",
       "unity_object_type": "WebP illustration",
       "width": 768
+    },
+    "card-00012-5-uniq-0126-00": {
+      "asset_id": "00012-5-uniq-0126-00",
+      "catalog_entry": "img_card_full_00012-5-uniq-0126-00",
+      "catalog_object_name": "HRwpNt",
+      "catalog_revision": 134,
+      "height": 1024,
+      "sha256": "c7118c4f7edd17f075670957cb7e81a8ea252bc8cf3eee67c7ebcb4e7af2126e",
+      "unity_object": "img_card_full_00012-5-uniq-0126-00",
+      "unity_object_type": "Texture2D",
+      "width": 2048
+    },
+    "card-00013-5-uniq-0102-00": {
+      "asset_id": "00013-5-uniq-0102-00",
+      "catalog_entry": "img_card_full_00013-5-uniq-0102-00",
+      "catalog_object_name": "KywFun",
+      "catalog_revision": 134,
+      "height": 1024,
+      "sha256": "1eef970c96774a23598eb54efb05d4a931663bb29f03c880cd4f24c2d03599fa",
+      "unity_object": "img_card_full_00013-5-uniq-0102-00",
+      "unity_object_type": "Texture2D",
+      "width": 2048
     },
     "card-00014-5-uniq-0075-00": {
       "asset_class": "card-illustration",
@@ -289,6 +322,17 @@
       "unity_object_type": "Texture2D",
       "width": 2048
     },
+    "card-00034-5-uniq-0127-00": {
+      "asset_id": "00034-5-uniq-0127-00",
+      "catalog_entry": "img_card_full_00034-5-uniq-0127-00",
+      "catalog_object_name": "J8t1IP",
+      "catalog_revision": 134,
+      "height": 1024,
+      "sha256": "56d03924aa282a5ade2e65468c6f32842c40e494fab607e6c0d4143cf71dc0e7",
+      "unity_object": "img_card_full_00034-5-uniq-0127-00",
+      "unity_object_type": "Texture2D",
+      "width": 2048
+    },
     "card-00035-5-uniq-0082-00": {
       "asset_class": "card-illustration",
       "asset_id": "00035-5-uniq-0082-00",
@@ -350,6 +394,17 @@
       "height": 1024,
       "sha256": "03e3d2366a9bb051ec320884859f0f543a262d5dcca752f96cd666b59b78b88d",
       "unity_object": "img_card_full_00037-5-uniq-0124-00",
+      "unity_object_type": "Texture2D",
+      "width": 2048
+    },
+    "card-00039-5-uniq-0103-00": {
+      "asset_id": "00039-5-uniq-0103-00",
+      "catalog_entry": "img_card_full_00039-5-uniq-0103-00",
+      "catalog_object_name": "FVbx2i",
+      "catalog_revision": 134,
+      "height": 1024,
+      "sha256": "4e160135f82525a4eb1ac5b8b977c1405477ff832dbac2a902206fa97ee3d3f0",
+      "unity_object": "img_card_full_00039-5-uniq-0103-00",
       "unity_object_type": "Texture2D",
       "width": 2048
     },
@@ -593,6 +648,17 @@
       "unity_object_type": "Texture2D",
       "width": 2048
     },
+    "card-04012-5-uniq-0129-00": {
+      "asset_id": "04012-5-uniq-0129-00",
+      "catalog_entry": "img_card_full_04012-5-uniq-0129-00",
+      "catalog_object_name": "EWAy1f",
+      "catalog_revision": 134,
+      "height": 1024,
+      "sha256": "2735327583104063145ce4931cce747e4ed00538bd83b96f87a3421e7c247d90",
+      "unity_object": "img_card_full_04012-5-uniq-0129-00",
+      "unity_object_type": "Texture2D",
+      "width": 2048
+    },
     "card-04013-5-uniq-0083-00": {
       "asset_class": "card-illustration",
       "asset_id": "04013-5-uniq-0083-00",
@@ -710,6 +776,17 @@
       "unity_object_type": "Texture2D",
       "width": 2048
     },
+    "card-06003-5-uniq-0128-00": {
+      "asset_id": "06003-5-uniq-0128-00",
+      "catalog_entry": "img_card_full_06003-5-uniq-0128-00",
+      "catalog_object_name": "h5broh",
+      "catalog_revision": 134,
+      "height": 1024,
+      "sha256": "ccb22e68c816e9293c226c2e6b971c2d04c94420a6783cbdb95def211add13e4",
+      "unity_object": "img_card_full_06003-5-uniq-0128-00",
+      "unity_object_type": "Texture2D",
+      "width": 2048
+    },
     "card-06004-5-uniq-0098-00": {
       "asset_class": "card-illustration",
       "asset_id": "06004-5-uniq-0098-00",
@@ -753,7 +830,7 @@
       "width": 768
     }
   },
-  "catalog_revision": 124,
+  "catalog_revision": 134,
   "source": "Holodori game Octo CDN",
   "tool_commit": "13f150fe9dfbd367be53e5ea1c0a4ceb258b74f2",
   "tool_repository": "HolodoriDB/holodori-asset-tools",
