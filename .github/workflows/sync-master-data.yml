@@ -57,10 +57,11 @@ jobs:
     permissions:
       contents: read
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 10
     outputs:
       run_sync: ${{ steps.plan.outputs.run_sync }}
       upstream_commit: ${{ steps.plan.outputs.upstream_commit }}
+      publication_proof: ${{ steps.plan.outputs.publication_proof }}
       publication_status: ${{ steps.plan.outputs.status }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -86,6 +87,18 @@ jobs:
           include-hidden-files: true
           if-no-files-found: warn
           retention-days: 7
+
+  report_hold:
+    needs: preflight
+    if: needs.preflight.outputs.publication_status == 'deferred'
+    runs-on: ubuntu-latest
+    permissions: {}
+    timeout-minutes: 2
+    steps:
+      - name: Surface incomplete publication as a failed sync
+        run: |
+          echo "::error::Master publication deferred. See preflight summary. Current data retained."
+          exit 1
 
   sync:
     needs: preflight
@@ -166,6 +179,7 @@ jobs:
         id: sync
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          EXPECTED_MASTER_PROOF: ${{ needs.preflight.outputs.publication_proof }}
           UPSTREAM_COMMIT: ${{ needs.preflight.outputs.upstream_commit }}
         run: |
           set -euo pipefail

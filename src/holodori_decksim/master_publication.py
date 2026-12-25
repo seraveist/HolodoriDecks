@@ -1,10 +1,48 @@
 """Select a completed release and bind its metadata to one immutable commit."""
 from __future__ import annotations
 
+from hashlib import sha256
 import json
 import re
 
+from . import master_mirror as mirror, master_source as source
 from .master_source import DATABASE_REPOSITORY, PublicationVersionMismatch, request_bytes, snapshot_metadata
+
+
+def publication_proof(publication):
+    return sha256(json.dumps(publication, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def _tag_commit(api, repository, tag):
+    obj = api(f"git/ref/tags/{tag}", repository).get("object", {})
+    seen = set()
+    while True:
+        sha = obj.get("sha", "") if isinstance(obj, dict) else ""
+        if not isinstance(sha, str) or not re.fullmatch(r"[0-9a-f]{40}", sha):
+            raise ValueError("Invalid Master release tag object")
+        if obj.get("type") == "commit":
+            return sha
+        if obj.get("type") != "tag" or sha in seen or len(seen) >= 8:
+            raise ValueError("Invalid or cyclic Master release tag")
+        seen.add(sha)
+        obj = api(f"git/tags/{sha}", repository).get("object", {})
+
+
+def _mirror_publication(api, commit, manifest, release, asset):
+    version = manifest["masterVersion"]
+    mirror.verify_publisher(commit, version, release, asset, api(f"commits/{commit}?per_page=1"))
+    app = manifest["app"]
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", app.get("versionName", "")):
+        raise ValueError("Invalid Android version name")
+    tag = f"v{app['versionName']}-{app['versionCode']}"
+    contract = _tag_commit(api, source.CONTRACT_REPOSITORY, tag)
+    digest = asset["digest"][7:]
+    _, _, descriptor = mirror.verify_files(commit, version, contract, asset["size"], digest)
+    return {"tag": release["tag_name"], "commit": commit, "master_version": version,
+            "sqlite_sha256": digest, "sqlite_bytes": asset["size"], "method": mirror.METHOD,
+            "contract_commit": contract, "descriptor_sha256": descriptor,
+            "legacy_report_sha256": mirror.LEGACY_REPORT, "publisher_id": mirror.PUBLISHER_ID,
+            "release_id": release["id"], "asset_id": asset["id"]}
 
 
 def resolve_publication(*, commit: str | None = None, tag: str | None = None,
@@ -12,17 +50,27 @@ def resolve_publication(*, commit: str | None = None, tag: str | None = None,
     if commit and tag:
         raise ValueError("Choose a release tag or an expected commit")
 
-    def api(path):
-        result = json.loads(fetch(f"https://api.github.com/repos/{DATABASE_REPOSITORY}/{path}"))
+    def api(path, repository=DATABASE_REPOSITORY):
+        result = json.loads(fetch(f"https://api.github.com/repos/{repository}/{path}"))
         if not isinstance(result, dict):
             raise ValueError("Invalid Master release API response")
         return result
+
+    def read_metadata(sha):
+        try:
+            return validate(sha)
+        except PublicationVersionMismatch:
+            if not mirror.known_mirror(sha):
+                raise
+            manifest = json.loads(source.read_source(DATABASE_REPOSITORY, sha, "manifest.json"))
+            source.validate_manifest(manifest)
+            return manifest, None
 
     metadata = None
     if commit is not None:
         if not re.fullmatch(r"[0-9a-f]{40}", commit):
             raise ValueError("An immutable Master commit is required")
-        metadata = validate(commit)
+        metadata = read_metadata(commit)
         tag = "master-" + metadata[0]["masterVersion"]
     if tag is not None and not re.fullmatch(r"master-[0-9a-f]{64}", tag):
         raise ValueError("Invalid Master release tag")
@@ -34,37 +82,30 @@ def resolve_publication(*, commit: str | None = None, tag: str | None = None,
             or (tag and tag != release_tag)):
         raise ValueError("Master release is not a completed stable publication")
     # target_commitish may be 'main'. Resolve the tag object, never that moving ref.
-    obj = api(f"git/ref/tags/{release_tag}").get("object", {})
-    seen = set()
-    while True:
-        sha = obj.get("sha", "") if isinstance(obj, dict) else ""
-        if not isinstance(sha, str) or not re.fullmatch(r"[0-9a-f]{40}", sha):
-            raise ValueError("Invalid Master release tag object")
-        if obj.get("type") == "commit":
-            break
-        if obj.get("type") != "tag" or sha in seen or len(seen) >= 8:
-            raise ValueError("Invalid or cyclic Master release tag")
-        seen.add(sha)
-        obj = api(f"git/tags/{sha}").get("object", {})
-    resolved = sha
+    resolved = _tag_commit(api, DATABASE_REPOSITORY, release_tag)
     if commit and resolved != commit:
         raise ValueError(f"Master release tag moved: expected={commit}, actual={resolved}")
     try:
-        manifest, report = metadata or validate(resolved)
+        manifest, report = metadata or read_metadata(resolved)
         if release_tag != "master-" + manifest["masterVersion"]:
             raise ValueError("release tag/manifest version mismatch")
-        sqlite = report.get("outputs", {}).get("masterSqlite", {})
         assets = release.get("assets", [])
         if not isinstance(assets, list) or any(not isinstance(asset, dict) for asset in assets):
             raise ValueError("invalid release asset list")
         assets = [asset for asset in assets if asset.get("name") == "master.sqlite"]
+        if (len(assets) != 1 or assets[0].get("state") != "uploaded"
+                or type(assets[0].get("size")) is not int or assets[0]["size"] <= 0
+                or not re.fullmatch(r"sha256:[0-9a-f]{64}", str(assets[0].get("digest")))):
+            raise ValueError("Missing or invalid SQLite release asset")
+        if report is None:
+            return _mirror_publication(api, resolved, manifest, release, assets[0])
+        sqlite = report.get("outputs", {}).get("masterSqlite", {})
         if (sqlite.get("path") != "master.sqlite" or not isinstance(sqlite.get("sha256"), str)
                 or not re.fullmatch(r"[0-9a-f]{64}", sqlite["sha256"])
                 or type(sqlite.get("bytes")) is not int or sqlite["bytes"] <= 0
                 or sqlite.get("rows") != manifest["databases"]["rows"]):
             raise ValueError("invalid SQLite publication report")
-        if (len(assets) != 1 or assets[0].get("state") != "uploaded"
-                or assets[0].get("size") != sqlite["bytes"]
+        if (assets[0].get("size") != sqlite["bytes"]
                 or assets[0].get("digest") != "sha256:" + sqlite["sha256"]):
             raise ValueError("SQLite release asset/report hash, size or upload state mismatch")
     except PublicationVersionMismatch:
