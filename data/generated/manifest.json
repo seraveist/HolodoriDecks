@@ -1,14 +1,14 @@
 {
   "source_repository": "holodori-net/android-database",
-  "source_commit": "940f977665f4529d52e7430c6d2e54892485621e",
+  "source_commit": "c0c6564e0fbd9222d0b49a438e15119f82d051e4",
   "source_format": "android-database-v1",
-  "contract_commit": "571bde69d60210e76ca723ecdcf326f2fdd96a1b",
-  "contract_sha256": "397d8301fbc6fe7f2f826c48f6259364ef3773145e18dd94a716e4b7a2fd546b",
-  "master_version": "f3183ebf39419e79f16f3aed9b85300922023160b207dc90f12c39e8a4314f99",
+  "contract_commit": "362be204ff3637cc1cf0110bcdc070b8fde50586",
+  "contract_sha256": "4c36d6ca686a043f368fb2fa23064fd8af81da2483492b29acca891ec26eab98",
+  "master_version": "4b823f00b847209471388e80c30114731b1ce85172402d656d75bc446982cf61",
   "character_count": 62,
-  "card_count": 215,
-  "music_count": 251,
-  "leader_card_count": 215,
+  "card_count": 222,
+  "music_count": 261,
+  "leader_card_count": 222,
   "board_schema_version": 1,
   "board_counts": {
     "characters": 54,
@@ -18,9 +18,9 @@
     "node_groups": 156,
     "node_definitions": 327,
     "effects": 124,
-    "connect_effects": 23,
-    "connect_levels": 46,
-    "connect_ranges": 20,
+    "connect_effects": 24,
+    "connect_levels": 48,
+    "connect_ranges": 21,
     "related_skills": 2,
     "memory_thresholds": 170
   },
@@ -29,21 +29,21 @@
   "locales": {
     "ko": {
       "repository": "holodori-net/android-database",
-      "commit": "940f977665f4529d52e7430c6d2e54892485621e",
+      "commit": "c0c6564e0fbd9222d0b49a438e15119f82d051e4",
       "suffix": "Kor",
       "language": "kor",
       "format": "android-database-v1"
     },
     "en": {
       "repository": "holodori-net/android-database",
-      "commit": "940f977665f4529d52e7430c6d2e54892485621e",
+      "commit": "c0c6564e0fbd9222d0b49a438e15119f82d051e4",
       "suffix": "Eng",
       "language": "eng",
       "format": "android-database-v1"
     },
     "ja": {
       "repository": "holodori-net/android-database",
-      "commit": "940f977665f4529d52e7430c6d2e54892485621e",
+      "commit": "c0c6564e0fbd9222d0b49a438e15119f82d051e4",
       "suffix": "Jpn",
       "language": "jpn",
       "format": "android-database-v1"

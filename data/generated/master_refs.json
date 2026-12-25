@@ -3763,6 +3763,17 @@
         "description": "전원의 스코어 서포트 효과 60%"
       }
     ],
+    "live_leader_skill_effect-live_active_skill_effect_up_permil_up-650-live_skill_effect_target-all": [
+      {
+        "groupId": "live_leader_skill_effect-live_active_skill_effect_up_permil_up-650-live_skill_effect_target-all",
+        "number": 1,
+        "type": "LivePassiveSkillEffectType_LIVE_PASSIVE_SKILL_EFFECT_TYPE_LIVE_ACTIVE_SKILL_EFFECT_UP_PERMIL_UP",
+        "value": "650",
+        "liveSkillEffectTargetId": "live_skill_effect_target-all",
+        "descriptionLangId": "la-generated-live_leader_skill_effect-live_active_skill_effect_up_permil_up-650-live_skill_effect_target-all.1-description",
+        "description": "전원의 스코어 서포트 효과 65%"
+      }
+    ],
     "live_leader_skill_effect-performance_up_permil_up-1000-live_skill_effect_target-all": [
       {
         "groupId": "live_leader_skill_effect-performance_up_permil_up-1000-live_skill_effect_target-all",
@@ -4115,6 +4126,17 @@
         "description": "[attribute=cute]큐트 타입[/attribute] 2명의 스킬 발동률이 14% UP"
       }
     ],
+    "live_passive_skill_effect-live_active_skill_activation_probability_up_permil_up-140-live_skill_effect_target-attribute-attribute_2-2": [
+      {
+        "groupId": "live_passive_skill_effect-live_active_skill_activation_probability_up_permil_up-140-live_skill_effect_target-attribute-attribute_2-2",
+        "number": 1,
+        "type": "LivePassiveSkillEffectType_LIVE_PASSIVE_SKILL_EFFECT_TYPE_LIVE_ACTIVE_SKILL_ACTIVATION_PROBABILITY_UP_PERMIL_UP",
+        "value": "140",
+        "liveSkillEffectTargetId": "live_skill_effect_target-attribute-attribute_2-2",
+        "descriptionLangId": "la-generated-live_passive_skill_effect-live_active_skill_activation_probability_up_permil_up-140-live_skill_effect_target-attribute-attribute_2-2.1-description",
+        "description": "[attribute=pure]퓨어 타입[/attribute] 2명의 스킬 발동률이 14% UP"
+      }
+    ],
     "live_passive_skill_effect-live_active_skill_activation_probability_up_permil_up-190-live_skill_effect_target-attribute-attribute_1-2": [
       {
         "groupId": "live_passive_skill_effect-live_active_skill_activation_probability_up_permil_up-190-live_skill_effect_target-attribute-attribute_1-2",
@@ -4124,6 +4146,17 @@
         "liveSkillEffectTargetId": "live_skill_effect_target-attribute-attribute_1-2",
         "descriptionLangId": "la-generated-live_passive_skill_effect-live_active_skill_activation_probability_up_permil_up-190-live_skill_effect_target-attribute-attribute_1-2.1-description",
         "description": "[attribute=cute]큐트 타입[/attribute] 2명의 스킬 발동률이 19% UP"
+      }
+    ],
+    "live_passive_skill_effect-live_active_skill_activation_probability_up_permil_up-190-live_skill_effect_target-attribute-attribute_2-2": [
+      {
+        "groupId": "live_passive_skill_effect-live_active_skill_activation_probability_up_permil_up-190-live_skill_effect_target-attribute-attribute_2-2",
+        "number": 1,
+        "type": "LivePassiveSkillEffectType_LIVE_PASSIVE_SKILL_EFFECT_TYPE_LIVE_ACTIVE_SKILL_ACTIVATION_PROBABILITY_UP_PERMIL_UP",
+        "value": "190",
+        "liveSkillEffectTargetId": "live_skill_effect_target-attribute-attribute_2-2",
+        "descriptionLangId": "la-generated-live_passive_skill_effect-live_active_skill_activation_probability_up_permil_up-190-live_skill_effect_target-attribute-attribute_2-2.1-description",
+        "description": "[attribute=pure]퓨어 타입[/attribute] 2명의 스킬 발동률이 19% UP"
       }
     ],
     "live_passive_skill_effect-live_active_skill_effect_up_permil_up-110-live_skill_effect_target-attribute-attribute_1-2": [
@@ -4247,6 +4280,17 @@
         "description": "ReGLOSS2명의 스코어 서포트 효과 12%"
       }
     ],
+    "live_passive_skill_effect-live_active_skill_effect_up_permil_up-180-live_skill_effect_target-self": [
+      {
+        "groupId": "live_passive_skill_effect-live_active_skill_effect_up_permil_up-180-live_skill_effect_target-self",
+        "number": 1,
+        "type": "LivePassiveSkillEffectType_LIVE_PASSIVE_SKILL_EFFECT_TYPE_LIVE_ACTIVE_SKILL_EFFECT_UP_PERMIL_UP",
+        "value": "180",
+        "liveSkillEffectTargetId": "live_skill_effect_target-self",
+        "descriptionLangId": "la-generated-live_passive_skill_effect-live_active_skill_effect_up_permil_up-180-live_skill_effect_target-self.1-description",
+        "description": "자신의 스코어 서포트 효과 18%"
+      }
+    ],
     "live_passive_skill_effect-live_active_skill_effect_up_permil_up-190-live_skill_effect_target-self": [
       {
         "groupId": "live_passive_skill_effect-live_active_skill_effect_up_permil_up-190-live_skill_effect_target-self",
@@ -4256,6 +4300,17 @@
         "liveSkillEffectTargetId": "live_skill_effect_target-self",
         "descriptionLangId": "la-generated-live_passive_skill_effect-live_active_skill_effect_up_permil_up-190-live_skill_effect_target-self.1-description",
         "description": "자신의 스코어 서포트 효과 19%"
+      }
+    ],
+    "live_passive_skill_effect-live_active_skill_effect_up_permil_up-240-live_skill_effect_target-self": [
+      {
+        "groupId": "live_passive_skill_effect-live_active_skill_effect_up_permil_up-240-live_skill_effect_target-self",
+        "number": 1,
+        "type": "LivePassiveSkillEffectType_LIVE_PASSIVE_SKILL_EFFECT_TYPE_LIVE_ACTIVE_SKILL_EFFECT_UP_PERMIL_UP",
+        "value": "240",
+        "liveSkillEffectTargetId": "live_skill_effect_target-self",
+        "descriptionLangId": "la-generated-live_passive_skill_effect-live_active_skill_effect_up_permil_up-240-live_skill_effect_target-self.1-description",
+        "description": "자신의 스코어 서포트 효과 24%"
       }
     ],
     "live_passive_skill_effect-live_active_skill_effect_up_permil_up-250-live_skill_effect_target-self": [
@@ -4852,6 +4907,17 @@
         "description": "ReGLOSS2명의 퍼포먼스가 34% UP"
       }
     ],
+    "live_passive_skill_effect-performance_up_permil_up-380-live_skill_effect_target-character_grouping-grp-gen_5-2": [
+      {
+        "groupId": "live_passive_skill_effect-performance_up_permil_up-380-live_skill_effect_target-character_grouping-grp-gen_5-2",
+        "number": 1,
+        "type": "LivePassiveSkillEffectType_LIVE_PASSIVE_SKILL_EFFECT_TYPE_PERFORMANCE_UP_PERMIL_UP",
+        "value": "380",
+        "liveSkillEffectTargetId": "live_skill_effect_target-character_grouping-grp-gen_5-2",
+        "descriptionLangId": "la-generated-live_passive_skill_effect-performance_up_permil_up-380-live_skill_effect_target-character_grouping-grp-gen_5-2.1-description",
+        "description": "5기생2명의 퍼포먼스가 38% UP"
+      }
+    ],
     "live_passive_skill_effect-performance_up_permil_up-410-live_skill_effect_target-attribute-attribute_1-2": [
       {
         "groupId": "live_passive_skill_effect-performance_up_permil_up-410-live_skill_effect_target-attribute-attribute_1-2",
@@ -5017,6 +5083,17 @@
         "description": "ReGLOSS2명의 퍼포먼스가 45% UP"
       }
     ],
+    "live_passive_skill_effect-performance_up_permil_up-500-live_skill_effect_target-character_grouping-grp-gen_5-2": [
+      {
+        "groupId": "live_passive_skill_effect-performance_up_permil_up-500-live_skill_effect_target-character_grouping-grp-gen_5-2",
+        "number": 1,
+        "type": "LivePassiveSkillEffectType_LIVE_PASSIVE_SKILL_EFFECT_TYPE_PERFORMANCE_UP_PERMIL_UP",
+        "value": "500",
+        "liveSkillEffectTargetId": "live_skill_effect_target-character_grouping-grp-gen_5-2",
+        "descriptionLangId": "la-generated-live_passive_skill_effect-performance_up_permil_up-500-live_skill_effect_target-character_grouping-grp-gen_5-2.1-description",
+        "description": "5기생2명의 퍼포먼스가 50% UP"
+      }
+    ],
     "live_passive_skill_effect-performance_up_permil_up-70-live_skill_effect_target-attribute-attribute_1-3": [
       {
         "groupId": "live_passive_skill_effect-performance_up_permil_up-70-live_skill_effect_target-attribute-attribute_1-3",
@@ -5094,6 +5171,17 @@
         "description": "[attribute=cute]큐트 타입[/attribute] 2명의 센스가 13% UP"
       }
     ],
+    "live_passive_skill_effect-sense_up_permil_up-130-live_skill_effect_target-attribute-attribute_2-2": [
+      {
+        "groupId": "live_passive_skill_effect-sense_up_permil_up-130-live_skill_effect_target-attribute-attribute_2-2",
+        "number": 1,
+        "type": "LivePassiveSkillEffectType_LIVE_PASSIVE_SKILL_EFFECT_TYPE_SENSE_UP_PERMIL_UP",
+        "value": "130",
+        "liveSkillEffectTargetId": "live_skill_effect_target-attribute-attribute_2-2",
+        "descriptionLangId": "la-generated-live_passive_skill_effect-sense_up_permil_up-130-live_skill_effect_target-attribute-attribute_2-2.1-description",
+        "description": "[attribute=pure]퓨어 타입[/attribute] 2명의 센스가 13% UP"
+      }
+    ],
     "live_passive_skill_effect-sense_up_permil_up-140-live_skill_effect_target-attribute-attribute_1-3": [
       {
         "groupId": "live_passive_skill_effect-sense_up_permil_up-140-live_skill_effect_target-attribute-attribute_1-3",
@@ -5136,6 +5224,17 @@
         "liveSkillEffectTargetId": "live_skill_effect_target-attribute-attribute_1-2",
         "descriptionLangId": "la-generated-live_passive_skill_effect-sense_up_permil_up-170-live_skill_effect_target-attribute-attribute_1-2.1-description",
         "description": "[attribute=cute]큐트 타입[/attribute] 2명의 센스가 17% UP"
+      }
+    ],
+    "live_passive_skill_effect-sense_up_permil_up-170-live_skill_effect_target-attribute-attribute_2-2": [
+      {
+        "groupId": "live_passive_skill_effect-sense_up_permil_up-170-live_skill_effect_target-attribute-attribute_2-2",
+        "number": 1,
+        "type": "LivePassiveSkillEffectType_LIVE_PASSIVE_SKILL_EFFECT_TYPE_SENSE_UP_PERMIL_UP",
+        "value": "170",
+        "liveSkillEffectTargetId": "live_skill_effect_target-attribute-attribute_2-2",
+        "descriptionLangId": "la-generated-live_passive_skill_effect-sense_up_permil_up-170-live_skill_effect_target-attribute-attribute_2-2.1-description",
+        "description": "[attribute=pure]퓨어 타입[/attribute] 2명의 센스가 17% UP"
       }
     ],
     "live_passive_skill_effect-sense_up_permil_up-200-live_skill_effect_target-attribute-attribute_1-2": [
@@ -5831,6 +5930,17 @@
         "description": "[attribute=pure]퓨어 타입[/attribute] 2명의 테크닉이 32% UP"
       }
     ],
+    "live_passive_skill_effect-technique_up_permil_up-320-live_skill_effect_target-attribute-attribute_3-2": [
+      {
+        "groupId": "live_passive_skill_effect-technique_up_permil_up-320-live_skill_effect_target-attribute-attribute_3-2",
+        "number": 1,
+        "type": "LivePassiveSkillEffectType_LIVE_PASSIVE_SKILL_EFFECT_TYPE_TECHNIQUE_UP_PERMIL_UP",
+        "value": "320",
+        "liveSkillEffectTargetId": "live_skill_effect_target-attribute-attribute_3-2",
+        "descriptionLangId": "la-generated-live_passive_skill_effect-technique_up_permil_up-320-live_skill_effect_target-attribute-attribute_3-2.1-description",
+        "description": "[attribute=happy]해피 타입[/attribute] 2명의 테크닉이 32% UP"
+      }
+    ],
     "live_passive_skill_effect-technique_up_permil_up-320-live_skill_effect_target-character_grouping-grp-gen_1-2": [
       {
         "groupId": "live_passive_skill_effect-technique_up_permil_up-320-live_skill_effect_target-character_grouping-grp-gen_1-2",
@@ -5873,6 +5983,17 @@
         "liveSkillEffectTargetId": "live_skill_effect_target-character_grouping-grp-promise-2",
         "descriptionLangId": "la-generated-live_passive_skill_effect-technique_up_permil_up-320-live_skill_effect_target-character_grouping-grp-promise-2.1-description",
         "description": "Promise2명의 테크닉이 32% UP"
+      }
+    ],
+    "live_passive_skill_effect-technique_up_permil_up-340-live_skill_effect_target-attribute-attribute_1-2": [
+      {
+        "groupId": "live_passive_skill_effect-technique_up_permil_up-340-live_skill_effect_target-attribute-attribute_1-2",
+        "number": 1,
+        "type": "LivePassiveSkillEffectType_LIVE_PASSIVE_SKILL_EFFECT_TYPE_TECHNIQUE_UP_PERMIL_UP",
+        "value": "340",
+        "liveSkillEffectTargetId": "live_skill_effect_target-attribute-attribute_1-2",
+        "descriptionLangId": "la-generated-live_passive_skill_effect-technique_up_permil_up-340-live_skill_effect_target-attribute-attribute_1-2.1-description",
+        "description": "[attribute=cute]큐트 타입[/attribute] 2명의 테크닉이 34% UP"
       }
     ],
     "live_passive_skill_effect-technique_up_permil_up-340-live_skill_effect_target-attribute-attribute_2-2": [
@@ -5974,6 +6095,17 @@
         "description": "[attribute=pure]퓨어 타입[/attribute] 2명의 테크닉이 43% UP"
       }
     ],
+    "live_passive_skill_effect-technique_up_permil_up-430-live_skill_effect_target-attribute-attribute_3-2": [
+      {
+        "groupId": "live_passive_skill_effect-technique_up_permil_up-430-live_skill_effect_target-attribute-attribute_3-2",
+        "number": 1,
+        "type": "LivePassiveSkillEffectType_LIVE_PASSIVE_SKILL_EFFECT_TYPE_TECHNIQUE_UP_PERMIL_UP",
+        "value": "430",
+        "liveSkillEffectTargetId": "live_skill_effect_target-attribute-attribute_3-2",
+        "descriptionLangId": "la-generated-live_passive_skill_effect-technique_up_permil_up-430-live_skill_effect_target-attribute-attribute_3-2.1-description",
+        "description": "[attribute=happy]해피 타입[/attribute] 2명의 테크닉이 43% UP"
+      }
+    ],
     "live_passive_skill_effect-technique_up_permil_up-430-live_skill_effect_target-character_grouping-grp-gen_1-2": [
       {
         "groupId": "live_passive_skill_effect-technique_up_permil_up-430-live_skill_effect_target-character_grouping-grp-gen_1-2",
@@ -6016,6 +6148,17 @@
         "liveSkillEffectTargetId": "live_skill_effect_target-character_grouping-grp-promise-2",
         "descriptionLangId": "la-generated-live_passive_skill_effect-technique_up_permil_up-430-live_skill_effect_target-character_grouping-grp-promise-2.1-description",
         "description": "Promise2명의 테크닉이 43% UP"
+      }
+    ],
+    "live_passive_skill_effect-technique_up_permil_up-450-live_skill_effect_target-attribute-attribute_1-2": [
+      {
+        "groupId": "live_passive_skill_effect-technique_up_permil_up-450-live_skill_effect_target-attribute-attribute_1-2",
+        "number": 1,
+        "type": "LivePassiveSkillEffectType_LIVE_PASSIVE_SKILL_EFFECT_TYPE_TECHNIQUE_UP_PERMIL_UP",
+        "value": "450",
+        "liveSkillEffectTargetId": "live_skill_effect_target-attribute-attribute_1-2",
+        "descriptionLangId": "la-generated-live_passive_skill_effect-technique_up_permil_up-450-live_skill_effect_target-attribute-attribute_1-2.1-description",
+        "description": "[attribute=cute]큐트 타입[/attribute] 2명의 테크닉이 45% UP"
       }
     ],
     "live_passive_skill_effect-technique_up_permil_up-450-live_skill_effect_target-attribute-attribute_2-2": [
