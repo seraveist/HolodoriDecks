@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "source_commit": "c0c6564e0fbd9222d0b49a438e15119f82d051e4",
-  "master_version": "4b823f00b847209471388e80c30114731b1ce85172402d656d75bc446982cf61",
+  "source_commit": "6d2f803534de113f7f101115b42e54e659332050",
+  "master_version": "27dad9211b5e101b91546bfbb97ecc32c22ed6eddc1e8dcbbfd277795e07b9a0",
   "catalogRevision": 134,
   "assetToolCommit": "13f150fe9dfbd367be53e5ea1c0a4ceb258b74f2",
   "charts": {
@@ -7932,8 +7932,7 @@
       "chartHash": "37d16fe863d651653608ed37be16f552",
       "fullComboNoteCount": 227,
       "normalNoteCount": 93,
-      "susSha256": "871d1cdb5111130eaf4cd982a7606dab1297611cdf1c47597e346c4fb4e7af51",
-      "timelineUnavailable": "ValueError: parser note count differs from verified SUS/master"
+      "susSha256": "871d1cdb5111130eaf4cd982a7606dab1297611cdf1c47597e346c4fb4e7af51"
     },
     "m0382:EXPERT": {
       "musicId": "m0382",
@@ -7942,8 +7941,7 @@
       "chartHash": "d8bd8f7d24ad2acd7a34bd4443ab4026",
       "fullComboNoteCount": 926,
       "normalNoteCount": 309,
-      "susSha256": "3e6832971478f9c08d3ba297e46e6be4296139f8d6ddb0dcadbdc3c04ccece03",
-      "timelineUnavailable": "ValueError: parser note count differs from verified SUS/master"
+      "susSha256": "3e6832971478f9c08d3ba297e46e6be4296139f8d6ddb0dcadbdc3c04ccece03"
     },
     "m0382:HARD": {
       "musicId": "m0382",

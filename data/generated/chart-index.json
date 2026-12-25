@@ -1,9 +1,9 @@
 {
   "version": 1,
   "source_repository": "holodori-net/android-database",
-  "source_commit": "c0c6564e0fbd9222d0b49a438e15119f82d051e4",
+  "source_commit": "6d2f803534de113f7f101115b42e54e659332050",
   "chart_count": 1044,
-  "exact_metadata_count": 345,
+  "exact_metadata_count": 347,
   "stale_metadata_count": 0,
   "stale_metadata": [],
   "charts": {
@@ -10577,7 +10577,7 @@
       "normalNoteCount": 93,
       "maxComboCountRewardThreshold": 200,
       "chartHash": "37d16fe863d651653608ed37be16f552",
-      "metadataPath": null
+      "metadataPath": "./charts/m0382-EASY.json"
     },
     "m0382:NORMAL": {
       "musicId": "m0382",
@@ -10613,7 +10613,7 @@
       "normalNoteCount": 309,
       "maxComboCountRewardThreshold": 750,
       "chartHash": "d8bd8f7d24ad2acd7a34bd4443ab4026",
-      "metadataPath": null
+      "metadataPath": "./charts/m0382-EXPERT.json"
     },
     "m0383:EASY": {
       "musicId": "m0383",

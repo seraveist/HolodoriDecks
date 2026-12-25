@@ -1,8 +1,8 @@
 {
   "repository": "holodori-net/android-database",
-  "ref": "master-4b823f00b847209471388e80c30114731b1ce85172402d656d75bc446982cf61",
-  "commit": "c0c6564e0fbd9222d0b49a438e15119f82d051e4",
-  "master_version": "4b823f00b847209471388e80c30114731b1ce85172402d656d75bc446982cf61",
+  "ref": "master-27dad9211b5e101b91546bfbb97ecc32c22ed6eddc1e8dcbbfd277795e07b9a0",
+  "commit": "6d2f803534de113f7f101115b42e54e659332050",
+  "master_version": "27dad9211b5e101b91546bfbb97ecc32c22ed6eddc1e8dcbbfd277795e07b9a0",
   "normalizerVersion": 5,
   "format": "android-database-v1",
   "contract_commit": "362be204ff3637cc1cf0110bcdc070b8fde50586",
@@ -10,21 +10,21 @@
   "locales": {
     "ko": {
       "repository": "holodori-net/android-database",
-      "commit": "c0c6564e0fbd9222d0b49a438e15119f82d051e4",
+      "commit": "6d2f803534de113f7f101115b42e54e659332050",
       "suffix": "Kor",
       "language": "kor",
       "format": "android-database-v1"
     },
     "en": {
       "repository": "holodori-net/android-database",
-      "commit": "c0c6564e0fbd9222d0b49a438e15119f82d051e4",
+      "commit": "6d2f803534de113f7f101115b42e54e659332050",
       "suffix": "Eng",
       "language": "eng",
       "format": "android-database-v1"
     },
     "ja": {
       "repository": "holodori-net/android-database",
-      "commit": "c0c6564e0fbd9222d0b49a438e15119f82d051e4",
+      "commit": "6d2f803534de113f7f101115b42e54e659332050",
       "suffix": "Jpn",
       "language": "jpn",
       "format": "android-database-v1"
@@ -121,17 +121,17 @@
     "LiveActiveSkill.json": "9847e90ba0c8fb3d3ac479fe04787931632bca474aec2f0379d5835692ff5d5c"
   },
   "publication": {
-    "tag": "master-4b823f00b847209471388e80c30114731b1ce85172402d656d75bc446982cf61",
-    "commit": "c0c6564e0fbd9222d0b49a438e15119f82d051e4",
-    "master_version": "4b823f00b847209471388e80c30114731b1ce85172402d656d75bc446982cf61",
-    "sqlite_sha256": "362094b526c43cdb44de1d3a542cacf37b1b7cc955bd7eba5c4dd3e0e1a48fa4",
+    "tag": "master-27dad9211b5e101b91546bfbb97ecc32c22ed6eddc1e8dcbbfd277795e07b9a0",
+    "commit": "6d2f803534de113f7f101115b42e54e659332050",
+    "master_version": "27dad9211b5e101b91546bfbb97ecc32c22ed6eddc1e8dcbbfd277795e07b9a0",
+    "sqlite_sha256": "7e6da985d3c6af3ced43dfa5fd1dca88df782b537de3f1d678efa293e9b9d55f",
     "sqlite_bytes": 107933696,
     "method": "signed-mirror-sqlite-v1",
     "contract_commit": "362be204ff3637cc1cf0110bcdc070b8fde50586",
     "descriptor_sha256": "4c36d6ca686a043f368fb2fa23064fd8af81da2483492b29acca891ec26eab98",
     "legacy_report_sha256": "dd24bb78a94754608da5addba92d1ebf542ee724e3a3bb14cfaf33417459ebd7",
     "publisher_id": 368626759,
-    "release_id": 496935688,
-    "asset_id": 938547886
+    "release_id": 497062592,
+    "asset_id": 939239968
   }
 }
