@@ -236,3 +236,67 @@ def test_guide_controls_are_preserved_but_do_not_count_as_ghost_notes():
                     raw.replace(b"11413171", b"11613171")):
         with pytest.raises(ValueError, match="unsupported damage/ghost"):
             evaluate(invalid)
+
+
+def double_fixture():
+    # Synthetic right-side critical tap in a 24-lane grid. Keep a left hold
+    # and a compressed rest so a projection cannot change event timing.
+    text = sus_fixture().decode().replace("#000320:11", "#000320:12").replace("#001320:21", "#001320:22")
+    text = text.replace("FULL_COMBO_NOTE_COUNT 9", "FULL_COMBO_NOTE_COUNT 10")
+    text = text.replace("NORMAL_NOTE_COUNT 0", "NORMAL_NOTE_COUNT 1")
+    return (text + "#0001o:0x0122\n").encode()
+
+
+def project_fixture(raw, **overrides):
+    parser = pytest.importorskip("holodori.scores")
+    from holodori_decksim.chart_assets import verified_source_timeline
+    chart = dict(musicId="m9999", difficulty="EXPERT", susSha256=hashlib.sha256(raw).hexdigest(),
+                 fullComboNoteCount=10)
+    chart.update(overrides)
+    score, lengths = parser.load_sus(StringIO(raw.decode()))
+    return verified_source_timeline(raw, score, lengths, chart, headers(raw, "m9999", 10),
+                                    parser.load_sus, parser.chart_metadata)[0]
+
+
+def test_right_half_single_requires_a_reversible_grid_and_independent_timing_check():
+    raw = double_fixture()
+    assert len(parse(raw)["notes"]) == 9
+    checked = project_fixture(raw)
+    assert len(checked["notes"]) == 10
+    assert ["critical_tap", 1.0] in checked["notes"]
+    assert checked["parserAdapter"]["recoveredSingles"] == 1
+    assert checked["parserAdapter"]["sourceSusSha256"] == hashlib.sha256(raw).hexdigest()
+    assert [m["combo"] for m in checked["skills"]] == [0, 2, 4, 7, 9]
+    with pytest.raises(ValueError, match="digest mismatch"):
+        project_fixture(raw, susSha256="a" * 64)
+
+
+@pytest.mark.parametrize("replacement", [b"1n:0x0122", b"1o:0x0121", b"1o:0x0124",
+                                           b"1o:0x0", b"1i:0x0122", b"1o:0x0120", b"7o:0x0122"])
+def test_unknown_clipped_odd_or_truncated_grid_is_never_rounded(replacement):
+    from holodori_decksim.chart_parser import double_grid_views
+    assert double_grid_views(double_fixture().replace(b"1o:0x0122", replacement).decode()) is None
+
+
+@pytest.mark.parametrize("change", ["kind", "time", "critical", "hold", "slot", "fever", "duplicate"])
+def test_grid_projection_cannot_change_an_event_or_marker(change):
+    from holodori_decksim.chart_assets import _check_grid_projection
+    left = {"notes": [["long_start", 1]], "skills": [{"skill_slot_no": 1, "time": 2}], "fever": None}
+    right = {**left, "notes": [["long_start", 1], ["critical_flick", 1.5]]}
+    projected = copy.deepcopy(right)
+    if change == "kind": projected["notes"][1][0] = "critical_tap"
+    if change == "time": projected["notes"][1][1] = 1.6
+    if change == "critical": projected["notes"][1][0] = "flick"
+    if change == "hold": projected["notes"][0][1] = 1.1
+    if change == "slot": projected["skills"][0]["time"] = 1
+    if change == "fever": projected["fever"] = {"start": 1, "end": 2}
+    if change == "duplicate": projected["notes"].append(["critical_flick", 1.5])
+    with pytest.raises(ValueError, match="Double grid changed"):
+        _check_grid_projection(left, right, projected)
+
+
+def test_projected_chart_still_needs_exact_sus_categories():
+    raw = double_fixture().replace(b"NORMAL_NOTE_COUNT 1", b"NORMAL_NOTE_COUNT 0")
+    raw = raw.replace(b"FLICK_NOTE_COUNT 0", b"FLICK_NOTE_COUNT 1")
+    with pytest.raises(ValueError, match="parser tap count differs"):
+        project_fixture(raw)
