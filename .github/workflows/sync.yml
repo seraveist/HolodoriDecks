@@ -122,6 +122,7 @@ jobs:
     if: needs.route.outputs.master == 'true'
     permissions:
       contents: read
+      actions: read
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -137,6 +138,12 @@ jobs:
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
           python-version: '3.12'
+      - name: Check missed full collection
+        if: github.event.schedule == '37 0-22/2 * * *'
+        run: python scripts/pipeline.py catch-up
+        env:
+          SCHEDULE: ${{ github.event.schedule }}
+          GH_TOKEN: ${{ github.token }}
       - name: Verify upstream publication and plan synchronization
         id: plan
         env:
@@ -262,6 +269,13 @@ jobs:
           path: .local/chart-assets/catalog-observation.json
           key: chart-catalog-observation-v1-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: chart-catalog-observation-v1-${{ runner.os }}-
+      - name: Load prior verified observations without saving from read-only runs
+        if: needs.route.outputs.writing == 'false'
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: .local/chart-assets/catalog-observation.json
+          key: chart-catalog-observation-v1-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: chart-catalog-observation-v1-${{ runner.os }}-
       - name: Read durable catalogue floor
         run: python scripts/sync-state.py restore
         env:
@@ -271,6 +285,7 @@ jobs:
         id: sync
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          MASTER_BUILD_INPUTS: .local/verified-inputs
           EXPECTED_MASTER_PROOF: ${{ needs.preflight.outputs.publication_proof }}
           UPSTREAM_COMMIT: ${{ needs.preflight.outputs.upstream_commit }}
         run: |
@@ -289,6 +304,8 @@ jobs:
           print(f"upstream_commit={result.get('upstream_commit', '')}")
           PY
       - name: Rebuild locale, chart, and Runtime Exact derived data
+        env:
+          MASTER_BUILD_INPUTS: .local/verified-inputs
         if: steps.sync.outputs.changed == 'true'
         run: |
           node scripts/build-i18n.mjs
@@ -358,7 +375,6 @@ jobs:
             echo "has_diff=false" >> "$GITHUB_OUTPUT"
           fi
 
-          if ! grep -q '^has_diff=' "$GITHUB_OUTPUT"; then echo has_diff=false >> "$GITHUB_OUTPUT"; fi
       - name: Show dry-run summary
         if: steps.diff.outputs.has_diff == 'true' && inputs.dry_run == true
         run: |
@@ -405,7 +421,7 @@ jobs:
             echo "- master version: ${{ steps.sync.outputs.master_version || 'n/a' }}"
             echo "- auto-merge safe: ${{ steps.gate.outputs.safe || 'n/a' }}"
             echo "- validation candidate: ${{ steps.sync_commit.outputs.head_sha || 'not-needed' }}"
-            echo "- dry run: ${{ inputs.dry_run || false }}"
+            echo "- App writes: ${{ needs.route.outputs.writing }}"
           } >> "$GITHUB_STEP_SUMMARY"
           if [ "${{ steps.sync.outcome }}" = "success" ]; then
             python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
@@ -427,8 +443,20 @@ jobs:
           if type(row['catalogRevision']) is not int: raise ValueError('Invalid catalogue high-water mark')
           print('revision=' + str(row['catalogRevision']))
           PY
-    env:
-      MASTER_BUILD_INPUTS: .local/verified-inputs
+  observe_art:
+    needs: route
+    if: needs.route.outputs.portraits == 'true' && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Compare public illustration manifest without replacing files
+        run: python scripts/pipeline.py observe-art | tee -a "$GITHUB_STEP_SUMMARY"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PYTHONPATH: src
   portraits:
     needs:
       - plan_portraits
@@ -577,7 +605,6 @@ jobs:
             echo "has_diff=false" >> "$GITHUB_OUTPUT"
           fi
 
-          if ! grep -q '^has_diff=' "$GITHUB_OUTPUT"; then echo has_diff=false >> "$GITHUB_OUTPUT"; fi
       - name: Evaluate card-asset auto-merge safety
         id: gate
         run: |
@@ -672,9 +699,9 @@ jobs:
           sha: ${{ needs.sync.outputs.head_sha }}
       - name: Create repository-scoped writer
         id: app
-        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e
         with:
-          app-id: ${{ vars.ACTIONS_V2_APP_ID }}
+          client-id: ${{ vars.ACTIONS_V2_CLIENT_ID }}
           private-key: ${{ secrets.ACTIONS_V2_PRIVATE_KEY }}
           permission-administration: read
           permission-contents: write
@@ -734,9 +761,9 @@ jobs:
           sha: ${{ needs.portraits.outputs.head_sha }}
       - name: Create repository-scoped writer
         id: app
-        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e
         with:
-          app-id: ${{ vars.ACTIONS_V2_APP_ID }}
+          client-id: ${{ vars.ACTIONS_V2_CLIENT_ID }}
           private-key: ${{ secrets.ACTIONS_V2_PRIVATE_KEY }}
           permission-administration: read
           permission-contents: write
@@ -771,9 +798,9 @@ jobs:
           fetch-depth: 1
       - name: Create repository-scoped writer
         id: app
-        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e
         with:
-          app-id: ${{ vars.ACTIONS_V2_APP_ID }}
+          client-id: ${{ vars.ACTIONS_V2_CLIENT_ID }}
           private-key: ${{ secrets.ACTIONS_V2_PRIVATE_KEY }}
           permission-administration: read
           permission-contents: write

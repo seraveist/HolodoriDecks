@@ -1,4 +1,5 @@
 """Fail-closed checks for the four Actions workflows. No implicit defaults on writes."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -62,6 +63,12 @@ def inventory(root=ROOT):
             require(read(path), f"Missing local chart: {key}")
     require(len(paths) == index["exact_metadata_count"] and len(index["charts"]) == index["chart_count"]
             and len(runtime["charts"]) == runtime["runtimeExactCount"], "Inconsistent chart index")
+    # The one historical overlap lacks a parser version and source SHA. Pin the
+    # existing metadata bytes until a reviewed replacement supplies provenance.
+    legacy = base / "charts/m0049-EXPERT.json"
+    require("./charts/m0049-EXPERT.json" in paths and hashlib.sha256(legacy.read_bytes()).hexdigest()
+            == "a1ca679df7ad0b6dfa638ea2199bc0e4a4c7851a1ce546d4c33edfd7eabddf14",
+            "Review historical m0049 EXPERT provenance before replacement")
     print(f"Verified {18 + len(paths)} generated files")
 
 
@@ -70,6 +77,7 @@ def candidate(lane, head, base, *, git=cmd):
     require(git("git", "show", "-s", "--format=%P", head) == base, "Expected a single parent at pinned base")
     delta = git("git", "diff", "--raw", "--no-renames", "--no-abbrev", base, head)
     require(delta, "Empty candidate")
+    managed = {}
     for row in delta.splitlines():
         meta, path = row.split("\t")
         old, mode, _, _, change = meta.split()
@@ -80,6 +88,46 @@ def candidate(lane, head, base, *, git=cmd):
         else:
             allowed = re.fullmatch(r"assets/(?:(?:cards|characters)/[\w-]+\.webp|(?:character|card)-portrait-sync\.json)", path)
         require(allowed, f"Unexpected candidate path: {path}")
+        if lane == "portraits" and change == "M" and path.endswith(".webp"):
+            group = Path(path).parent.name
+            if group not in managed:
+                history = git("git", "show", f"{base}:assets/{group[:-1]}-portrait-sync.json")
+                managed[group] = json.loads(history)[group]
+            previous = managed[group].get(Path(path).stem)
+            require(isinstance(previous, dict) and re.fullmatch(r"[a-f0-9]{64}", previous.get("sha256", "")),
+                    "Never replace a manually retained portrait")
+
+
+def art_changes(records, manifest):
+    assets = manifest["assets"]
+    require(isinstance(assets, list) and assets, "Invalid public art manifest")
+    index = {row["cardId"]: row.get("illustration") for row in assets}
+    require(len(index) == len(assets), "Duplicate card ID in public art manifest")
+    differences = []
+    for key, record in records.items():
+        if record.get("source_type") != "public-card-art-snapshot":
+            continue
+        item = index.get(key) or {}
+        if (item.get("localPath") != f"/game/illustrations/{key}.webp"
+                or not re.fullmatch(r"[a-f0-9]{64}", str(item.get("sha256")))
+                or item["sha256"] != record["source_sha256"]):
+            differences.append(key)
+    return differences
+
+
+def observe_art():
+    from holodori_decksim.public_card_art import (resolve_public_art_commit, public_art_manifest_url,
+                                                 _request_bytes)
+    records = json.loads((ROOT / "assets/card-portrait-sync.json").read_bytes())["cards"]
+    commit = resolve_public_art_commit()
+    content = _request_bytes(public_art_manifest_url(commit), accept="application/json")
+    changes = art_changes(records, json.loads(content))
+    print(f"Public art manifest {commit} SHA-256 {hashlib.sha256(content).hexdigest()}")
+    if changes:
+        print("::warning::Review upstream art changes (no replacements): " + ", ".join(changes))
+    else:
+        print("No public portrait changes detected")
+
 
 
 def verify_pages():
@@ -129,9 +177,15 @@ def summary(needs, selected, writing):
             if not boolean(outputs["safe"]):
                 failures.append(f"{lane}: safety review required")
             if not writing:
-                print(f"::warning::{lane} candidate verified, shadow mode. No PR or merge performed.")
+                head = outputs["head_sha"]
+                require(re.fullmatch(SHA, head) and re.fullmatch("[1-9][0-9]*", outputs["bundle_id"]),
+                        "Missing candidate identity")
+                print(f"::warning::{lane} verified only. Candidate {head}, artifact {outputs['bundle_id']}. "
+                      "Read-only mode. No PR or merge performed.")
             else:
-                print(f"{lane}: {publish['outputs']['decision']}")
+                decision = publish["outputs"]["decision"]
+                require(decision == "review" or re.fullmatch("merged-" + SHA, decision), "Unknown publication result")
+                print(f"{lane}: {decision}")
         else:
             print(f"{lane}: no changes")
         if lane == "portraits":
@@ -142,24 +196,57 @@ def summary(needs, selected, writing):
                         failures.append(f"{key}: {outputs[key]}")
                     else:
                         print(f"::warning::{key}: {outputs[key]}")
+    if writing and "master" in selected and needs["sync"]["result"] == "success":
+        require(needs["record_catalog"]["result"] == "success", "Catalogue floor not recorded")
     require(not failures, ", ".join(failures))
 
 
+def collection_ages(get=api, now=None):
+    # A main push runs the same collectors and bootstraps the first scheduled interval.
+    # Dry-run dispatches and jobs that never completed cannot advance freshness.
+    now = now or datetime.now(timezone.utc)
+    runs = get("actions/workflows/sync.yml/runs?branch=main&per_page=60")["workflow_runs"]
+    ages = {}
+    for run in runs:
+        if run["event"] not in ("schedule", "push"):
+            continue
+        age = (now - datetime.fromisoformat(run["created_at"].replace("Z", "+00:00"))).total_seconds()
+        if age > 24 * 3600:
+            break
+        jobs = get(f"actions/runs/{run['id']}/jobs?per_page=100")["jobs"]
+        passed = {j["name"] for j in jobs if j["conclusion"] == "success"}
+        if any(j["name"] == "report_hold" and j["conclusion"] != "skipped" for j in jobs):
+            passed.discard("preflight")
+        for key in ("preflight", "sync", "portraits"):
+            if key in passed:
+                ages.setdefault(key, age)
+        if any(j["name"] == "sync" and j["status"] in ("queued","in_progress")
+               for j in jobs) and age < 3600:
+            ages.setdefault("collecting", age)
+        if any(j["name"] == "sync" and j["conclusion"] in ("failure", "cancelled") for j in jobs):
+            ages.setdefault("failed", age)
+        if {"preflight", "sync", "portraits"} <= ages.keys():
+            break
+    return ages
+
+
 def freshness():
-    now = datetime.now(timezone.utc)
-    runs = api("actions/workflows/sync.yml/runs?branch=main&event=schedule&per_page=60")["workflow_runs"]
-    for job, hours in (("preflight", 6), ("sync", 18), ("portraits", 24)):
-        for run in runs:
-            age = (now - datetime.fromisoformat(run["created_at"].replace("Z", "+00:00"))).total_seconds()
-            if age > hours * 3600:
-                break
-            if any(j["name"] == job and j["conclusion"] == "success"
-                   for j in api(f"actions/runs/{run['id']}/jobs?per_page=100")["jobs"]):
-                print(f"Latest successful {job}: {run['html_url']}")
-                break
-        else:
-            raise ValueError(f"No successful {job} observed")
-        require(age <= hours * 3600, f"Stale {job} (>{hours}h)")
+    ages = collection_ages()
+    print("Seconds since successful collection", ages)
+    stale = [job for job, hours in (("preflight", 6), ("sync", 18), ("portraits", 24))
+             if ages.get(job, float("inf")) > hours * 3600]
+    require(not stale, f"No recent successful collection for {stale}")
+
+
+def catch_up():
+    if ENV.get("SCHEDULE") != "37 0-22/2 * * *":
+        return
+    ages = collection_ages()
+    if ("collecting" not in ages and ages.get("sync", float("inf")) > 18 * 3600
+            and ages.get("failed", float("inf")) >= 6 * 3600):
+        print("Full catalogue overdue. Promoting this poll to a full collection.")
+        with open(ENV["GITHUB_ENV"], "a") as out:
+            print("OVERDUE_CATALOG=true", file=out)
 
 
 if __name__ == "__main__":
@@ -171,4 +258,4 @@ if __name__ == "__main__":
     elif action == "candidate":
         candidate(ENV["LANE"], ENV["EXPECTED_HEAD"], ENV["GITHUB_SHA"])
     else:
-        {"inventory": inventory, "pages": verify_pages, "current": current, "freshness": freshness}[action]()
+        {"observe-art": observe_art, "inventory": inventory, "pages": verify_pages, "current": current, "freshness": freshness, "catch-up": catch_up}[action]()

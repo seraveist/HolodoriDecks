@@ -159,6 +159,14 @@ jobs:
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
         with:
           node-version: 24
+      - name: Confirm current version release without publishing
+        run: |
+          tag="v$(tr -d '[:space:]' < VERSION)"
+          python scripts/check-release-state.py --tag "$tag" | tee "$RUNNER_TEMP/release-state"
+          grep -Fxq 'release_exists=true' "$RUNNER_TEMP/release-state"
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
       - name: Observe production
         run: |-
           python scripts/ensure-pages-deployment.py

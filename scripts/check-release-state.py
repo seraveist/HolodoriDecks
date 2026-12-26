@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Treat only HTTP 404 as absent; network/auth errors must stop publication."""
 import argparse
+import json
 import os
 import re
 import subprocess
@@ -25,6 +26,18 @@ def main():
     prefix = f'repos/{args.repo}'
     rows = {'tag_exists': exists(f'{prefix}/git/ref/tags/{args.tag}'),
             'release_exists': exists(f'{prefix}/releases/tags/{args.tag}')}
+    if rows['release_exists']:
+        release = json.loads(subprocess.check_output(
+            ['gh', 'api', f'{prefix}/releases/tags/{args.tag}'], text=True))
+        if (not rows['tag_exists'] or release['tag_name'] != args.tag or release['draft'] is not False
+                or release['prerelease'] is not False or not release.get('published_at')):
+            raise ValueError('Conflicting or incomplete version release')
+    else:
+        # Draft releases are not reliably discoverable using the public tag endpoint.
+        drafts = json.loads(subprocess.check_output(
+            ['gh', 'api', '--paginate', '--slurp', f'{prefix}/releases?per_page=100'], text=True))
+        if any(release.get('tag_name') == args.tag for page in drafts for release in page):
+            raise ValueError('Release exists but is unavailable by tag')
     lines = '\n'.join(f'{key}={str(value).lower()}' for key, value in rows.items()) + '\n'
     print(lines, end='')
     if output := os.environ.get('GITHUB_OUTPUT'):

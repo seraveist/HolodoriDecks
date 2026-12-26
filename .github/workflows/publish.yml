@@ -26,12 +26,17 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 1
+      - name: Require the current full SHA for manual recovery
+        if: github.event_name == 'workflow_dispatch'
+        run: test "$REQUESTED" = "$GITHUB_SHA"
+        env:
+          REQUESTED: ${{ inputs.target }}
       - id: plan
         name: Observe live revision and previous deployments
         run: python scripts/ensure-pages-deployment.py --publish
         env:
           GH_TOKEN: ${{ github.token }}
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.target == github.sha)
+    if: github.ref == 'refs/heads/main'
     permissions:
       contents: read
       deployments: read
@@ -58,7 +63,9 @@ jobs:
       - name: Build and validate Pages artifact
         env:
           CARD_ASSET_REVISION: ${{ github.sha }}
-        run: python scripts/build-pages-artifact.py --revision "$CARD_ASSET_REVISION"
+        run: |
+          python scripts/pipeline.py inventory
+          python scripts/build-pages-artifact.py --revision "$CARD_ASSET_REVISION"
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9
         with:
           name: ${{ env.PAGES_ARTIFACT }}

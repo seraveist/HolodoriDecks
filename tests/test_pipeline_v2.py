@@ -89,6 +89,7 @@ def test_strict_policy_is_mandatory(field):
 @pytest.mark.parametrize("stage", ["validate_master","sync","publish_master"])
 def test_unverified_results_fail_closed(state,stage):
     needs = {k:{"result":"success","outputs":{}} for k in ("preflight","sync","validate_master","publish_master")}
+    needs["record_catalog"] = {"result": "success"}
     needs["preflight"]["outputs"] = {"publication_status":"ready"}
     needs["sync"]["outputs"] = {"has_diff":"true","safe":"true"}
     needs["publish_master"]["outputs"] = {"decision":"review"}
@@ -109,3 +110,75 @@ def test_candidate_paths():
     pipeline.candidate("master", head, base, git=run)
     with pytest.raises(ValueError):pipeline.candidate("portraits", head, base, git=run)
     with pytest.raises(ValueError):pipeline.candidate("master", head, "c"*40, git=run)
+
+
+def test_freshness_accepts_real_bootstrap_and_excludes_deferred_and_manual():
+    runs = [{"id": i, "event": event, "created_at": f"2026-12-26T0{6-i}:00:00Z"}
+            for i,event in enumerate(("workflow_dispatch","schedule","push"))]
+    def get(path):
+        if "workflows" in path:
+            return {"workflow_runs": runs}
+        if "/1/" in path:
+            return {"jobs": [{"name":"preflight","conclusion":"success"},
+                              {"name":"report_hold","conclusion":"failure"}]}
+        assert "/2/" in path
+        return {"jobs":[{"name":key,"conclusion":"success","status":"completed"}
+                        for key in ("sync","portraits","preflight")]}
+    now = pipeline.datetime.fromisoformat("2026-12-26T06:00:00+00:00")
+    assert pipeline.collection_ages(get, now) == {"sync":7200,"portraits":7200,"preflight":7200}
+
+
+@pytest.mark.parametrize("age,active,failed,expected", [
+    (12,False,False,False), (19,False,False,True), (19,True,False,False), (22,False,True,False)])
+def test_overdue_catalogue_respects_running_job_and_failure_cooldown(monkeypatch,tmp_path,age,active,failed,expected):
+    data = {"sync":age*3600}
+    if active: data["collecting"] = 60
+    if failed: data["failed"] = 60
+    monkeypatch.setattr(pipeline,"collection_ages",lambda:data)
+    monkeypatch.setenv("SCHEDULE","37 0-22/2 * * *")
+    marker = tmp_path / "out"
+    monkeypatch.setenv("GITHUB_ENV",str(marker))
+    pipeline.catch_up()
+    assert marker.exists() == expected
+
+
+@pytest.mark.parametrize("group,identifier", [("cards","card-001"), ("characters","chr-001")])
+def test_preserve_unmanaged_portraits(group, identifier):
+    import json
+    base = "b"*40
+    records = {}
+    def git(*args):
+        if args[1] == "diff":
+            return f":100644 100644 old new M\tassets/{group}/{identifier}.webp"
+        if "-s" in args:
+            return base
+        assert args[-1] == f"{base}:assets/{group[:-1]}-portrait-sync.json"
+        return json.dumps({group: records})
+    with pytest.raises(ValueError,match="manually retained"):
+        pipeline.candidate("portraits","a"*40,base,git=git)
+    records[identifier] = {"sha256": "a"*64}
+    pipeline.candidate("portraits","a"*40,base,git=git)
+
+
+def test_manifest_observer_does_not_replace_or_ignore_duplicates():
+    records = {"card-x": {"source_type": "public-card-art-snapshot", "source_sha256": "a"*64}}
+    item = {"sha256": "a"*64, "localPath": "/game/illustrations/card-x.webp"}
+    row = {"cardId": "card-x", "illustration": item}
+    assert pipeline.art_changes(records, {"assets":[row]}) == []
+    item["sha256"] = "b"*64
+    assert pipeline.art_changes(records, {"assets":[row]}) == ["card-x"]
+    assert records["card-x"]["source_sha256"] == "a"*64
+    with pytest.raises(ValueError):
+        pipeline.art_changes(records, {"assets":[row,row]})
+
+
+def test_shadow_summary_requires_evidence(capsys):
+    needs = {k:{"result":"success","outputs":{}} for k in ("preflight","sync","validate_master")}
+    needs["publish_master"] = {"result":"skipped"}
+    needs["preflight"]["outputs"] = {"publication_status":"ready"}
+    out = needs["sync"]["outputs"] = {"has_diff":"true","safe":"true","head_sha":"a"*40,"bundle_id":"1"}
+    pipeline.summary(needs, ["master"], False)
+    assert "No PR or merge performed" in capsys.readouterr().out
+    out["bundle_id"] = ""
+    with pytest.raises(ValueError):
+        pipeline.summary(needs, ["master"], False)
