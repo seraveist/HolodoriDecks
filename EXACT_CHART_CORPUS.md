@@ -118,7 +118,7 @@ runtime.currentMasterChartCount   == chart-index.chart_count
 
 Every runtime entry is also rechecked against its current Master chart.
 
-`.github/workflows/sync-master-data.yml` rebuilds the Runtime Exact index whenever upstream Master data changes. If the pinned source no longer matches some new/changed charts, those entries are omitted and the application uses Master fallback for them.
+`.github/workflows/sync.yml` rebuilds the Runtime Exact index whenever upstream Master data changes. If the pinned source no longer matches some new/changed charts, those entries are omitted and the application uses Master fallback for them.
 
 ## m0049 parser parity
 

@@ -42,7 +42,8 @@ def main():
     current = json.loads(Path("data/upstream.json").read_text())
     report = {"retained_commit": current.get("commit")}
     try:
-        result = plan(current, lightweight=os.environ.get("SCHEDULE") == "37 0-22/2 * * *")
+        result = plan(current, lightweight=(os.environ.get("SCHEDULE") == "37 0-22/2 * * *"
+                                            and os.getenv("OVERDUE_CATALOG") != "true"))
         report.update(result)
     except (ValueError, OSError, KeyError, TypeError, sqlite3.Error, tarfile.TarError) as error:
         report.update(status="blocked", error=str(error))

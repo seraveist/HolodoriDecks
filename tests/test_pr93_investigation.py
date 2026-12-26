@@ -73,7 +73,7 @@ def test_trace_preserves_pinned_metadata_and_identifies_endpoint_markers(directi
 
 
 def test_investigation_workflow_has_no_write_permissions_or_source_uploads():
-    file = Path(__file__).resolve().parents[1] / ".github/workflows/check-chart-integrity.yml"
+    file = Path(__file__).resolve().parents[1] / ".github/workflows/health.yml"
     workflow = yaml.safe_load(file.read_text())
     assert workflow["permissions"] == {"contents": "read"}
     job = workflow["jobs"]["investigate"]

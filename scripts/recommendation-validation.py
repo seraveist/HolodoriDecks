@@ -28,10 +28,9 @@ PROOF_FILE = "recommendation-validation.json"
 PROOF_FILES = {SUITE: PROOF_FILE, HISTORICAL_SUITE: "historical-validation.json"}
 WORKFLOWS = {
     ".github/workflows/validate.yml",
-    ".github/workflows/pages.yml",
+    ".github/workflows/publish.yml",
     # validate.yml is also called on the exact generated candidate by Master sync.
-    ".github/workflows/sync-master-data.yml",
-    ".github/workflows/sync-card-assets.yml",
+    ".github/workflows/sync.yml",
 }
 PORTRAITS = re.compile(r"assets/(?:cards|characters)/[^/]+\.webp\Z")
 PROVENANCE = {"assets/card-portrait-sync.json", "assets/character-portrait-sync.json"}
@@ -148,7 +147,7 @@ def find_proof(current: dict, *, api=None) -> dict:
                 or run.get("repository", {}).get("full_name") != repository
                 or run.get("head_repository", {}).get("full_name") != repository):
                 continue
-            if current["suite"] == HISTORICAL_SUITE and run["path"] == ".github/workflows/pages.yml":
+            if current["suite"] == HISTORICAL_SUITE and run["path"] == ".github/workflows/publish.yml":
                 continue  # Pages only certifies the recommendation inventory suite.
             # Read only a bounded JSON member; never extract an artifact to disk.
             proof = read_proof(api(f"{prefix}/actions/artifacts/{int(artifact['id'])}/zip", raw=True), current["suite"])

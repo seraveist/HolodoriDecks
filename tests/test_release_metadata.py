@@ -68,14 +68,15 @@ def test_local_test_matches_v1_preset_and_release_flow() -> None:
     assert "멤버 프리셋을 예를 들어 `멤버 4`에 지정해도" in local_test
     assert "m0049 / EXPERT" in local_test
     assert "VERSION" in local_test
-    assert "release.yml" in local_test
+    assert "publish.yml" in local_test
     assert "Unit Score Engine v0.4-potential" not in local_test
 
 
 def test_release_workflow_uses_deployed_commit_and_version_file() -> None:
-    workflow = _read(".github/workflows/release.yml")
-    assert 'workflows: ["Deploy GitHub Pages"]' in workflow
-    assert "workflow_run.head_sha" in workflow
+    workflow = _read(".github/workflows/publish.yml")
+    assert "needs: smoke" in workflow
+    assert "needs.smoke.result == 'success'" in workflow
+    assert "github.sha" in workflow and "workflow_run" not in workflow
     assert "VERSION" in workflow
     assert "gh release create" in workflow
 

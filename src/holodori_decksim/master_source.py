@@ -281,6 +281,52 @@ class AndroidMaster:
                         if item not in columns[reference]:
                             raise ValueError(f"Dangling Master reference: {path}.{field.name}={item!r} -> {reference}")
 
+    def export_build_inputs(self, root: Path) -> None:
+        """Hand only checked bytes to Node. Keep the source outside public artifacts."""
+        languages = (
+            "LangCard",
+            "LangCharacter",
+            "LangCharacterGrouping",
+            "LangCondition",
+            "LangGeneratedLiveActiveSkillEffect",
+            "LangGeneratedLiveActiveSkillLevel",
+            "LangGeneratedLiveLeaderSkill",
+            "LangGeneratedLivePassiveSkillEffect",
+            "LangGeneratedLivePassiveSkillLevel",
+            "LangGeneratedLiveSkillEffectTarget",
+            "LangGeneratedLiveSkillTrigger",
+            "LangGeneratedLiveSpecialSkillLevel",
+            "LangGeneratedSkillTreeConnectEffect",
+            "LangGeneratedSkillTreeEffect",
+            "LangGeneratedSkillTreeEffectPassiveTrigger",
+            "LangGeneratedSkillTreeEffectTarget",
+            "LangItem",
+            "LangMusic",
+            "LangSkillTreeEffect",
+            "LangSkillTreePoint",
+        )
+        names = [f"{table}_{suffix}.json" for table in languages for suffix in ("Eng", "Jpn", "Kor")]
+        names.extend(["Card.json", "LiveCombo.json", "LiveNote.json",
+                      "MusicDifficulty.json", "MusicDifficultyChart.json"])
+        files = {"manifest.json": json.dumps(self.manifest).encode()}
+        for name in names:
+            path = source_path(name)
+            _, expected = self.table(name)
+            raw = (self._mirror_files[path] if self._mirror_files is not None
+                   else read_source(DATABASE_REPOSITORY, self.commit, path))
+            if hashlib.sha256(raw).hexdigest() != expected:
+                raise ValueError(f"Build input changed during validation: {name}")
+            files[path] = raw
+        base = root / self.commit
+        base.mkdir(parents=True, exist_ok=True)
+        hashes = {}
+        for path, raw in files.items():
+            target = base / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(raw)
+            hashes[path] = hashlib.sha256(raw).hexdigest()
+        (base / "hashes.json").write_text(json.dumps(hashes, sort_keys=True), encoding="utf-8")
+
     def table(self, filename: str) -> tuple[str, str]:
         path = source_path(filename)
         if path not in self.files:

@@ -99,6 +99,9 @@ def _resolve_snapshot(force: bool = False, *, pinned: bool = False, commit: str 
             or pinned_meta.get("fileHashes") != file_hashes):
         raise ValueError("Pinned Master inputs differ from the committed mirror receipt")
 
+    if target := os.environ.get("MASTER_BUILD_INPUTS"):
+        master.export_build_inputs(Path(target))
+
     previous_manifest = _read_json_file(GENERATED_DIR / "manifest.json", {}) or {}
     previous_upstream = _read_json_file(UPSTREAM_META_FILE, {}) or {}
     changed_refs: list[str] = []

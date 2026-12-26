@@ -117,6 +117,15 @@ try {
   assert.equal(requests, beforeMissingDigest);
 
   const runtimeFetch = globalThis.fetch;
+  for (const [status, expected] of [[503, 2], [429, 2], [403, 1], [200, 1]]) {
+    let tries = 0;
+    globalThis.fetch = async (...args) => ++tries === 1
+      ? new Response(null, { status, headers: { "retry-after": "0" } }) : runtimeFetch(...args);
+    const result = await loadSelectedChart(resources, "mtest", "EXPERT");
+    assert.equal(tries, expected);
+    assert.equal(Boolean(result?.metadata), expected === 2);
+  }
+  globalThis.fetch = runtimeFetch;
   const localResources = {
     ...resources,
     chartsByKey: new Map([["mtest:EXPERT", { ...chartEntry, metadataPath: "./charts/mtest-EXPERT.json" }]]),

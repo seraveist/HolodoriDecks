@@ -133,6 +133,10 @@ const retry = createChartResourcesLoader({}, async () => { if (++failures === 1)
 await assert.rejects(retry(), /offline/);
 assert.equal(await retry(), resource);
 let misses = 0;
+let runtimeMisses = 0;
+const retryRuntime = createChartResourcesLoader({}, async () => ++runtimeMisses === 1 ? { ...resource, runtimeIndex: null } : resource);
+await retryRuntime();
+assert.equal(await retryRuntime(), resource);
 const retryEmpty = createChartResourcesLoader({}, async () => ++misses === 1 ? { index: { chart_count: 0 } } : resource);
 await retryEmpty();
 assert.equal(await retryEmpty(), resource);

@@ -88,39 +88,23 @@ automatic merge for validated, non-anomalous updates
 GitHub Pages deployment
 ```
 
-Validated, non-anomalous updates are automatically merged. The validation workflow is called directly with the generated commit SHA, so bot-created PR workflow approval is not required for this path. GitHub may still show a separate approval-required PR run for GITHUB_TOKEN-created PRs; this is not the validation dependency. Removing that platform-generated approval prompt requires separately configured GitHub App credentials, not skipped validation or broader GITHUB_TOKEN permissions. The shared `scripts/sync-pr.py` checks the validated PR head and its original main parent again before merging. If main advanced, the candidate must be regenerated and validated; the merge is rejected even if that candidate passed CI earlier. Anomalous updates remain open for manual review.
+The two collection lanes in `sync.yml` transfer immutable bundles by artifact ID to read-only validation. See [V2 activation and recovery](ACTIONS.md).
 
-After a Master merge, the workflow reconciles Pages with current `main` and dispatches portrait collection independently if the candidate has missing images. Lightweight and full no-change runs also check the actual live revision and request Pages when the revision differs and no deployment for `main` is active.
+Only a push to main or an explicitly targeted recovery enters publication. Polling never dispatches a deployment.
 
 ## Workflow
 
-`.github/workflows/sync-master-data.yml` schedules full Master and official catalogue checks at **00:15 and 12:15 KST**. It additionally validates the latest release every two hours at **:37** and runs full validation when its resolved Master SHA changes. Manual invocation runs the full sync path.
+`.github/workflows/sync.yml` schedules full Master and official catalogue checks at **00:15 and 12:15 KST**. It additionally validates the latest release every two hours at **:37** and runs full validation when its resolved Master SHA changes. Manual invocation runs the full sync path.
 
 Manual inputs:
 
 - `force`: rebuild the currently resolved snapshot even if source references are unchanged.
 - `dry_run`: normalize the selected ref and, when there is a generated diff, run the full reusable validation (including source and public browser checks). The exact candidate is transferred as a short-lived Git bundle artifact, not pushed to a branch. No PR, merge, or deployment is performed.
-- `auto_merge` (default `true`): call full validation, merge a safe update, and ensure Pages deployment. Set `false` to leave a generated PR for manual handling.
+- `auto_merge` defaults to false for manual runs. Require active mode, an eligible candidate and a verified PR before attempting a merge.
 
 Dry runs check out the selected workflow ref so a fix branch can be tested before merge. Publishing runs always generate updates from current `main`.
 
-The automation branch is fixed as:
-
-```text
-automation/master-data-sync
-```
-
-If a sync PR is already open, the branch is regenerated from the current `main` and the existing PR is refreshed instead of opening duplicates.
-
-### Repository permission for automatic PR creation
-
-GitHub has a repository-level switch separate from workflow YAML permissions. For fully automatic PR creation, enable:
-
-**Settings → Actions → General → Workflow permissions → Allow GitHub Actions to create and approve pull requests**
-
-The workflow requests repository-scoped `contents: write`, `pull-requests: write`, `statuses: write`, and `actions: write` permissions. Reusable validation reads candidate contents and successful proofs; only its final gate writes the candidate's validation status. It does not publish or merge PRs. Missing proof or API access falls back to the actual checks. See [CI execution and reuse](LOCAL_TEST.md#13-ci-실행과-무거운-검사-재사용) for the input rules and full-validation option.
-
-If this repository switch is disabled, PR creation fails. The generated branch remains available, but automatic merge and publication do not proceed. Enable the switch and rerun synchronization to resume the normal path.
+The App writer uses immutable branches per lane and candidate. A moving main invalidates the candidate. The next scheduled or manual collection replans from the new main.
 
 ## Core normalization
 
@@ -257,11 +241,11 @@ Ubuntu preflight checks manifest/report schema, completion, master version, app 
 
 `LiveSkillEffectTarget` is included in `master_refs.targets`. Production scoring and support audits use these definitions through `js/skill-target.js`; ID parsing remains only for archived snapshots without this table. Scoring support audits cover selectable 4/5-star cards. All source cards remain available for data/board relationships.
 
-Only the final common CI gate records `validate=success` on a generated candidate SHA. Both Master and image publication depend on that reusable workflow. The merge helper verifies the PR head and current main parent but never manufactures a validation result.
+Only the PR gate issues the required validate check. Candidate runs have distinct names and cannot replace the required PR result.
 
-`ensure-pages-deployment.py` checks the live SHA and Pages/release runs. Failed post-deploy smoke or release jobs are rerun without rebuilding healthy site bytes. A missing release trigger gets a five-minute delivery grace period, then the successful smoke job is rerun to retrigger the existing release workflow. A successful release check may retain an existing version tag; it does not move old tags.
+Pages admission is read-only. Unknown observations, in-flight writes and unconfirmed failures block another submission. Recheck the precise current SHA and resume from the last confirmed stage.
 
-`check-chart-integrity.yml` runs manually and on parser/input-contract PR changes. It calls the production collector in diagnostic mode, reparses every committed chart and uploads only its report. Generated data and catalogue observation state are not changed. Source failures, retained Runtime Exact fallback, normal Master fallback and local Exact regressions are reported separately. Earlier PR93 parser research remains a standalone historical tool.
+`health.yml` runs manually and on parser/input-contract PR changes. It calls the production collector in diagnostic mode, reparses every committed chart and uploads only its report. Generated data and catalogue observation state are not changed. Source failures, retained Runtime Exact fallback, normal Master fallback and local Exact regressions are reported separately. Earlier PR93 parser research remains a standalone historical tool.
 
 ## Upstream publication repair and handoff (v1.3.3)
 

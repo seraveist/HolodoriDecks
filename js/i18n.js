@@ -6,21 +6,6 @@ const SUPPORTED = new Set(["ko", "en", "ja"]);
 const HTML_LANG = Object.freeze({ ko: "ko", en: "en", ja: "ja" });
 const NUMBER_LOCALE = Object.freeze({ ko: "ko-KR", en: "en-US", ja: "ja-JP" });
 const numberFormatters = new Map();
-const SUFFIX = Object.freeze({ ko: "Kor", en: "Eng", ja: "Jpn" });
-const LANGUAGE_FILES = Object.freeze([
-  "LangCard",
-  "LangCharacter",
-  "LangMusic",
-  "LangGeneratedLiveLeaderSkill",
-  "LangGeneratedLiveActiveSkillLevel",
-  "LangGeneratedLiveActiveSkillEffect",
-  "LangGeneratedLivePassiveSkillLevel",
-  "LangGeneratedLivePassiveSkillEffect",
-  "LangGeneratedLiveSpecialSkillLevel",
-  "LangGeneratedLiveSkillTrigger",
-  "LangGeneratedLiveSkillEffectTarget",
-]);
-
 const UI = Object.freeze({
   ko: {
     "app.title": "홀로라이브 드림스 편성 시뮬레이터 | Holodori DeckSim",
@@ -720,59 +705,29 @@ export function localeCompare(left, right) {
   return String(left ?? "").localeCompare(String(right ?? ""), NUMBER_LOCALE[currentLocale] ?? "ko-KR");
 }
 
-function rawUrl(repository, commit, fileName) {
-  return `https://raw.githubusercontent.com/${repository}/${commit}/${fileName}`;
-}
-
-async function fetchJson(url, cache = "no-store") {
-  const response = await fetch(url, { cache });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  return response.json();
-}
-
-async function fetchText(url) {
-  const response = await fetch(url, { cache: "no-store" });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  return response.text();
-}
-
-function flattenRows(rows, target) {
-  if (!Array.isArray(rows)) return;
-  for (const row of rows) {
-    const id = String(row?.id ?? row?.data?.id ?? "").trim();
-    const text = row?.data?.text;
-    if (id && typeof text === "string" && text.trim()) target[id] = text;
-  }
-}
-
-async function loadRemotePack(manifest, locale) {
-  const config = manifest?.locales?.[locale];
-  if (!config?.repository || !config?.commit) return {};
-  const suffix = config.suffix || SUFFIX[locale];
-  const version = (await fetchText(rawUrl(config.repository, config.commit, "version.txt"))).trim();
-  if (version !== String(manifest.master_version ?? "").trim()) {
-    throw new Error(`locale master version mismatch (${locale})`);
-  }
-  const rows = await Promise.all(LANGUAGE_FILES.map((base) => (
-    fetchJson(rawUrl(config.repository, config.commit, `${base}_${suffix}.json`))
-  )));
-  const pack = {};
-  rows.forEach((items) => flattenRows(items, pack));
-  return pack;
-}
-
 async function loadPack(manifest, locale) {
   const localUrl = new URL(`../data/generated/i18n/${locale}.json`, import.meta.url);
   const request = dataAssetRequest(localUrl, manifest);
-  try {
-    return await fetchJson(request.url, request.cache);
-  } catch (error) {
-    if (locale === "ko") {
-      console.info("[i18n] local Korean pack unavailable; using embedded Korean data.", error);
-      return {};
+  const digest = /\.([a-f0-9]{64})\.json$/.exec(request.url.pathname)?.[1];
+  for (let attempt = 0; attempt < 2; attempt++) {
+    let response;
+    try {
+      response = await fetch(request.url, { cache: attempt ? "reload" : request.cache });
+    } catch (error) {
+      if (!attempt && error?.name !== "AbortError") continue;
+      throw error;
     }
-    console.warn(`[i18n] local ${locale} pack unavailable; loading pinned upstream fallback.`, error);
-    return loadRemotePack(manifest, locale);
+    if (!response.ok) {
+      if (!attempt && [502, 503, 504].includes(response.status) && !response.headers.has("retry-after")) continue;
+      throw new Error(`locale ${locale} HTTP ${response.status}`);
+    }
+    const bytes = await response.arrayBuffer();
+    if (digest) {
+      const hash = await crypto.subtle.digest("SHA-256", bytes);
+      const actual = Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2,"0")).join("");
+      if (actual !== digest) throw new Error("locale digest mismatch");
+    }
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
   }
 }
 
@@ -783,6 +738,13 @@ export async function initI18n(manifest) {
     languagePack = Object.freeze(await loadPack(manifest, currentLocale));
   } catch (error) {
     console.error(`[i18n] failed to load ${currentLocale}; falling back to Korean display data.`, error);
+    if (currentLocale !== DEFAULT_LOCALE) {
+      const notice = document.createElement("p");
+      notice.setAttribute("role", "status");
+      notice.textContent = currentLocale === "ja" ? "翻訳を取得できなかったため、韓国語で表示しています。"
+        : "Translation unavailable. Showing Korean text.";
+      document.body.prepend(notice);
+    }
     currentLocale = DEFAULT_LOCALE;
     languagePack = Object.freeze({});
   }

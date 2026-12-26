@@ -1,0 +1,250 @@
+name: Publish Pages and release
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Exact current main SHA for explicit recovery
+        type: string
+        required: true
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  admit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Require the current full SHA for manual recovery
+        if: github.event_name == 'workflow_dispatch'
+        run: test "$REQUESTED" = "$GITHUB_SHA"
+        env:
+          REQUESTED: ${{ inputs.target }}
+      - name: Confirm the merged PR and automation tree
+        run: python scripts/pipeline.py delivery
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - id: plan
+        name: Observe live revision and previous deployments
+        run: python scripts/ensure-pages-deployment.py --publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      deployments: read
+      pull-requests: read
+    outputs:
+      decision: ${{ steps.plan.outputs.decision }}
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: 24
+      - name: Install public build tooling
+        run: python -m pip install --disable-pip-version-check --retries 5 --timeout 30 -e '.[public-build,music-search]'
+      - name: Build and validate Pages artifact
+        env:
+          CARD_ASSET_REVISION: ${{ github.sha }}
+        run: |
+          python scripts/pipeline.py inventory
+          python scripts/build-pages-artifact.py --revision "$CARD_ASSET_REVISION"
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9
+        with:
+          name: ${{ env.PAGES_ARTIFACT }}
+          path: _site
+          include-hidden-files: true
+        id: upload
+    needs: admit
+    if: needs.admit.outputs.decision == 'deploy'
+    env:
+      PAGES_ARTIFACT: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
+    outputs:
+      name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
+      artifact_id: ${{ steps.upload.outputs.artifact_id }}
+  deploy:
+    needs: build
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+      actions: read
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PAGES_ARTIFACT: ${{ needs.build.outputs.name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d
+      - name: Check receipt, attempt and live main
+        run: python scripts/pipeline.py pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ needs.build.outputs.artifact_id }}
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346
+        with:
+          artifact_name: ${{ env.PAGES_ARTIFACT }}
+  smoke:
+    needs:
+      - admit
+      - deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: 24
+      - name: Check target before observing the service
+        run: python scripts/pipeline.py current
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Verify holosims.net deployment
+        env:
+          PRODUCTION_URL: https://holosims.net/
+          DEPLOYMENT_SHA: ${{ github.sha }}
+        run: |
+          node scripts/test-production-smoke.mjs
+          node scripts/test-production-exact.mjs
+      - name: Summary
+        run: echo "Production smoke passed for ${{ github.sha }} at https://holosims.net/." >> "$GITHUB_STEP_SUMMARY"
+      - name: Require the same main after smoke
+        run: python scripts/pipeline.py current
+        env:
+          GH_TOKEN: ${{ github.token }}
+    if: always() && !cancelled() && needs.admit.result == 'success' && ((needs.admit.outputs.decision == 'deploy' && needs.deploy.result == 'success') || (contains(fromJSON('["verify","propagating"]'), needs.admit.outputs.decision) && needs.deploy.result == 'skipped'))
+  release:
+    if: always() && !cancelled() && needs.smoke.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - name: Reject superseded deployment
+        run: python scripts/pipeline.py current
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: 24
+      - name: Validate release metadata
+        id: meta
+        run: |
+          node scripts/check-version.mjs
+          version="$(tr -d '\r\n[:space:]' < VERSION)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+      - name: Check existing tag and release
+        id: existing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: python scripts/check-release-state.py --tag "$TAG"
+      - name: Identify the commit behind an existing release tag
+        id: tag_target
+        if: steps.existing.outputs.tag_exists == 'true'
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          TARGET_SHA: ${{ github.sha }}
+          RELEASE_EXISTS: ${{ steps.existing.outputs.release_exists }}
+        run: |
+          refs="$(git ls-remote --exit-code --tags origin "refs/tags/$TAG" "refs/tags/$TAG^{}")"
+          tag_sha="$(awk '/\^\{\}$/ { peeled=$1; next } { direct=$1 } END { print peeled ? peeled : direct }' <<< "$refs")"
+          [[ "$tag_sha" =~ ^[0-9a-f]{40}$ ]]
+          echo "sha=$tag_sha" >> "$GITHUB_OUTPUT"
+          if [ "$RELEASE_EXISTS" != 'true' ] && [ "$tag_sha" != "$TARGET_SHA" ]; then
+            echo "::error::Existing $TAG targets $tag_sha. Publishing $TARGET_SHA needs a new version."
+            exit 1
+          fi
+          git merge-base --is-ancestor "$tag_sha" "$TARGET_SHA"
+          test "$(git show "$tag_sha:VERSION" | tr -d '[:space:]')" = "${TAG#v}"
+      - name: Extract release notes
+        if: steps.existing.outputs.release_exists != 'true'
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          awk -v version="$VERSION" '
+            index($0, "## [" version "] - ") == 1 { capture=1; next }
+            capture && /^## \[/ { exit }
+            capture { print }
+          ' CHANGELOG.md > /tmp/release-notes.md
+          if [ ! -s /tmp/release-notes.md ]; then
+            echo "Unable to extract release notes for $VERSION" >&2
+            exit 1
+          fi
+      - name: Create annotated tag
+        if: steps.existing.outputs.tag_exists != 'true'
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          TARGET_SHA: ${{ github.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python scripts/pipeline.py current
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" "$TARGET_SHA" -m "Holodori DeckSim $TAG"
+          git push origin "$TAG"
+      - name: Publish GitHub Release
+        if: steps.existing.outputs.release_exists != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          python scripts/pipeline.py current
+          gh release create "$TAG" --verify-tag \
+            --target "$TARGET_SHA" \
+            --title "Holodori DeckSim $TAG" \
+            --notes-file /tmp/release-notes.md
+      - name: Summary
+        run: |
+          {
+            echo "## Holodori DeckSim release"
+            echo "- version: ${{ steps.meta.outputs.version }}"
+            echo "- tag: ${{ steps.meta.outputs.tag }}"
+            echo "- deployed commit: ${{ github.sha }}"
+            echo "- release tag commit: ${{ steps.tag_target.outputs.sha || github.sha }}"
+            echo "- tag previously existed: ${{ steps.existing.outputs.tag_exists }}"
+            echo "- release previously existed: ${{ steps.existing.outputs.release_exists }}"
+          } >> "$GITHUB_STEP_SUMMARY"
+    needs: smoke
+    permissions:
+      contents: write

@@ -36,7 +36,7 @@ BASE = {
 
 @pytest.mark.parametrize("path", [path for path in BASE if not path.startswith("assets/")] + [
     "js/new-effect.js", "data/generated/master_refs.json", "data/generated/characters.json",
-    "data/generated/boards.json", ".github/workflows/pages.yml", "package.json",
+    "data/generated/boards.json", ".github/workflows/publish.yml", "package.json",
     "assets/ui/scoring.json", "assets/cards/new-code.js",
 ])
 def test_calculation_policy_and_unknown_changes_invalidate_proof(path):
@@ -144,7 +144,7 @@ def lookup(evidence, *, content=None):
 def test_successful_same_inputs_reuse_despite_different_commit_after_squash(evidence, workflow):
     evidence[3]["path"] = workflow
     result, calls = lookup(evidence)
-    if evidence[0]["suite"] == validation.HISTORICAL_SUITE and workflow == ".github/workflows/pages.yml":
+    if evidence[0]["suite"] == validation.HISTORICAL_SUITE and workflow == ".github/workflows/publish.yml":
         assert result["reuse"] is False
         assert len(calls) == 2
         return
@@ -251,7 +251,7 @@ def workflow(name):
 
 
 def test_workflows_reuse_only_expensive_suites_and_publish_after_success():
-    pages = workflow("pages.yml")
+    pages = workflow("publish.yml")
     assert "actions" not in pages["permissions"]  # Deployment no longer looks up test proofs.
     assert all('recommendation-validation.py' not in step.get('run', '') for step in pages['jobs']['deploy']['steps'])
     validate = workflow('validate.yml')
@@ -270,7 +270,7 @@ def test_workflows_reuse_only_expensive_suites_and_publish_after_success():
     assert "always()" not in upload['if'] and "reuse != 'true'" in upload['if']
     assert validate['jobs']['historical']['if'] == "needs.changes.outputs.historical == 'true'"
     assert validate['jobs']['historical']['steps'][-1]['run'].endswith('--historical-only')
-    assert workflow("sync-master-data.yml")["jobs"]["validate_sync"]["permissions"]["actions"] == "read"
+    assert workflow("sync.yml")["jobs"]["validate_master"]["permissions"]["actions"] == "read"
 
 
 @pytest.mark.parametrize("suite", ["recommendation", "historical"])
