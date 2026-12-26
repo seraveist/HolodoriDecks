@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import time
 from datetime import datetime, timezone
 
 ENV = os.environ
@@ -130,11 +131,35 @@ def observe_art():
 
 
 
+def delivery_source(head, get=api):
+    # The push event can precede the writer's response. Use GitHub's immutable
+    # parent and tree data to confirm that a bot squash matches its reviewed PR.
+    for delay in (0, 2, 8):
+        time.sleep(delay)
+        pulls = get(f"commits/{head}/pulls?per_page=100")
+        require(isinstance(pulls, list) and len(pulls) < 100, "Ambiguous PR history")
+        associated = [pr for pr in pulls if pr["merge_commit_sha"] == head and pr["base"]["ref"] == "main"]
+        if associated and associated[0]["merged_at"]:
+            break
+    require(len(associated) == 1, "No unique merged main PR. Inspect GitHub before publishing.")
+    pr = associated[0]
+    require(pr["merged_at"] and pr["base"]["repo"]["full_name"] == ENV["GITHUB_REPOSITORY"], "Unexpected PR")
+    ref = pr["head"]["ref"]
+    if ref.startswith("automation/v2-"):
+        candidate = pr["head"]["sha"]
+        require(re.fullmatch(r"automation/v2-(master|portraits)-" + SHA, ref) and ref.endswith("-" + candidate)
+                and pr["head"]["repo"]["full_name"] == ENV["GITHUB_REPOSITORY"], "Wrong automation branch")
+        built, tested = get("git/commits/" + head), get("git/commits/" + candidate)
+        require([p["sha"] for p in built["parents"]] == [pr["base"]["sha"]]
+                == [p["sha"] for p in tested["parents"]] and built["tree"]["sha"] == tested["tree"]["sha"],
+                "Squash does not match the validated candidate")
+    print(f"Verified main source PR #{pr['number']} at {head}")
+
+
 def verify_pages():
     name = ENV["PAGES_ARTIFACT"]
     require(name == f"github-pages-{ENV['GITHUB_RUN_ID']}-{ENV['GITHUB_RUN_ATTEMPT']}", "Different producer attempt")
     for delay in (0, 2, 8):
-        import time
         time.sleep(delay)
         rows = api(f"actions/runs/{ENV['GITHUB_RUN_ID']}/artifacts?name={name}&per_page=100")
         if rows["total_count"]:
@@ -155,6 +180,9 @@ def summary(needs, selected, writing):
         pre, collect, check, publish = (needs[k] for k in (
             "preflight" if lane == "master" else "plan_portraits",
             "sync" if lane == "master" else "portraits", "validate_" + lane, "publish_" + lane))
+        merger = needs["merge_" + lane]
+        if publish["result"] != "success" or publish["outputs"].get("decision") != "ready-to-merge":
+            require(merger["result"] == "skipped", "Unexpected merge job")
         if pre["result"] != "success":
             failures.append(f"{lane}: planning failed")
             continue
@@ -184,7 +212,12 @@ def summary(needs, selected, writing):
                       "Read-only mode. No PR or merge performed.")
             else:
                 decision = publish["outputs"]["decision"]
-                require(decision == "review" or re.fullmatch("merged-" + SHA, decision), "Unknown publication result")
+                if decision == "ready-to-merge":
+                    require(merger["result"] == "success", "PR opened but merge unconfirmed")
+                    decision = merger["outputs"]["decision"]
+                    require(re.fullmatch("merged-" + SHA, decision), "Missing merged SHA")
+                else:
+                    require(decision == "review", "Unknown publication result")
                 print(f"{lane}: {decision}")
         else:
             print(f"{lane}: no changes")
@@ -255,6 +288,8 @@ if __name__ == "__main__":
         lanes = [name for name in LANES if boolean(ENV[name.upper()])]
         require(lanes, "No lane selected")
         summary(json.loads(ENV["RESULTS"]), lanes, boolean(ENV["WRITING"]))
+    elif action == "delivery":
+        delivery_source(current())
     elif action == "candidate":
         candidate(ENV["LANE"], ENV["EXPECTED_HEAD"], ENV["GITHUB_SHA"])
     else:

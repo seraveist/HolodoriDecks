@@ -90,6 +90,7 @@ def test_strict_policy_is_mandatory(field):
 def test_unverified_results_fail_closed(state,stage):
     needs = {k:{"result":"success","outputs":{}} for k in ("preflight","sync","validate_master","publish_master")}
     needs["record_catalog"] = {"result": "success"}
+    needs["merge_master"] = {"result":"skipped"}
     needs["preflight"]["outputs"] = {"publication_status":"ready"}
     needs["sync"]["outputs"] = {"has_diff":"true","safe":"true"}
     needs["publish_master"]["outputs"] = {"decision":"review"}
@@ -175,6 +176,7 @@ def test_manifest_observer_does_not_replace_or_ignore_duplicates():
 def test_shadow_summary_requires_evidence(capsys):
     needs = {k:{"result":"success","outputs":{}} for k in ("preflight","sync","validate_master")}
     needs["publish_master"] = {"result":"skipped"}
+    needs["merge_master"] = {"result":"skipped"}
     needs["preflight"]["outputs"] = {"publication_status":"ready"}
     out = needs["sync"]["outputs"] = {"has_diff":"true","safe":"true","head_sha":"a"*40,"bundle_id":"1"}
     pipeline.summary(needs, ["master"], False)
@@ -182,3 +184,62 @@ def test_shadow_summary_requires_evidence(capsys):
     out["bundle_id"] = ""
     with pytest.raises(ValueError):
         pipeline.summary(needs, ["master"], False)
+
+
+@pytest.mark.parametrize("lane", ["master","portraits"])
+def test_separate_open_and_merge(lane):
+    opener = sync["publish_" + lane]
+    merger = sync["merge_" + lane]
+    assert "sync-state.py publish" in str(opener) and "sync-state.py merge" not in str(opener)
+    assert "sync-state.py merge" in str(merger) and "sync-state.py publish" not in str(merger)
+    assert merger["environment"] == "sync-writer"
+    assert "publish_" + lane in merger["needs"]
+    assert "ready-to-merge" in merger["if"] and "always" not in merger["if"]
+    assert "merge_" + lane in sync["summary"]["needs"]
+
+
+@pytest.mark.parametrize("corruption", ["clean","parent","tree","ambiguous","owner","branch"])
+def test_deploy_squash_receipt(monkeypatch, corruption):
+    repo = "org/app"
+    monkeypatch.setenv("GITHUB_REPOSITORY",repo)
+    base, head, merged = "a"*40, "b"*40, "c"*40
+    pr = {"number":1,"base":{"ref":"main","repo":{"full_name":repo},"sha":base},
+          "head":{"repo":{"full_name":repo},"ref":"automation/v2-master-"+head,"sha":head},
+          "merged_at":"now","merge_commit_sha":merged}
+    built = {"tree":{"sha":"e"*40},"parents":[{"sha":base}]}
+    tested = {"tree":{"sha":"e"*40},"parents":[{"sha":base}]}
+    if corruption == "tree": built["tree"]["sha"] = "d"*40
+    if corruption == "parent": tested["parents"][0]["sha"] = "e"*40
+    if corruption == "owner": pr["head"]["repo"]["full_name"] = "other/app"
+    if corruption == "branch": pr["head"]["ref"] += "0"
+    def get(path):
+        if path.startswith("commits/"):
+            return [pr,pr] if corruption == "ambiguous" else [pr]
+        return tested if path.endswith(head) else built
+    if corruption == "clean":
+        pipeline.delivery_source(merged,get)
+    else:
+        with pytest.raises(ValueError):
+            pipeline.delivery_source(merged,get)
+
+
+def test_request_is_create_only_and_verified(monkeypatch):
+    import base64
+    requests = {}
+    def command(*args):
+        key = args[4].split("/contents/")[1]
+        assert args[3] == "PUT" and not any(arg.startswith("sha=") for arg in args)
+        if key in requests:
+            raise ValueError("duplicate")
+        requests[key] = args[-1].split("=",1)[1]
+    def get(path):
+        return {"content":requests[path.split("contents/")[1].split("?")[0]]}
+    env = {"GITHUB_RUN_ID":"2", "GITHUB_RUN_ATTEMPT":"1", "GITHUB_REPOSITORY":"org/app"}
+    claim = writer["claim"]
+    for key, value in (("cmd",command),("api",get),("E",env)):
+        monkeypatch.setitem(claim.__globals__, key, value)
+    for kind in ("open","merge"):
+        claim(kind, "a"*40, "b"*40)
+        with pytest.raises(ValueError, match="duplicate"):
+            claim(kind, "a"*40, "b"*40)
+    assert len(requests) == 2

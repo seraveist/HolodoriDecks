@@ -679,6 +679,55 @@ jobs:
       full_validation: ${{ inputs.dry_run == true }}
   publish_master:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Reject partial reruns and changed bases
+        run: |-
+          test "$PRODUCED" = "$GITHUB_RUN_ATTEMPT"
+          python scripts/pipeline.py current
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRODUCED: ${{ needs.sync.outputs.produced }}
+      - uses: ./.github/actions/restore-sync-candidate
+        with:
+          lane: master
+          artifact: ${{ needs.sync.outputs.bundle_id }}
+          sha: ${{ needs.sync.outputs.head_sha }}
+      - name: Create repository-scoped writer
+        id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e
+        with:
+          client-id: ${{ vars.ACTIONS_V2_CLIENT_ID }}
+          private-key: ${{ secrets.ACTIONS_V2_PRIVATE_KEY }}
+          permission-administration: read
+          permission-contents: write
+          permission-pull-requests: write
+      - id: write
+        name: Open or find a PR for this candidate
+        run: python scripts/sync-state.py publish
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          LANE: master
+          SAFE: ${{ needs.sync.outputs.safe }}
+          EXPECTED_HEAD: ${{ needs.sync.outputs.head_sha }}
+          AUTO: ${{ github.event_name != 'workflow_dispatch' || inputs.auto_merge }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+    needs:
+      - route
+      - sync
+      - validate_master
+      - record_catalog
+    if: needs.route.outputs.writing == 'true' && needs.sync.outputs.has_diff == 'true'
+    outputs:
+      decision: ${{ steps.write.outputs.decision }}
+      number: ${{ steps.write.outputs.number }}
+    environment: sync-writer
+  merge_master:
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -709,21 +758,21 @@ jobs:
           permission-actions: read
           permission-checks: read
       - id: write
-        name: Publish only this validated candidate
-        run: python scripts/sync-state.py publish
+        name: Require the actual PR run and current protection before merging
+        run: python scripts/sync-state.py merge
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           LANE: master
           SAFE: ${{ needs.sync.outputs.safe }}
           EXPECTED_HEAD: ${{ needs.sync.outputs.head_sha }}
           AUTO: ${{ github.event_name != 'workflow_dispatch' || inputs.auto_merge }}
+          PR_NUMBER: ${{ needs.publish_master.outputs.number }}
           APP_SLUG: ${{ steps.app.outputs.app-slug }}
     needs:
       - route
       - sync
-      - validate_master
-      - record_catalog
-    if: needs.route.outputs.writing == 'true' && needs.sync.outputs.has_diff == 'true'
+      - publish_master
+    if: needs.route.outputs.writing == 'true' && needs.publish_master.outputs.decision == 'ready-to-merge'
     outputs:
       decision: ${{ steps.write.outputs.decision }}
     environment: sync-writer
@@ -740,6 +789,54 @@ jobs:
       candidate_artifact: ${{ needs.portraits.outputs.bundle_id }}
       full_validation: ${{ inputs.dry_run == true }}
   publish_portraits:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Reject partial reruns and changed bases
+        run: |-
+          test "$PRODUCED" = "$GITHUB_RUN_ATTEMPT"
+          python scripts/pipeline.py current
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRODUCED: ${{ needs.portraits.outputs.produced }}
+      - uses: ./.github/actions/restore-sync-candidate
+        with:
+          lane: portraits
+          artifact: ${{ needs.portraits.outputs.bundle_id }}
+          sha: ${{ needs.portraits.outputs.head_sha }}
+      - name: Create repository-scoped writer
+        id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e
+        with:
+          client-id: ${{ vars.ACTIONS_V2_CLIENT_ID }}
+          private-key: ${{ secrets.ACTIONS_V2_PRIVATE_KEY }}
+          permission-administration: read
+          permission-contents: write
+          permission-pull-requests: write
+      - id: write
+        name: Open or find a PR for this candidate
+        run: python scripts/sync-state.py publish
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          LANE: portraits
+          SAFE: ${{ needs.portraits.outputs.safe }}
+          EXPECTED_HEAD: ${{ needs.portraits.outputs.head_sha }}
+          AUTO: ${{ github.event_name != 'workflow_dispatch' || inputs.auto_merge }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+    needs:
+      - route
+      - portraits
+      - validate_portraits
+    if: needs.route.outputs.writing == 'true' && needs.portraits.outputs.has_diff == 'true'
+    outputs:
+      decision: ${{ steps.write.outputs.decision }}
+      number: ${{ steps.write.outputs.number }}
+    environment: sync-writer
+  merge_portraits:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -771,20 +868,21 @@ jobs:
           permission-actions: read
           permission-checks: read
       - id: write
-        name: Publish only this validated candidate
-        run: python scripts/sync-state.py publish
+        name: Require the actual PR run and current protection before merging
+        run: python scripts/sync-state.py merge
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           LANE: portraits
           SAFE: ${{ needs.portraits.outputs.safe }}
           EXPECTED_HEAD: ${{ needs.portraits.outputs.head_sha }}
           AUTO: ${{ github.event_name != 'workflow_dispatch' || inputs.auto_merge }}
+          PR_NUMBER: ${{ needs.publish_portraits.outputs.number }}
           APP_SLUG: ${{ steps.app.outputs.app-slug }}
     needs:
       - route
       - portraits
-      - validate_portraits
-    if: needs.route.outputs.writing == 'true' && needs.portraits.outputs.has_diff == 'true'
+      - publish_portraits
+    if: needs.route.outputs.writing == 'true' && needs.publish_portraits.outputs.decision == 'ready-to-merge'
     outputs:
       decision: ${{ steps.write.outputs.decision }}
     environment: sync-writer
@@ -841,7 +939,9 @@ jobs:
       - portraits
       - validate_master
       - publish_master
+      - merge_master
       - validate_portraits
       - publish_portraits
+      - merge_portraits
       - record_catalog
     if: always() && !cancelled()

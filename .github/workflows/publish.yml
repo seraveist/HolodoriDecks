@@ -31,6 +31,10 @@ jobs:
         run: test "$REQUESTED" = "$GITHUB_SHA"
         env:
           REQUESTED: ${{ inputs.target }}
+      - name: Confirm the merged PR and automation tree
+        run: python scripts/pipeline.py delivery
+        env:
+          GH_TOKEN: ${{ github.token }}
       - id: plan
         name: Observe live revision and previous deployments
         run: python scripts/ensure-pages-deployment.py --publish
@@ -40,6 +44,7 @@ jobs:
     permissions:
       contents: read
       deployments: read
+      pull-requests: read
     outputs:
       decision: ${{ steps.plan.outputs.decision }}
   build:
