@@ -11,6 +11,9 @@ on:
         default: false
   workflow_call:
     inputs:
+      lane:
+        type: string
+        default: candidate
       checkout_ref:
         description: Exact generated commit to validate before automatic merge
         required: true
@@ -28,12 +31,11 @@ on:
 permissions:
   contents: read
   actions: read
-  statuses: write
 defaults:
   run:
     shell: bash
 concurrency:
-  group: validate-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  group: validate-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}-${{ inputs.lane || 'pr' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -130,9 +132,7 @@ jobs:
       - name: Check reusable recommendation validation
         id: recommendation_validation
         continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python scripts/recommendation-validation.py --lookup ${{ inputs.full_validation && '--force' || '' }}
+        run: python scripts/recommendation-validation.py --lookup --force
       - name: Install full validation tooling
         run: python -m pip install --disable-pip-version-check --retries 5 --timeout 30 --index-url https://pypi.org/simple -e '.[test,music-search]'
       - name: Validate Python tools and data contracts
@@ -149,13 +149,12 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: ${{ steps.recommendation_validation.outputs.artifact_name }}
+          name: recommend-${{ inputs.lane || 'pr' }}-${{ inputs.checkout_ref || github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: .local/recommendation-validation.json
           archive: true
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 90
-          overwrite: true
 
   public:
     needs: changes
@@ -206,7 +205,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: static-optimization-validation
+          name: public-${{ inputs.lane || 'pr' }}-${{ inputs.checkout_ref || github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             .local/public-board-smoke/
             .local/public-smoke/
@@ -238,6 +237,7 @@ jobs:
         run: node scripts/run-scoring-validation.mjs --historical-only
 
   validate:
+    name: ${{ github.event_name == 'pull_request' && 'validate' || format('verify-{0}', inputs.lane || 'manual') }}
     needs: [changes, metadata, app, public, historical]
     if: always() && !cancelled()
     runs-on: ubuntu-latest
@@ -261,14 +261,3 @@ jobs:
           CI_NEEDS: ${{ toJSON(needs) }}
           CI_PLAN: ${{ needs.changes.outputs.plan }}
         run: python scripts/check-ci-results.py
-      - name: Record successful validation of the exact sync candidate
-        if: inputs.checkout_ref != '' && inputs.candidate_artifact == ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-          EXPECTED_HEAD: ${{ inputs.checkout_ref }}
-        run: |
-          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
-          gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$EXPECTED_HEAD" \
-            -f state=success -f context=validate \
-            -f description="All selected common CI checks passed for this exact commit" \
-            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
