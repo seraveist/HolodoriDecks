@@ -1,8 +1,11 @@
-name: Restore dry-run sync candidate
-description: Check out the exact candidate commit transferred by a preceding sync job
+name: Restore validated sync candidate
+description: Restore one immutable bundle and verify the parent, HEAD and lane
 inputs:
+  lane:
+    description: master or portraits
+    required: true
   artifact:
-    description: Name of the Git bundle artifact from this workflow run
+    description: Numeric artifact ID from the producer
     required: true
   sha:
     description: Expected candidate commit SHA
@@ -10,14 +13,21 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+    - shell: bash
+      env:
+        ARTIFACT: ${{ inputs.artifact }}
+      run: '[[ "$ARTIFACT" =~ ^[1-9][0-9]*$ ]]'
+    - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
       with:
-        name: ${{ inputs.artifact }}
+        artifact-ids: ${{ inputs.artifact }}
+        merge-multiple: true
+        digest-mismatch: error
         path: ${{ runner.temp }}/master-sync-candidate
     - name: Verify and check out candidate
       shell: bash
       env:
         EXPECTED_HEAD: ${{ inputs.sha }}
+        LANE: ${{ inputs.lane }}
       run: |
         set -euo pipefail
         bundle="$RUNNER_TEMP/master-sync-candidate/master-candidate.bundle"
@@ -26,4 +36,5 @@ runs:
         git fetch --no-tags "$bundle" HEAD
         test "$(git rev-parse FETCH_HEAD)" = "$EXPECTED_HEAD"
         test "$(git rev-parse FETCH_HEAD^)" = "$base"
+        python3 scripts/pipeline.py candidate
         git switch --detach "$EXPECTED_HEAD"

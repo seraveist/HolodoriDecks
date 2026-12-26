@@ -1,0 +1,194 @@
+name: Observe service and sync health
+permissions:
+  contents: read
+concurrency:
+  group: chart-integrity-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: false
+jobs:
+  investigate:
+    runs-on: macos-15-intel
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install existing pinned sync tooling
+        run: |
+          python -m pip install --disable-pip-version-check --retries 5 --timeout 30 -e '.[test,sync]'
+          python -m pip install --disable-pip-version-check --retries 5 --timeout 30 --no-deps 'git+https://github.com/HolodoriDB/holodori-scores@292549eaf4ac7b82bd239fcacb719bae6dfa7ad9'
+      - name: Run parser and integrity regressions
+        run: python -m pytest -q tests/test_chart_asset_sync.py tests/test_chart_parser_regression.py tests/test_master_migration.py
+      - name: Verify all committed charts with the production validator
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python scripts/check-chart-integrity.py
+      - name: Require unchanged generated data
+        if: always()
+        run: git diff --exit-code -- data
+      - name: Upload diagnostic report only
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: chart-integrity-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .local/chart-integrity/report.json
+          if-no-files-found: warn
+          retention-days: 7
+    if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.diagnostics)
+  catalogue:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner:
+          - ubuntu-latest
+          - macos-15-intel
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - name: Install catalogue reader
+        run: |
+          python -m pip install 'httpx[http2]' cryptography
+          python -m pip install --no-deps 'git+https://github.com/HolodoriDB/holodori-asset-tools@13f150fe9dfbd367be53e5ea1c0a4ceb258b74f2'
+      - name: Check official catalogues and one chart download
+        shell: python
+        run: |
+          import hashlib
+          import json
+          import os
+          import httpx
+          from holodori_asset_tools import catalog
+
+          results = []
+          for region in ('us', 'jp', 'as'):
+              row = {'runner': '${{ matrix.runner }}', 'region': region}
+              try:
+                  current = catalog.fetch(url=f'https://{region}.game-hololive-dreams.com/asset/v2/pub/a/5/v/200001/list/{{gen}}')
+                  charts = [entry for entry in current.resources if entry.name.endswith('.sus')]
+                  entry = next(entry for entry in charts if entry.name == 'chart_m0049_expert.sus')
+                  response = httpx.get(entry.url, timeout=60)
+                  response.raise_for_status()
+                  digest = hashlib.md5(response.content).digest()
+                  assert entry.md5 in (digest.hex(), ''.join(format(byte, 'x') for byte in digest))
+                  assert len(response.content) == entry.size
+                  row.update(ok=True, revision=current.revisionId, charts=len(charts), asset_verified=True)
+              except httpx.HTTPStatusError as error:
+                  row.update(ok=False, status=error.response.status_code,
+                             server=error.response.headers.get('server', ''),
+                             response_type=error.response.headers.get('content-type', ''))
+              except Exception as error:
+                  row.update(ok=False, error=type(error).__name__, detail=str(error))
+              print(json.dumps(row), flush=True)
+              results.append(row)
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as summary:
+              summary.write('```json\n' + json.dumps(results, indent=2) + '\n```\n')
+          with open('catalogue.json', 'w', encoding='utf-8') as report:
+              json.dump(results, report)
+      - name: Record hosted environment results
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: catalogue-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.runner }}
+          path: catalogue.json
+          archive: true
+          if-no-files-found: error
+          retention-days: 1
+    if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.diagnostics)
+  summary:
+    needs: catalogue
+    if: always() && !cancelled() && needs.catalogue.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require complete network probes
+        env:
+          PROBE_RESULT: ${{ needs.catalogue.result }}
+        run: test "$PROBE_RESULT" = success
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          pattern: catalogue-${{ github.run_id }}-${{ github.run_attempt }}-*
+          path: reports
+      - name: Require verified access from the production collector
+        shell: python
+        run: |
+          import json, os
+          from pathlib import Path
+          reports = list(Path('reports').glob('*/catalogue.json'))
+          rows = [row for path in reports for row in json.loads(path.read_text())]
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as summary:
+              summary.write('```json\n' + json.dumps(rows, indent=2) + '\n```\n')
+          if not any(row['runner'] == 'macos-15-intel' and row['ok'] and row.get('asset_verified') for row in rows):
+              raise SystemExit('Production collector could not verify an official catalogue and chart')
+  freshness:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: 24
+      - name: Observe freshness
+        run: python scripts/pipeline.py freshness
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPLOYMENT_SHA: ${{ github.sha }}
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      actions: read
+      deployments: read
+  production:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: 24
+      - name: Observe production
+        run: |-
+          python scripts/ensure-pages-deployment.py
+          node scripts/test-production-smoke.mjs
+          node scripts/test-production-exact.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPLOYMENT_SHA: ${{ github.sha }}
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      actions: read
+      deployments: read
+on:
+  schedule:
+    - cron: 19 * * * *
+  workflow_dispatch:
+    inputs:
+      diagnostics:
+        type: boolean
+        default: false
+        description: Also check production catalogue and chart access
+  pull_request:
+    branches:
+      - main
+    paths:
+      - src/holodori_decksim/chart_assets.py
+      - src/holodori_decksim/chart_parser.py
+      - src/holodori_decksim/master_source.py
+      - src/holodori_decksim/asset_integrity.py
+      - scripts/check-chart-integrity.py
+      - .github/workflows/health.yml
+      - .github/workflows/sync.yml

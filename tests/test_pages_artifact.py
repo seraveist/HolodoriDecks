@@ -12,15 +12,16 @@ spec.loader.exec_module(builder)
 
 
 def test_pages_upload_preserves_nojekyll_marker():
-    workflow = yaml.load((ROOT / '.github/workflows/pages.yml').read_text(), Loader=yaml.BaseLoader)
-    upload = next(step for step in workflow['jobs']['deploy']['steps']
+    workflow = yaml.load((ROOT / '.github/workflows/publish.yml').read_text(), Loader=yaml.BaseLoader)
+    upload = next(step for step in workflow['jobs']['build']['steps']
                   if step.get('uses', '').startswith('actions/upload-pages-artifact@'))
     # The builder copies .nojekyll; upload-pages-artifact v5 excludes it by default.
     assert upload['with']['include-hidden-files'] == 'true'
     deploy = next(step for step in workflow['jobs']['deploy']['steps']
                   if step.get('uses', '').startswith('actions/deploy-pages@'))
     assert upload['with']['name'] == deploy['with']['artifact_name'] == '${{ env.PAGES_ARTIFACT }}'
-    assert 'github.run_attempt' in workflow['jobs']['deploy']['env']['PAGES_ARTIFACT']
+    assert workflow['jobs']['deploy']['env']['PAGES_ARTIFACT'] == '${{ needs.build.outputs.name }}'
+    assert 'github.run_attempt' in workflow['jobs']['build']['env']['PAGES_ARTIFACT']
 
 
 @pytest.mark.parametrize('relative', ['', 'data/generated/site', 'js/site', 'assets/site', 'scripts/site', '.git/site'])

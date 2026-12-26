@@ -14,7 +14,8 @@ def chart_index(count: int, *, stale: int = 0):
 
 
 def runtime_index(count: int, *, rejected: int = 0):
-    return {"runtimeExactCount": count, "rejectedAvailableCount": rejected}
+    return {"runtimeExactCount": count, "rejectedAvailableCount": rejected,
+            "charts": {f"m{index:04d}:EXPERT": {} for index in range(752, 752 + count)}}
 
 
 def test_master_gate_accepts_normal_additive_update():

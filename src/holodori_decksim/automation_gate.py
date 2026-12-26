@@ -106,6 +106,19 @@ def evaluate_master_gate(
     if stale:
         reasons.append(f"stale Local Exact metadata detected: {stale}")
 
+    def exact_keys(index, runtime):
+        local = {k for k, row in (index.get("charts") or {}).items() if row.get("metadataPath")}
+        return local | set(runtime.get("charts") or {})
+
+    before = exact_keys(previous_chart_index, previous_runtime_index)
+    after = exact_keys(current_chart_index, current_runtime_index)
+    lost = sorted(before - after)
+    unsupported = sorted(added_charts - after)
+    if lost:
+        reasons.append(f"Exact coverage lost for {len(lost)} chart keys: {lost[:5]}")
+    if unsupported:
+        reasons.append(f"New charts without validated Exact support: {unsupported[:5]}")
+
     previous_runtime = int(previous_runtime_index.get("runtimeExactCount", 0) or 0)
     current_runtime = int(current_runtime_index.get("runtimeExactCount", 0) or 0)
     runtime_drop = max(previous_runtime - current_runtime, 0)

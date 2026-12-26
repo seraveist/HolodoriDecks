@@ -1,8 +1,8 @@
 name: Validate Static App
-
 on:
   pull_request:
-    branches: [main]
+    branches:
+      - main
   workflow_dispatch:
     inputs:
       full_validation:
@@ -13,21 +13,19 @@ on:
     inputs:
       lane:
         type: string
-        default: candidate
+        required: true
       checkout_ref:
         description: Exact generated commit to validate before automatic merge
         required: true
         type: string
       candidate_artifact:
-        description: Same-run Git bundle artifact for a no-push candidate
+        description: Exact same-run bundle artifact ID
         type: string
-        required: false
-        default: ''
+        required: true
       full_validation:
         description: Run all checks without reusing successful proofs
         type: boolean
         default: false
-
 permissions:
   contents: read
   actions: read
@@ -37,7 +35,6 @@ defaults:
 concurrency:
   group: validate-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}-${{ inputs.lane || 'pr' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 jobs:
   changes:
     runs-on: ubuntu-latest
@@ -48,7 +45,7 @@ jobs:
       historical: ${{ steps.plan.outputs.historical }}
       plan: ${{ steps.plan.outputs.plan }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ inputs.candidate_artifact && github.sha || inputs.checkout_ref || github.sha }}
           fetch-depth: 0
@@ -59,29 +56,29 @@ jobs:
         with:
           artifact: ${{ inputs.candidate_artifact }}
           sha: ${{ inputs.checkout_ref }}
+          lane: ${{ inputs.lane }}
       - name: Verify requested sync commit
         if: inputs.checkout_ref != ''
         env:
           EXPECTED_HEAD: ${{ inputs.checkout_ref }}
         run: test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
           python-version: '3.12'
       - name: Select checks for committed changes
         id: plan
         env:
-          BASE_REF: ${{ github.event.pull_request.base.sha || 'origin/main' }}
+          BASE_REF: ${{ github.event.pull_request.base.sha || github.sha }}
           CHECKOUT_REF: ${{ inputs.checkout_ref }}
           FULL_VALIDATION: ${{ inputs.full_validation || false }}
         run: python scripts/ci-changes.py
-
   metadata:
     needs: changes
     if: needs.changes.outputs.app != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ inputs.candidate_artifact && github.sha || inputs.checkout_ref || github.sha }}
           persist-credentials: false
@@ -91,12 +88,13 @@ jobs:
         with:
           artifact: ${{ inputs.candidate_artifact }}
           sha: ${{ inputs.checkout_ref }}
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+          lane: ${{ inputs.lane }}
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
           python-version: '3.12'
           cache: pip
           cache-dependency-path: pyproject.toml
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
         with:
           node-version: 24
       - name: Check documentation, versions and CI policy
@@ -104,14 +102,13 @@ jobs:
           python -m pip install --disable-pip-version-check --retries 5 --timeout 30 pytest -e .
           python -m pytest -q tests/test_release_metadata.py tests/test_ci_policy.py
           node scripts/check-version.mjs
-
   app:
     needs: changes
     if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ inputs.candidate_artifact && github.sha || inputs.checkout_ref || github.sha }}
           persist-credentials: false
@@ -121,12 +118,13 @@ jobs:
         with:
           artifact: ${{ inputs.candidate_artifact }}
           sha: ${{ inputs.checkout_ref }}
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+          lane: ${{ inputs.lane }}
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
           python-version: '3.12'
           cache: pip
           cache-dependency-path: pyproject.toml
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
         with:
           node-version: 24
       - name: Check reusable recommendation validation
@@ -147,7 +145,7 @@ jobs:
       - name: Record successful recommendation validation
         if: steps.recommendation_validation.outputs.reuse != 'true' && steps.recommendation_validation.outputs.fingerprint != ''
         continue-on-error: true
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: recommend-${{ inputs.lane || 'pr' }}-${{ inputs.checkout_ref || github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: .local/recommendation-validation.json
@@ -155,14 +153,13 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 90
-
   public:
     needs: changes
     if: needs.changes.outputs.public == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ inputs.candidate_artifact && github.sha || inputs.checkout_ref || github.sha }}
           persist-credentials: false
@@ -172,12 +169,13 @@ jobs:
         with:
           artifact: ${{ inputs.candidate_artifact }}
           sha: ${{ inputs.checkout_ref }}
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+          lane: ${{ inputs.lane }}
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
           python-version: '3.12'
           cache: pip
           cache-dependency-path: pyproject.toml
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
         with:
           node-version: 24
       - name: Install public build and browser validation tooling
@@ -189,7 +187,11 @@ jobs:
       - name: Build optimized Pages artifact
         env:
           CARD_ASSET_REVISION: ${{ inputs.checkout_ref || github.sha }}
-        run: python scripts/build-pages-artifact.py --revision "$CARD_ASSET_REVISION" --verify-derived
+          MASTER_BUILD_INPUTS: ${{ runner.temp }}/verified-inputs
+        run: |-
+          python -c "from holodori_decksim.sync import _resolve_snapshot; _resolve_snapshot(pinned=True)"
+          python scripts/pipeline.py inventory
+          python scripts/build-pages-artifact.py --revision "$CARD_ASSET_REVISION" --verify-derived
       - name: Validate transport, cache and CSS regressions
         run: |
           mkdir -p .local
@@ -203,7 +205,7 @@ jobs:
             BOARD_SMOKE_ARTIFACT_DIR="$PWD/.local/public-board-smoke" node scripts/test-board-browser.mjs
       - name: Upload validation reports and screenshots
         if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: public-${{ inputs.lane || 'pr' }}-${{ inputs.checkout_ref || github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
@@ -213,14 +215,14 @@ jobs:
             .local/public-browser.log
           if-no-files-found: ignore
           retention-days: 7
-
+          include-hidden-files: true
   historical:
     needs: changes
     if: needs.changes.outputs.historical == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ inputs.candidate_artifact && github.sha || inputs.checkout_ref || github.sha }}
           persist-credentials: false
@@ -230,20 +232,25 @@ jobs:
         with:
           artifact: ${{ inputs.candidate_artifact }}
           sha: ${{ inputs.checkout_ref }}
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+          lane: ${{ inputs.lane }}
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
         with:
           node-version: 24
       - name: Reproduce portable scoring handoff
         run: node scripts/run-scoring-validation.mjs --historical-only
-
   validate:
     name: ${{ github.event_name == 'pull_request' && 'validate' || format('verify-{0}', inputs.lane || 'manual') }}
-    needs: [changes, metadata, app, public, historical]
-    if: always() && !cancelled()
+    needs:
+      - changes
+      - metadata
+      - app
+      - public
+      - historical
+    if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ inputs.candidate_artifact && github.sha || inputs.checkout_ref || github.sha }}
           persist-credentials: false
@@ -253,7 +260,8 @@ jobs:
         with:
           artifact: ${{ inputs.candidate_artifact }}
           sha: ${{ inputs.checkout_ref }}
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+          lane: ${{ inputs.lane }}
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
           python-version: '3.12'
       - name: Require all selected checks

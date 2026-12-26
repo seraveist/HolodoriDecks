@@ -181,15 +181,33 @@ async function loadRuntimeMetadata(resources, chartEntry, runtimeEntry, { signal
     || !globalThis.crypto?.subtle) return null;
 
   let response;
-  try {
-    response = await fetch(sourceUrl, {
-      headers: { Range: `bytes=${start}-${end}` },
-      cache: "force-cache",
-      mode: "cors",
-      signal,
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (signal?.aborted) return null;
+    try {
+      response = await fetch(sourceUrl, {
+        headers: { Range: `bytes=${start}-${end}` },
+        cache: attempt ? "reload" : "force-cache",
+        mode: "cors", signal,
+      });
+    } catch (error) {
+      if (signal?.aborted || attempt || error?.name === "AbortError") return null;
+      continue;
+    }
+    if (attempt || ![429, 502, 503, 504].includes(response.status)) break;
+    try { await response.body?.cancel(); } catch { /* transport already closed */ }
+    const retry = response.headers.get("retry-after");
+    const delay = retry === null ? 300 : /^\d+$/.test(retry)
+      ? Number(retry) * 1000 : Math.max(0, Date.parse(retry) - Date.now());
+    if (signal?.aborted || !Number.isFinite(delay) || delay > 2000) return null;
+    await new Promise(resolve => {
+      function finish() {
+        clearTimeout(timer);
+        signal?.removeEventListener("abort", finish);
+        resolve();
+      }
+      const timer = setTimeout(finish, delay);
+      signal?.addEventListener("abort", finish, { once: true });
     });
-  } catch {
-    return null;
   }
   // GitHub Raw does not expose Content-Range to cross-origin browser scripts.
   // The mandatory digest binds the returned bytes to this chart even then.
@@ -258,7 +276,7 @@ export function createChartResourcesLoader(manifest, load = loadChartResources) 
   return function ensureChartResources() {
     if (!pending) {
       pending = Promise.resolve().then(() => load(manifest)).then(resources => {
-        if (!resources?.index?.chart_count || !resources?.scoreRules) pending = null;
+        if (!resources?.index?.chart_count || !resources?.scoreRules || resources.runtimeIndex === null) pending = null;
         return resources;
       }, error => {
         pending = null;

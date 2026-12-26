@@ -1,6 +1,6 @@
 # Holodori DeckSim card portrait synchronization
 
-Card Master data and card portrait binaries are intentionally synchronized by separate pipelines.
+Master data and portraits use independent jobs in `sync.yml`. [V2 operation](ACTIONS.md) documents the read-only default and App activation.
 
 - Master data is normalized from one version-aligned holodori-net/android-database commit.
 - Portraits are required only for selectable rarity ★4/★5 cards.
@@ -9,17 +9,17 @@ Card Master data and card portrait binaries are intentionally synchronized by se
 
 ## Production flow
 
-Ubuntu audits local portraits and pins the checkout SHA. Missing/corrupt cards or member icons select `macos-15-intel` for official Octo access; otherwise public snapshot refresh and repair run on Ubuntu. Public-manifest changes are still checked when no images are missing.
+Ubuntu audits local portraits. Missing or corrupt assets select the official macOS collector. No missing assets may short-circuit public snapshot discovery.
 
-The collector resolves the public snapshot first, verifies SHA-256, and uses Octo for missing images. Every Octo dependency bundle is checked against catalogue MD5/size before decryption, using the same verifier as member icons and charts. Successful outputs are normalized and checked, then committed to a candidate branch (or a local Git bundle for dry runs).
+The collector checks the public snapshot first and verifies Octo size and MD5 for missing images. Both dry and live runs validate an immutable Git bundle before any PR.
 
-Both candidate paths run the common `validate.yml` checks. Image-only candidates normally select metadata and optimized public build/browser checks. Only after CI succeeds does an Ubuntu job publish the PR branch and merge a safe candidate whose parent still matches main. `validate=success` is recorded by CI, never by the merge helper. Partial valid batches remain publishable; a final report job exposes collection errors after those batches have been processed.
+The reusable checks run before publication. Every PR must also pass the required `validate` job. The final aggregate reports collection errors even if a valid subset is available.
 
 Master data is deployed independently after its own validation and merge. Portrait failures do not block card selection, calculation, or Master-data publication. Pages injects a new asset revision when imported portraits are deployed, allowing previously missing images to load on the next page load.
 
 ## Triggering
 
-`.github/workflows/sync-card-assets.yml` runs:
+`.github/workflows/sync.yml` runs:
 
 - when `main` receives a changed `data/generated/cards.json`;
 - when the asset-sync implementation itself is merged;
@@ -31,7 +31,7 @@ A manual `dry_run` resolves portraits and validates the exact local candidate th
 
 Dry runs use the selected workflow ref for testing fixes before merge; publishing runs always start from current `main`.
 
-The manual `auto_merge` input defaults to `true`; set it to `false` to leave a generated PR open. After a successful image merge or a no-change audit, the deployment reconciler checks the live SHA plus smoke and release completion, repairing only the failed or missing stage.
+Manual runs default to dry-run with auto-merge disabled. No-change runs never retry delivery.
 
 ## Primary public card-art snapshot
 

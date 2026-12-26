@@ -80,6 +80,23 @@ assert.equal(manifest.master_version, expectedMaster.master_version, "production
 assert.ok(Number(manifest.card_count) >= 6, "manifest card count is invalid");
 assert.ok(Number(manifest.music_count) > 0, "manifest music count is invalid");
 
+// Read every content-addressed payload, even when the current sample deck never opens a board.
+const publicFiles = manifest.public_assets?.files ?? {};
+for (const key of ["characters.json", "chart-index.json", "exact-runtime-index.json", "live-score-rules.json",
+  "master_refs.json", "music-search.json", "boards.json", "memory-bonuses.json",
+  ...["ko", "ja", "en"].flatMap(lang => [`i18n/${lang}.json`, `i18n/boards/${lang}.json`])]) {
+  assert.ok(publicFiles[key], `Missing hash path: ${key}`);
+}
+for (const [logical, file] of Object.entries(publicFiles)) {
+  if (["cards.json", "music.json"].includes(logical)) continue;
+  assert.match(file, /^runtime\/[\w-]+\.[0-9a-f]{64}\.json$/);
+  const response = await request(withRevision(`/data/generated/${file}`));
+  assert.ok(response.ok, `Missing public resource: ${logical}`);
+  const bytes = Buffer.from(await response.arrayBuffer());
+  assert.equal(createHash("sha256").update(bytes).digest("hex"), file.split(".").at(-2), logical);
+  JSON.parse(bytes);
+}
+console.log(`[production-smoke] Checking all ${Object.keys(publicFiles).length} hashed resources`);
 // Exercise the same content-addressed resources the live app reads.
 for (const name of ["cards", "music"]) {
   const file = manifest.public_assets?.files?.[`${name}.json`];
