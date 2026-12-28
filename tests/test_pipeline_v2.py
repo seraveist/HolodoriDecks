@@ -399,3 +399,26 @@ def test_preflight_delay_warns_without_hiding_full_collection_failure(monkeypatc
     assert "::warning::" in capsys.readouterr().out
     ages["sync"] = 19*3600
     with pytest.raises(ValueError, match="sync"): pipeline.freshness()
+
+
+def test_pinned_replay_requires_recent_official_success_and_cannot_refresh_it():
+    now = pipeline.datetime.fromisoformat("2026-12-26T06:00:00Z")
+    runs = [dict(id=i) for i in (1, 2)]
+    def jobs(path):
+        ubuntu = "/1/" in path
+        return {"jobs": [dict(name="sync", conclusion="success", status="completed",
+            labels=["ubuntu-latest" if ubuntu else "macos-26"],
+            completed_at="2026-12-26T05:59:00Z" if ubuntu else "2026-12-26T03:00:00Z")]}
+    ages = pipeline.collection_ages(jobs, now, runs)
+    assert ages == {"sync": 10800}
+    poll = dict(GITHUB_EVENT_NAME="schedule", SCHEDULE="37 0-22/2 * * *")
+    for event in (poll, {"GITHUB_EVENT_NAME": "push"}):
+        assert pipeline.route(event, ages)["replay"]
+        for flags in ({}, {"sync": 64800}, dict(ages, unassigned=20), dict(ages, failed=5),
+                      dict(ages, collecting=1)):
+            assert not pipeline.route(event, flags)["replay"]
+    assert not pipeline.route(dict(poll, SCHEDULE="15 3,15 * * *"), ages)["replay"]
+    assert not pipeline.route(dict(GITHUB_EVENT_NAME="workflow_dispatch", SCOPE="both"), ages)["replay"]
+    cache = next(s for s in sync["sync"]["steps"] if s.get("name") == "Restore verified catalogue high-water mark")
+    assert "replay_revision == ''" in cache["if"]
+    assert all("replay_revision == ''" in s["if"] for s in sync["record_catalog"]["steps"][1:])

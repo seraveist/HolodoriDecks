@@ -261,7 +261,6 @@ def sync_public_snapshot_portraits(
         }
     )
 
-    missing_ids = {item["id"] for item in before["missing"]}
     imported: list[dict[str, Any]] = []
     unresolved: list[dict[str, Any]] = []
     repaired_count = 0
@@ -296,7 +295,7 @@ def sync_public_snapshot_portraits(
             )
             continue
 
-        replaced_existing = target.destination.is_file() and card_id not in missing_ids
+        replaced_existing = target.destination.is_file()
         try:
             source_path = public_art_asset_path(local_path)
             source_url = public_art_asset_url(commit, local_path, repository)
@@ -314,6 +313,7 @@ def sync_public_snapshot_portraits(
                     "id": card_id,
                     "asset_id": target.asset_id,
                     "reason": f"{type(exc).__name__}: {exc}",
+                    "invalid": isinstance(exc, ValueError),
                     "status": "error",
                 }
             )

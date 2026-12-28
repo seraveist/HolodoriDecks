@@ -27,7 +27,7 @@ jobs:
       - name: Install catalogue reader
         if: matrix.runner == 'ubuntu-latest'
         run: |
-          python -m pip install 'httpx[http2]' cryptography Pillow
+          python -m pip install -e . 'httpx[http2]' cryptography Pillow
           python -m pip install --no-deps 'git+https://github.com/HolodoriDB/holodori-asset-tools@13f150fe9dfbd367be53e5ea1c0a4ceb258b74f2'
       - name: Install existing pinned sync tooling
         if: matrix.runner == 'macos-26'
@@ -39,6 +39,30 @@ jobs:
         env:
           PYTHONPATH: src
         run: python scripts/check-public-assets.py
+      - name: Check Ubuntu production replay against the retained master
+        if: matrix.runner == 'ubuntu-latest'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ALLOW_CHART_REPLAY: 'true'
+        run: |
+          python - <<'PY'
+          import json, os, runpy
+          from pathlib import Path
+          from holodori_decksim.sync import sync, NORMALIZER_VERSION
+          retained = json.loads(Path("data/upstream.json").read_bytes())
+          plan = runpy.run_path("scripts/plan-master-sync.py")["plan"](retained, lightweight=False)
+          if (plan.get("replay_revision") and plan["upstream_commit"] == retained["commit"]
+                  and retained["normalizerVersion"] == NORMALIZER_VERSION):
+              os.environ.update(REPLAY_CHART_REVISION=plan["replay_revision"],
+                                EXPECTED_MASTER_PROOF=plan["publication_proof"])
+              result = sync(commit=plan["upstream_commit"])
+              print(json.dumps(result))
+              if result["changed"]:
+                  raise ValueError("Unchanged master would create a duplicate candidate")
+          else:
+              print("::notice::Public replay ineligible, official verification required")
+          PY
+          git diff --exit-code -- data
       - name: Check official catalogues and one chart download
         shell: python
         run: |
@@ -191,6 +215,8 @@ on:
     branches:
       - main
     paths:
+      - src/holodori_decksim/public_assets.py
+      - src/holodori_decksim/public_portraits.py
       - src/holodori_decksim/chart_assets.py
       - src/holodori_decksim/chart_parser.py
       - src/holodori_decksim/master_source.py

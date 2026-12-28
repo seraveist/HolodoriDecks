@@ -114,11 +114,15 @@ def test_portrait_collection_uses_the_verified_octo_hosted_runner():
     # 403. Keep both game-asset collectors on the verified hosted environment.
     master_jobs = workflow("sync.yml")["jobs"]
     portrait_job = workflow("sync.yml")["jobs"]["portraits"]
-    assert master_jobs["sync"]["runs-on"] == "macos-26"
+    assert master_jobs["sync"]["runs-on"] == "${{ needs.preflight.outputs.collector }}"
+    command = next(s for s in master_jobs["sync"]["steps"] if s.get("id") == "sync")
+    assert command["env"]["REPLAY_CHART_REVISION"] == "${{ needs.preflight.outputs.replay_revision }}"
+    assert master_jobs["preflight"]["outputs"]["collector"] == "${{ steps.plan.outputs.collector }}"
     assert portrait_job["runs-on"] == "${{ needs.plan_portraits.outputs.collector }}"
     preflight = workflow("sync.yml")["jobs"]["plan_portraits"]
     assert preflight['runs-on'] == 'ubuntu-latest'
-    assert "macos-26' if card_count or member_count else 'ubuntu-latest" in next(step["run"] for step in preflight["steps"] if step.get("id") == "plan")
+    assert "public_portraits" in next(step["run"] for step in preflight["steps"] if step.get("id") == "plan")
+    assert portrait_job["env"]["PUBLIC_ART_SHA"] == "${{ needs.plan_portraits.outputs.art_sha }}"
     assert master_jobs["publish_master"]["runs-on"] == "ubuntu-latest"
     steps = {step["id"]: step for step in portrait_job["steps"] if "id" in step}
     assert "--catalog-cache /tmp/holodori-octo-list.json" in steps["sync_assets"]["run"]

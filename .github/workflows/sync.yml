@@ -94,6 +94,7 @@ jobs:
       writing: ${{ steps.route.outputs.writing }}
       auto: ${{ steps.route.outputs.auto }}
       overdue: ${{ steps.route.outputs.overdue }}
+      replay: ${{ steps.route.outputs.replay }}
   preflight:
     if: needs.route.outputs.master == 'true'
     permissions:
@@ -103,6 +104,8 @@ jobs:
     timeout-minutes: 10
     outputs:
       run_sync: ${{ steps.plan.outputs.run_sync }}
+      collector: ${{ steps.plan.outputs.collector }}
+      replay_revision: ${{ steps.plan.outputs.replay_revision }}
       upstream_commit: ${{ steps.plan.outputs.upstream_commit }}
       publication_proof: ${{ steps.plan.outputs.publication_proof }}
       master_version: ${{ steps.plan.outputs.master_version }}
@@ -115,12 +118,15 @@ jobs:
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
           python-version: '3.12'
+      - if: needs.route.outputs.replay == 'true'
+        run: python -m pip install --disable-pip-version-check httpx
       - name: Verify upstream publication and plan synchronization
         id: plan
         env:
           GITHUB_TOKEN: ${{ github.token }}
           PYTHONPATH: src
           SCHEDULE: ${{ github.event.schedule }}
+          ALLOW_CHART_REPLAY: ${{ needs.route.outputs.replay }}
           OVERDUE_CATALOG: ${{ needs.route.outputs.overdue }}
         run: python scripts/plan-master-sync.py
       - name: Record Master publication diagnosis
@@ -149,9 +155,9 @@ jobs:
     permissions:
       contents: read
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 12
     outputs:
-      head_sha: ${{ steps.plan.outputs.head_sha }}
+      art_sha: ${{ steps.plan.outputs.art_sha }}
       collector: ${{ steps.plan.outputs.collector }}
       cards_missing: ${{ steps.plan.outputs.cards_missing }}
       members_missing: ${{ steps.plan.outputs.members_missing }}
@@ -163,27 +169,24 @@ jobs:
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
           python-version: '3.12'
-      - run: python -m pip install --disable-pip-version-check -e . Pillow
-      - name: Select collector from missing or corrupt portraits
+      - run: python -m pip install --disable-pip-version-check -e . Pillow httpx
+      - name: Collect public portraits before selecting the official fallback
         id: plan
-        run: |
-          python - <<'PYTHON' >> "$GITHUB_OUTPUT"
-          import subprocess
-          from holodori_decksim.card_assets import audit_portraits as cards
-          from holodori_decksim.character_assets import audit_portraits as members
-          card_count, member_count = cards()['missing_count'], members()['missing_count']
-          print('head_sha=' + subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip())
-          print('collector=' + ('macos-26' if card_count or member_count else 'ubuntu-latest'))
-          print(f'cards_missing={card_count}')
-          print(f'members_missing={member_count}')
-          PYTHON
+        run: python -m holodori_decksim.public_portraits
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: steps.plan.outputs.art_sha != ''
+        with:
+          name: hd2-public-art-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/public-art
+          if-no-files-found: error
+          retention-days: 1
     needs: route
   sync:
     needs:
       - preflight
       - route
     if: needs.preflight.outputs.run_sync == 'true'
-    runs-on: macos-26
+    runs-on: ${{ needs.preflight.outputs.collector }}
     timeout-minutes: 30
     outputs:
       has_diff: ${{ steps.sync.outputs.changed == 'false' && 'false' || steps.diff.outputs.has_diff }}
@@ -216,14 +219,14 @@ jobs:
             cp "data/generated/$data.json" "/tmp/$data-before.json"
           done
       - name: Restore verified catalogue high-water mark
-        if: needs.route.outputs.writing == 'true'
+        if: needs.route.outputs.writing == 'true' && needs.preflight.outputs.replay_revision == ''
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
         with:
           path: .local/chart-assets/catalog-observation.json
           key: chart-catalog-observation-v1-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: chart-catalog-observation-v1-${{ runner.os }}-
       - name: Load prior verified observations without saving from read-only runs
-        if: needs.route.outputs.writing == 'false'
+        if: needs.route.outputs.writing == 'false' && needs.preflight.outputs.replay_revision == ''
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
         with:
           path: .local/chart-assets/catalog-observation.json
@@ -239,6 +242,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           MASTER_BUILD_INPUTS: .local/verified-inputs
+          REPLAY_CHART_REVISION: ${{ needs.preflight.outputs.replay_revision }}
           EXPECTED_MASTER_PROOF: ${{ needs.preflight.outputs.publication_proof }}
           UPSTREAM_COMMIT: ${{ needs.preflight.outputs.upstream_commit }}
         run: |
@@ -349,6 +353,8 @@ jobs:
           cat /tmp/master-automerge-gate.json
       - name: Job summary
         if: always()
+        env:
+          REPLAY_CHART_REVISION: ${{ needs.preflight.outputs.replay_revision }}
         run: |
           {
             echo "## Holodori master sync"
@@ -359,7 +365,9 @@ jobs:
             echo "- validation candidate: ${{ steps.sync_commit.outputs.head_sha || 'not-needed' }}"
             echo "- App writes: ${{ needs.route.outputs.writing }}"
           } >> "$GITHUB_STEP_SUMMARY"
-          if [ "${{ steps.sync.outcome }}" = "success" ]; then
+          if [ -n "${REPLAY_CHART_REVISION:-}" ]; then
+            echo "- pinned chart replay: $REPLAY_CHART_REVISION (no official observation)" >> "$GITHUB_STEP_SUMMARY"
+          elif [ "${{ steps.sync.outcome }}" = "success" ]; then
             python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
           import json
           from pathlib import Path
@@ -372,6 +380,7 @@ jobs:
       - id: commit_receipt
         run: echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
       - id: catalog
+        if: needs.preflight.outputs.replay_revision == ''
         run: |-
           python - <<'PY' >> "$GITHUB_OUTPUT"
           import json
@@ -398,6 +407,8 @@ jobs:
       - plan_portraits
       - route
     runs-on: ${{ needs.plan_portraits.outputs.collector }}
+    env:
+      PUBLIC_ART_SHA: ${{ needs.plan_portraits.outputs.art_sha }}
     timeout-minutes: 35
     outputs:
       has_diff: ${{ steps.diff.outputs.has_diff }}
@@ -422,6 +433,11 @@ jobs:
           cache-dependency-path: pyproject.toml
       - name: Install core project tooling
         run: python -m pip install --disable-pip-version-check --retries 5 --timeout 30 -e . Pillow
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        if: env.PUBLIC_ART_SHA != ''
+        with:
+          name: hd2-public-art-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/public-art
       - name: Install pinned asset tooling when fallback may be needed
         if: needs.plan_portraits.outputs.cards_missing != '0' || needs.plan_portraits.outputs.members_missing != '0'
         continue-on-error: true
@@ -762,6 +778,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 1
       - name: Create repository-scoped writer
+        if: needs.preflight.outputs.replay_revision == ''
         id: app
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e
         with:
@@ -770,6 +787,7 @@ jobs:
           permission-administration: read
           permission-contents: write
       - name: Advance catalogue floor
+        if: needs.preflight.outputs.replay_revision == ''
         run: python scripts/sync-state.py record
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
@@ -779,6 +797,7 @@ jobs:
     needs:
       - route
       - sync
+      - preflight
     if: needs.route.outputs.writing == 'true'
     environment: sync-writer
   summary:

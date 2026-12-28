@@ -122,6 +122,15 @@ def read_archive(commit, manifest, raw_manifest):
     return files
 
 
+def contract_digest(contract, manifest):
+    report = json.loads(source.read_source(source.CONTRACT_REPOSITORY, contract, "report.json"))
+    descriptor = source.read_source(source.CONTRACT_REPOSITORY, contract, "descriptor-set.pb")
+    expected = sha256(descriptor).hexdigest()
+    require(report.get("schemaVersion") == 1 and report.get("app") == manifest["app"]
+            and report["artifacts"]["descriptorSet"]["sha256"] == expected, "descriptor/app mismatch")
+    return expected
+
+
 @lru_cache(maxsize=1)
 def verify_files(commit, version, contract, size, digest):
     """One verification per process, keyed by all immutable inputs, including on pinned replay."""
@@ -132,11 +141,7 @@ def verify_files(commit, version, contract, size, digest):
     manifest = json.loads(raw)
     source.validate_manifest(manifest)
     require(manifest["masterVersion"] == version and known_mirror(commit), "wrong mirror revision")
-    report = json.loads(source.read_source(source.CONTRACT_REPOSITORY, contract, "report.json"))
-    descriptor = source.read_source(source.CONTRACT_REPOSITORY, contract, "descriptor-set.pb")
-    expected = sha256(descriptor).hexdigest()
-    require(report.get("schemaVersion") == 1 and report.get("app") == manifest["app"]
-            and report["artifacts"]["descriptorSet"]["sha256"] == expected, "descriptor/app mismatch")
+    expected = contract_digest(contract, manifest)
     url = f"https://github.com/{source.DATABASE_REPOSITORY}/releases/download/master-{version}/master.sqlite"
     data = source.request_bytes(url)
     require(len(data) == size and sha256(data).hexdigest() == digest, "SQLite download size/digest mismatch")

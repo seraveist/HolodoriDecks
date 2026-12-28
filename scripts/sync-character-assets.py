@@ -21,8 +21,16 @@ def main() -> int:
     parser.add_argument("--report", type=Path)
     args = parser.parse_args()
     if args.sync:
+        from holodori_decksim.public_portraits import restore
+        before = audit_portraits(args.characters, args.assets_dir)
+        staged = restore("characters", before, args.assets_dir, args.provenance)
         report = sync_missing_portraits(characters_path=args.characters, assets_dir=args.assets_dir,
                                        provenance_path=args.provenance, catalog_cache=args.catalog_cache)
+        report["before"] = before
+        report["imported"][:0] = staged
+        report["imported_count"] += len(staged)
+        report["mirror_imported_count"] = len(staged)
+        report["public_repair_count"] = sum(r["replaced_existing"] for r in staged)
     else:
         report = audit_portraits(args.characters, args.assets_dir)
     text = json.dumps(report, ensure_ascii=False, indent=2) + "\n"

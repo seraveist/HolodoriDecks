@@ -1,99 +1,130 @@
-from __future__ import annotations
-
-import importlib.util
+"""Verify the Ubuntu path without making network calls."""
+from hashlib import sha256
+import io
+import json
 from pathlib import Path
 
+import httpx
+from PIL import Image
 import pytest
-import tinycss2
 
-ROOT = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location('public_css', ROOT / 'scripts/build-public-css.py')
-css = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(css)
+from holodori_decksim import chart_assets, public_assets as assets, public_portraits as art, sync
 
 
-def test_css_token_compaction_preserves_values_and_combinators(tmp_path):
-    path = tmp_path / 'test.css'
-    text = '/* top */ .parent  .child { content: "A  B;/*string*/"; width: calc(100% - 2px); --space: 1px  2px; }'
-    path.write_text(text)
-    result = tinycss2.serialize(css.collect_rules(path, tmp_path))
-    assert '.parent .child' in result
-    assert '"A  B;/*string*/"' in result
-    assert 'calc(100% - 2px)' in result
-    assert '--space: 1px 2px' in result
-    assert '/* top */' not in result
+def obj(raw, ext):
+    digest = sha256(raw).hexdigest()
+    return f"objects/{digest[:2]}/{digest}.{ext}"
 
 
-def test_css_bundle_keeps_import_order_and_rebases_urls(tmp_path):
-    (tmp_path / 'css').mkdir()
-    (tmp_path / 'css/one.css').write_text('.first { color: red; background:url(../assets/test.svg?q=1#icon) }')
-    (tmp_path / 'css/two.css').write_text('.last { color: blue }')
-    source = tmp_path / 'styles.css'
-    source.write_text('@import url("./css/one.css?v=old"); @import "css/two.css";')
-    result = tinycss2.serialize(css.collect_rules(source, tmp_path))
-    assert result.index('.first') < result.index('.last')
-    assert '../assets/test.svg?q=1#icon' in result
-    assert '@import' not in result
+def test_public_lookup_constrains_requests_and_requires_content_digests():
+    key = obj(b"sample", "sus")
+    index = dict(schemaVersion=2, catalogRevision=12, versionCode=123, revisionId="123-12", files={})
+    with httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, json=index))) as c:
+        assert assets.lookup(c) == index
+        index["revisionId"] = "123-11"
+        with pytest.raises(ValueError):
+            assets.lookup(c)
+        with pytest.raises(ValueError, match="hash"):
+            assets.fetch_object(c, key)
+        with pytest.raises(ValueError, match="Oversized"):
+            assets.download(c, "lookup/latest.json", 2)
+    for path in ("https://example.invalid/object", "../../file", key.replace(".sus", ".webp")):
+        with pytest.raises(ValueError):
+            assets.key({"cdn/a.sus/TextAsset/a.sus": path}, "a", True)
 
 
-@pytest.mark.parametrize('source', ['@import "missing.css" screen;', '@import "../outside.css";', '@import "styles.css";'])
-def test_css_bundle_rejects_unsafe_or_conditional_imports(tmp_path, source):
-    path = tmp_path / 'styles.css'
-    path.write_text(source)
-    with pytest.raises(ValueError):
-        css.collect_rules(path, tmp_path)
+@pytest.mark.parametrize("case", ["same", "revision", "hash", "extra", "missing", "tool", "old",
+                                  "master", "combo", "unsupported", "md5"])
+def test_chart_reuse_never_accepts_a_new_binding(case):
+    name = "chart_m0001_easy"
+    path = f"cdn/{name}.sus/TextAsset/{name}.sus"
+    files = {path: obj(b"source", "sus")}
+    lookup = dict(revisionId="123-12", files=files)
+    chart = dict(chartAssetId=name, susSha256=sha256(b"source").hexdigest(), chartHash="a"*32)
+    payload = dict(catalogRevision=12, source_commit="c", master_version="v", charts={"m0001:EASY": chart},
+                   assetToolCommit=chart_assets.TOOL_COMMIT)
+    hashes = {n: "h" for n in assets.CHART_INPUTS}
+    retained = dict(commit="c", master_version="v", fileHashes=hashes.copy())
+    if case == "revision": lookup["revisionId"] = "123-13"
+    if case == "hash": files[path] = obj(b"other", "sus")
+    if case == "extra": files[path.replace("0001", "0002")] = files[path]
+    if case == "missing": files.clear()
+    if case == "tool": payload["assetToolCommit"] = "changed"
+    if case == "old": payload["source_commit"] = "other"
+    if case == "master": hashes["MusicDifficulty.json"] = "changed"
+    if case == "combo": hashes["MusicDifficultyChart.json"] = "changed"
+    if case == "unsupported": chart["timelineUnavailable"] = "pending"
+    if case == "md5": chart["chartHash"] = ""
+    if case == "same":
+        assert assets.chart_binding(lookup, payload, retained, 123, hashes) == "123-12"
+    else:
+        with pytest.raises(ValueError):
+            assets.chart_binding(lookup, payload, retained, 123, hashes)
 
 
-def test_inline_custom_property_comments_do_not_join_tokens(tmp_path):
-    path = tmp_path / 'styles.css'
-    path.write_text('.a{--value:red/**/blue;content:"\\26  ";}')
-    result = tinycss2.serialize(css.collect_rules(path, tmp_path))
-    rules = tinycss2.parse_stylesheet(result)
-    values = tinycss2.parse_declaration_list(rules[0].content)
-    assert [token.value for token in values[0].value if token.type == 'ident'] == ['red', 'blue']
+def test_forced_and_unbound_sync_cannot_use_public_replay(monkeypatch):
+    monkeypatch.setenv("REPLAY_CHART_REVISION", "123-12")
+    monkeypatch.delenv("EXPECTED_MASTER_PROOF", raising=False)
+    for args in ({"force": True}, {"pinned": True}, {"commit": "a"*40}, {}):
+        with pytest.raises(ValueError, match="Invalid chart replay"):
+            sync.sync(**args)
 
 
-def test_lazy_board_styles_are_compacted_hashed_and_repeatable(tmp_path, capsys):
-    import hashlib
-    import json
-
-    (tmp_path / 'css').mkdir()
-    (tmp_path / 'js/ui').mkdir(parents=True)
-    (tmp_path / 'index.html').write_text('<link rel="stylesheet" href="./styles.css">')
-    (tmp_path / 'styles.css').write_text('.app { color: red; }')
-    board_source = '/* lazy */ .board { background: url(../assets/grid.svg); color: blue; }'
-    (tmp_path / 'css/boards.css').write_text(board_source)
-    module = tmp_path / 'js/ui/boards.js'
-    module.write_text('const u = new URL("../../css/boards.css", import.meta.url); u.searchParams.set("v", "pinned");')
-    css.build_css(tmp_path)
-    report = json.loads(capsys.readouterr().out)
-    board = report['lazy']['boards']
-    content = (tmp_path / board['file']).read_bytes()
-    assert hashlib.sha256(content).hexdigest() in board['file']
-    assert b'../assets/grid.svg' in content
-    assert b'/* lazy */' not in content
-    assert f'../../{board["file"]}' in module.read_text()
-    assert 'u.searchParams.set("v", "pinned")' in module.read_text()
-    assert board['file'] not in (tmp_path / 'index.html').read_text()
-    assert (tmp_path / 'css/boards.css').read_text() == board_source
-    css.build_css(tmp_path)
-    assert json.loads(capsys.readouterr().out) == report
-
-
-def test_block_compaction_preserves_value_tokens_selectors_and_conditional_order(tmp_path):
-    path = tmp_path / 'style.css'
-    path.write_text('''
-      .parent .child { content: "A  B"; width: calc(100% - 2px); color: red !important; --x: red/**/blue; }
-      @media (max-width: 600px) { .parent .child { color: blue; } }
-      @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
-    ''')
-    rules = css.collect_rules(path, tmp_path)
-    css.compact_blocks(rules)
-    result = tinycss2.serialize(rules)
-    assert '.parent .child{content:"A  B";width:calc(100% - 2px);color:red!important;' in result
-    assert result.index('color:red') < result.index('@media') < result.index('color:blue')
-    assert '@keyframes fade' in result
-    assert 'from{opacity:0;}to{opacity:1;}' in result
-    values = tinycss2.parse_declaration_list(tinycss2.parse_stylesheet(result)[0].content)
-    custom = next(value for value in values if value.type == 'declaration' and value.name == '--x')
-    assert [token.value for token in custom.value if token.type == 'ident'] == ['red', 'blue']
+@pytest.mark.parametrize("scenario", ["both", "partial", "transport", "manifest", "bytes", "format", "regressed"])
+def test_portrait_transfer_and_fallback(monkeypatch, tmp_path, scenario):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("RUNNER_TEMP", str(tmp_path))
+    output = tmp_path / "out"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    root = Path("data/generated")
+    root.mkdir(parents=True)
+    (root / "chart-assets.json").write_text('{"catalogRevision": 12}')
+    files, bodies, before = {}, {}, {}
+    for group, module, name, ident, size in [
+        ("cards", art.cards, "img_card_full_A", "card-A", (768, 432)),
+        ("characters", art.members, "img_chr_icon_normal_A", "chr-A", (256, 256)),
+    ]:
+        report = dict(missing_count=1, missing=[dict(id=ident, asset_id="A")])
+        before[group] = report
+        monkeypatch.setattr(module, "audit_portraits", lambda r=report: r)
+        if scenario == "partial" and group == "characters":
+            continue
+        data = io.BytesIO()
+        Image.new("RGB", size).save(data, format="WEBP")
+        raw = b"invalid" if scenario == "format" else data.getvalue()
+        key = obj(raw, "webp")
+        files[f"cdn/{name}/Texture2D/{name}.webp"] = key
+        bodies[key] = raw
+    def lookup(client):
+        if scenario == "transport":
+            raise httpx.ConnectError("offline")
+        return dict(catalogRevision=10 if scenario == "regressed" else 12,
+                    revisionId="123-12", files=files)
+    monkeypatch.setattr(assets, "lookup", lookup)
+    monkeypatch.setattr(assets, "fetch_object", lambda client, key: bodies[key])
+    if scenario in ("format", "regressed"):
+        with pytest.raises(ValueError):
+            art.plan()
+        assert not output.exists()
+        return
+    art.plan()
+    plan = dict(s.split("=", 1) for s in output.read_text().splitlines())
+    assert (plan["collector"] == "macos-26") == (scenario in ("partial", "transport"))
+    if scenario == "transport":
+        assert not plan["art_sha"]
+        return
+    monkeypatch.setenv("PUBLIC_ART_SHA", plan["art_sha"])
+    dest = Path("cards")
+    if scenario in ("manifest", "bytes"):
+        Path("public-art", "manifest.json" if scenario == "manifest" else "card-A.webp").write_bytes(b"bad")
+        with pytest.raises(ValueError):
+            art.restore("cards", before["cards"], dest, Path("cards.json"))
+        assert not dest.exists()
+        return
+    for group, report in before.items():
+        restored = art.restore(group, report, Path(group), Path(group + ".json"))
+        assert len(restored) == (0 if group == "characters" and scenario == "partial" else 1)
+        for row in restored:
+            data = Path(group, row["id"] + ".webp").read_bytes()
+            assert sha256(data).hexdigest() == row["sha256"]
+            assert row["source_revision"] == "123-12"

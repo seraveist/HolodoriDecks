@@ -40,7 +40,8 @@ def test_audit_portraits_only_requires_rarity_4_and_5(tmp_path: Path) -> None:
     cards_path.write_text(json.dumps(cards), encoding="utf-8")
     assets_dir = tmp_path / "cards"
     assets_dir.mkdir()
-    (assets_dir / "card-r4.webp").write_bytes(b"existing")
+    from PIL import Image
+    Image.new("RGB", (768, 432)).save(assets_dir / "card-r4.webp")
 
     result = audit_portraits(cards_path, assets_dir)
 
@@ -48,6 +49,9 @@ def test_audit_portraits_only_requires_rarity_4_and_5(tmp_path: Path) -> None:
     assert result["existing_count"] == 1
     assert result["missing_count"] == 1
     assert [row["id"] for row in result["missing"]] == ["card-r5"]
+    (assets_dir / "card-r4.webp").write_bytes(b"truncated")
+    damaged = audit_portraits(cards_path, assets_dir)
+    assert [(r["id"], r["damaged"]) for r in damaged["missing"]] == [("card-r4", True), ("card-r5", False)]
 
 
 def test_catalog_matching_prefers_static_card_bundle() -> None:
