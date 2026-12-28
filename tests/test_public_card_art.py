@@ -78,8 +78,9 @@ def test_snapshot_sync_targets_include_legacy_square_snapshot_portrait(tmp_path:
     cards_path.write_text(json.dumps(cards), encoding="utf-8")
     assets_dir = tmp_path / "cards"
     assets_dir.mkdir()
-    (assets_dir / "card-00010-5-uniq-0069-00.webp").write_bytes(b"legacy-square")
-    (assets_dir / "card-00001-5-uniq-0000-00.webp").write_bytes(b"bootstrap-landscape")
+    from PIL import Image
+    Image.new("RGB", (300, 300)).save(assets_dir / "card-00010-5-uniq-0069-00.webp")
+    Image.new("RGB", (1600, 900)).save(assets_dir / "card-00001-5-uniq-0000-00.webp")
 
     provenance = {
         "version": 2,
