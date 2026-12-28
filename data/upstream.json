@@ -3,7 +3,7 @@
   "ref": "master-e1f7d7f19a6cc36e13041897ce84db12594d1fb9647231d0dad466cbd3f37975",
   "commit": "692a44374f49b8436e2834130d070c9cf02f805c",
   "master_version": "e1f7d7f19a6cc36e13041897ce84db12594d1fb9647231d0dad466cbd3f37975",
-  "normalizerVersion": 5,
+  "normalizerVersion": 6,
   "format": "android-database-v1",
   "contract_commit": "362be204ff3637cc1cf0110bcdc070b8fde50586",
   "contract_sha256": "4c36d6ca686a043f368fb2fa23064fd8af81da2483492b29acca891ec26eab98",

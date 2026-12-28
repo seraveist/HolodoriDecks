@@ -1,20 +1,12 @@
 {
   "master_version": "e1f7d7f19a6cc36e13041897ce84db12594d1fb9647231d0dad466cbd3f37975",
   "upstream_commit": "692a44374f49b8436e2834130d070c9cf02f805c",
-  "normalizer_version": 5,
+  "normalizer_version": 6,
   "locales": {
     "ko": "692a44374f49b8436e2834130d070c9cf02f805c",
     "en": "692a44374f49b8436e2834130d070c9cf02f805c",
     "ja": "692a44374f49b8436e2834130d070c9cf02f805c"
   },
-  "changed_refs": [
-    "master_version",
-    "publication",
-    "locale:ko",
-    "locale:en",
-    "locale:ja",
-    "chart_assets"
-  ],
   "counts": {
     "boards": 54,
     "characters": 62,
