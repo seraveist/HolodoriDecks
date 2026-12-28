@@ -2,17 +2,19 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import { launchSmokeBrowser } from "./smoke-browser-launch.mjs";
+import { productionChanges } from "./production-changes.mjs";
 import { probeSearch } from "./smoke-search-probe.mjs";
 
 const revision = process.env.DEPLOYMENT_SHA;
 assert.match(revision ?? "", /^[0-9a-f]{40}$/, "DEPLOYMENT_SHA must be a commit SHA");
 const page = new URL(process.env.PRODUCTION_URL || "https://holosims.net/");
 page.searchParams.set("v", revision);
+const { charts } = productionChanges();
 const executable = process.env.CHROME_BIN || execFileSync("which", ["google-chrome"], { encoding: "utf8" }).trim();
 const browser = await launchSmokeBrowser(executable);
 let socket;
 
-async function probe(expectedRevision) {
+async function probe(expectedRevision, changed) {
   const { loadChartResources, loadSelectedChart } = await import(`/js/chart-data.js?v=${expectedRevision}`);
   const response = await fetch(`/data/generated/manifest.json?v=${expectedRevision}`, { cache: "no-store" });
   if (!response.ok) throw new Error(`Master manifest returned HTTP ${response.status}`);
@@ -23,7 +25,13 @@ async function probe(expectedRevision) {
   const runtimeKey = resources.runtimeChartsByKey.has(preferred) && !resources.chartsByKey.get(preferred)?.metadataPath
     ? preferred : exact;
   const localKey = [...resources.chartsByKey.keys()].find((key) => resources.chartsByKey.get(key).metadataPath);
-  return Promise.all([runtimeKey, localKey].map(async (key) => {
+  const keys = [...new Set([runtimeKey, localKey, ...changed])];
+  const results = [];
+  for (let start = 0; start < keys.length; start += 6) {
+    results.push(...await Promise.all(keys.slice(start, start + 6).map(check)));
+  }
+  return results;
+  async function check(key) {
     if (!key) throw new Error("Expected both a Runtime-only and a Local Exact sample");
     let local;
     const result = await loadSelectedChart(resources, ...key.split(":"), {
@@ -32,13 +40,14 @@ async function probe(expectedRevision) {
     });
     return {
       key,
+      expected: resources.chartsByKey.get(key)?.metadataPath ? "local" : "runtime",
       local,
       source: !result?.metadata ? "missing" : result.metadata.sourceRuntime ? "runtime" : "local",
       notes: result?.metadata?.notes?.length,
       expectedNotes: result?.fullComboNoteCount,
       specials: result?.metadata?.skills?.length,
     };
-  }));
+  }
 }
 
 try {
@@ -94,7 +103,7 @@ try {
       for (let attempt = 0; attempt < 30; attempt++) {
         actual = await evaluate('document.querySelector("[data-card-asset-revision]")?.dataset.cardAssetRevision');
         if (actual === revision) {
-          const rows = await evaluate(`(${probe})(${JSON.stringify(revision)})`);
+          const rows = await evaluate(`(${probe})(${JSON.stringify(revision)}, ${JSON.stringify(charts)})`);
           const search = await evaluate(`(${probeSearch})(${JSON.stringify(revision)})`);
           return { rows, search };
         }
@@ -102,12 +111,13 @@ try {
       }
       throw new Error(`Browser expected ${revision}, received ${actual}`);
     })(),
-    delay(55_000, null, { ref: false }).then(() => { throw new Error("Production Exact browser probe timed out"); }),
+    delay(Math.min(300_000, 55_000 + 20_000 * Math.ceil(charts.length / 6)), null, { ref: false }).then(() => { throw new Error("Production Exact browser probe timed out"); }),
   ]);
   assert.equal(search.certified, true);
   console.log("[production-search] " + JSON.stringify(search));
-  assert.deepEqual(rows.map((row) => row.source), ["runtime", "local"], JSON.stringify({ rows, networkErrors, localResponses }));
+  assert.deepEqual(rows.slice(0, 2).map(row => row.expected), ["runtime", "local"]);
   for (const row of rows) {
+    assert.equal(row.source, row.expected, JSON.stringify({ row, networkErrors, localResponses }));
     if (row.local?.attempts.length > 1) console.log("[production-exact] Local retry " + JSON.stringify(row.local));
     assert.ok(row.notes > 0 && row.notes === row.expectedNotes && row.specials === 5, JSON.stringify(row));
     console.log(`[production-exact] ${row.key} · ${row.source} · ${row.notes} notes · ${row.specials} SP slots`);

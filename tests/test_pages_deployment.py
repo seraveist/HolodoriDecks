@@ -31,3 +31,16 @@ def test_unknown_observation_cannot_retrigger_pages():
         return []
     assert deployment.inspect('owner/repo', 'a' * 40, True, api=get, observe=lambda: None) == 'unobservable'
     assert len(calls) == 2
+
+@pytest.mark.parametrize("state,expected", [("in_progress","pending"), ("queued","pending"),
+                                            ("success","deploy"), ("unknown","reconcile")])
+def test_previous_sha_cannot_race_a_new_deployment(state,expected):
+    def get(path):
+        if path.endswith("commits/main"): return dict(sha="a"*40)
+        if "/deployments?" in path:
+            assert "sha=" not in path
+            return [dict(sha="b"*40, id=17, environment="github-pages")]
+        if "/statuses" in path: return [dict(state=state)]
+        assert "/compare/" in path
+        return dict(status="ahead")
+    assert deployment.inspect("org/repo", "a"*40, True, api=get, observe=lambda:"c"*40) == expected

@@ -47,6 +47,7 @@ jobs:
       pull-requests: read
     outputs:
       decision: ${{ steps.plan.outputs.decision }}
+      previous: ${{ steps.plan.outputs.previous }}
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -77,6 +78,17 @@ jobs:
           path: _site
           include-hidden-files: true
         id: upload
+      - name: Record the exact Pages tar and recheck environment before deployment
+        id: archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIOUS: ${{ needs.admit.outputs.previous }}
+        run: |
+          echo "sha=$(sha256sum "$RUNNER_TEMP/artifact.tar" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          python scripts/ensure-pages-deployment.py --publish --require-deploy
+    permissions:
+      contents: read
+      deployments: read
     needs: admit
     if: needs.admit.outputs.decision == 'deploy'
     env:
@@ -84,6 +96,7 @@ jobs:
     outputs:
       name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
       artifact_id: ${{ steps.upload.outputs.artifact_id }}
+      tar_sha: ${{ steps.archive.outputs.sha }}
   deploy:
     needs: build
     permissions:
@@ -104,10 +117,19 @@ jobs:
           persist-credentials: false
           fetch-depth: 1
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact_id }}
+          merge-multiple: true
+          digest-mismatch: error
+          path: ${{ runner.temp }}/pages
       - name: Check receipt, attempt and live main
-        run: python scripts/pipeline.py pages
+        run: |
+          echo "$EXPECTED_TAR  $RUNNER_TEMP/pages/artifact.tar" | sha256sum -c -
+          python scripts/pipeline.py pages
         env:
           GH_TOKEN: ${{ github.token }}
+          EXPECTED_TAR: ${{ needs.build.outputs.tar_sha }}
           ARTIFACT_ID: ${{ needs.build.outputs.artifact_id }}
       - name: Deploy to GitHub Pages
         id: deployment
@@ -124,7 +146,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          fetch-depth: 1
+          fetch-depth: 0
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
         with:
           node-version: 24
@@ -136,6 +158,7 @@ jobs:
         env:
           PRODUCTION_URL: https://holosims.net/
           DEPLOYMENT_SHA: ${{ github.sha }}
+          PREVIOUS_DEPLOYMENT: ${{ needs.admit.outputs.previous }}
         run: |
           node scripts/test-production-smoke.mjs
           node scripts/test-production-exact.mjs

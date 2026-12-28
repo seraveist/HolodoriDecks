@@ -30,7 +30,7 @@ Master/source commits, master version, schema/tool versions, chart membership, a
 
 Every successful live check logs the latest verified revision, previous verified revision, committed revision and decision (`metadata-only`, `unchanged` or `content-changed`). It also writes `.local/chart-assets/catalog-observation.json`; publishing Actions runs cache only this small observation and include it in the job summary. Revision rollback is rejected against the greater of the committed revision and the restored verified high-water mark, even after a revision-only run. Cache eviction/miss falls back to the committed revision; the cache never supplies catalogue contents, skips verification or changes content equality. Dry runs do not save this cache. Failed asset verification does not advance the observation.
 
-For example, an unchanged chart set at r103 followed by r105 and r108 now reports `changed=false` twice while retaining the published r103 snapshot and recording r108 as the latest observation. A real chart or master change publishes the current verified revision with the changed content through all existing structural, anomaly, full-validation and exact-PR-head gates. The existing Pages deployment check still repairs missed deployments and avoids duplicate active deployments and retries failed smoke/release stages even when current `main` is already served.
+For example, an unchanged chart set at r103 followed by r105 and r108 now reports `changed=false` twice while retaining the published r103 snapshot and recording r108 as the latest observation. A real chart or master change publishes the current verified revision with the changed content through all existing structural, anomaly, full-validation and exact-PR-head gates. Only publish.yml can submit a deployment. Use its current-main recovery input after resolving an interrupted deployment.
 
 A reproducible `holodori-sync --force --pinned` rebuild uses committed asset provenance and the pinned master; it does not query the live catalogue. Use Python 3.12 for live asset synchronization:
 
@@ -44,7 +44,7 @@ holodori-sync
 
 The collection job runs on GitHub's standard `macos-26` (arm64) runner. A pull request changing the collector must pass a catalogue download, chart integrity and parser checks on this runner before migration. The [2026-09-30 network comparison](https://github.com/seraveist/HolodoriDecks/actions/runs/36667631871) verified all three official catalogues (revision 94, 845 SUS resources) and a chart download on hosted macOS. Standard Ubuntu, Ubuntu ARM and Windows runners returned HTTP 403 for the same requests. The rejection is environment-dependent; it does not require moving automation outside GitHub Actions.
 
-Ubuntu preflight verifies the release before queuing the collector. It passes the immutable upstream SHA and a SHA-256 of the complete publication receipt. The collector rechecks the exact release and fails on any drift, including movement of a tag or replacement of an asset. A deferred plan requires a coherent retained snapshot. The summary and `master-publication` artifact include the status and reason. The separate `report_hold` job fails the workflow while current main can still reconcile Pages. No collector or candidate is started on a hold. The existing validation, anomaly, PR and merge checks apply to both publishers.
+Ubuntu preflight verifies the release before queuing the collector. It passes the immutable upstream SHA and a SHA-256 of the complete publication receipt. The collector rechecks the exact release and fails on any drift, including movement of a tag or replacement of an asset. A deferred plan requires a coherent retained snapshot. The summary and `master-publication` artifact include the status and reason. The separate `report_hold` job fails the workflow while health.yml independently observes production. No collector or candidate is started on a hold. The existing validation, anomaly, PR and merge checks apply to both publishers.
 
 Changes to scoring support or the chart parser on main immediately request a fresh sync. The collector validates the installed chart parser fixtures on the macOS runner. An unsupported snapshot reports every affected card and skill before publication. Production smoke checks the content hashes and card/music IDs actually served by the public manifest.
 
@@ -79,11 +79,11 @@ validate-generated-data.py
         ↓
 Validate Static App (workflow_call on the exact generated commit)
         ↓
-automation/master-data-sync branch
+immutable automation/v2-master-<candidate SHA> branch (writer enabled)
         ↓
 automated review PR (when repository permission allows)
         ↓
-automatic merge for validated, non-anomalous updates
+manual review or eligible automatic merge in auto mode
         ↓
 GitHub Pages deployment
 ```
@@ -100,7 +100,7 @@ Manual inputs:
 
 - `force`: rebuild the currently resolved snapshot even if source references are unchanged.
 - `dry_run`: normalize the selected ref and, when there is a generated diff, run the full reusable validation (including source and public browser checks). The exact candidate is transferred as a short-lived Git bundle artifact, not pushed to a branch. No PR, merge, or deployment is performed.
-- `auto_merge` defaults to false for manual runs. Require active mode, an eligible candidate and a verified PR before attempting a merge.
+- `auto_merge` defaults to false for manual runs. Require `auto` mode, an eligible candidate and a verified PR before attempting a merge.
 
 Dry runs check out the selected workflow ref so a fix branch can be tested before merge. Publishing runs always generate updates from current `main`.
 
@@ -268,7 +268,7 @@ PYTHONPATH=src python -m holodori_decksim.master_publication --tag master-<versi
 PYTHONPATH=src python scripts/plan-master-sync.py
 ```
 
-The lightweight check compares GitHub's server-reported asset digest, not a locally downloaded SQLite. The app consumes JSON, so it does not download a roughly 100 MB unused database every two hours. Full SQLite byte verification belongs in the producer's staging/upload checks. The consumer independently validates every consumed JSON and its direct references during collection.
+The completed-report path checks the release asset digest. The signed mirror path verifies SQLite bytes and compares the JSON tables even on an unchanged poll. Full collection also checks the pinned receipt. Normalizer v6 leaves execution times and change reasons out of the committed manifests. Rebuilding the same snapshot must not open another PR.
 
 Recovery tests cover valid lightweight/annotated tags, draft/prerelease and partial uploads, duplicate/missing assets, report/version/hash/size mismatches, cyclic or moved tags, fixed-commit collector rechecks, diagnostic failure without runnable outputs, and offline pinned reconstruction.
 
@@ -279,8 +279,8 @@ The source repeated the mismatch on 2026-12-16: `8e030539...` / 556,372 rows was
 | Observation | Workflow result | Data and deployment behavior |
 |---|---|---|
 | Valid new release | ready | Collect the verified commit and run normal candidate CI/publication |
-| Valid unchanged release | unchanged on lightweight checks | Skip collection; check current Pages/release state |
-| Unrecognized report mismatch, coherent retained snapshot | deferred, failed workflow | Skip collection, candidate CI and merge. Check current Pages state. |
+| Valid unchanged release | unchanged on lightweight checks | Skip collection. Health checks run independently. |
+| Unrecognized report mismatch, coherent retained snapshot | deferred, failed workflow | Skip collection, candidate CI and merge. Keep the last good site. |
 | Malformed revision, unsupported schema, asset hash/size/state failure, network error | failure | Preserve data and publish no runnable collector outputs |
 | Revision mismatch but retained metadata/manifest is missing, malformed or inconsistent | failure | No fallback or deployment reconciliation through this run |
 

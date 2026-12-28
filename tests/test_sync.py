@@ -96,3 +96,14 @@ def test_sync_sources_are_explicit_and_cover_three_locales() -> None:
     assert "LiveSpecialSkillLevel.json" in MASTER_FILES
     assert "LangGeneratedLiveLeaderSkill_Kor.json" in MASTER_FILES
     assert NORMALIZER_VERSION >= 2
+
+def test_rebuilding_same_source_keeps_tracked_metadata_stable(tmp_path, monkeypatch):
+    from holodori_decksim import sync
+    upstream, state = tmp_path / "upstream.json", tmp_path / "sync_state.json"
+    monkeypatch.setattr(sync, "UPSTREAM_META_FILE", upstream)
+    monkeypatch.setattr(sync, "STATE_FILE", state)
+    snapshot = dict(upstream_commit="a"*40, master_version="b"*64, locales={}, file_hashes={})
+    def rebuild(reason):
+        sync._write_sync_metadata(dict(snapshot, changed_refs=[reason]), {"cards": 10})
+        return upstream.read_bytes(), state.read_bytes()
+    assert rebuild("master_version") == rebuild("forced")

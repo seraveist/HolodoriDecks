@@ -174,6 +174,39 @@ def verify_pages():
     current()
 
 
+def route(env, ages=None):
+    event, schedule = env["GITHUB_EVENT_NAME"], env.get("SCHEDULE")
+    require(event in ("push", "schedule", "workflow_dispatch"), "Unknown event")
+    manual = event == "workflow_dispatch"
+    scope, overdue = env["SCOPE"] if manual else "both", False
+    if event == "schedule":
+        scope = {"23 2,14 * * *": "portraits", "37 0-22/2 * * *": "master",
+                 "15 3,15 * * *": "master"}[schedule]
+        if schedule != "15 3,15 * * *":
+            ages = collection_ages() if ages is None else ages
+            overdue = ("collecting" not in ages and ages.get("failed", float("inf")) >= 6 * 3600
+                       and (ages.get("sync", float("inf")) > 18 * 3600 or "unassigned" in ages))
+    require(scope in (*LANES, "both"), "Invalid scope")
+    writing = (env.get("MODE") in ("pr_only", "auto") and env["GITHUB_REF"] == "refs/heads/main"
+               and env["GITHUB_RUN_ATTEMPT"] == "1" and (not manual or env.get("DRY") == "false"))
+    auto = writing and env["MODE"] == "auto" and (not manual or env.get("AUTO_REQUESTED") == "true")
+    return dict(master=scope != "portraits" or overdue, portraits=scope != "master",
+                writing=writing, auto=auto, overdue=overdue)
+
+
+def select_jobs():
+    result = route(ENV)
+    with open(ENV["GITHUB_OUTPUT"], "a") as out:
+        for key, value in result.items():
+            print(f"{key}={str(value).lower()}", file=out)
+    with open(ENV["GITHUB_STEP_SUMMARY"], "a") as out:
+        print(" / ".join(f"{k} {str(v).lower()}" for k, v in result.items()), file=out)
+
+
+def defer_portraits(needs, lane, writing):
+    return writing and lane == "portraits" and needs["sync"]["outputs"].get("has_diff") == "true"
+
+
 def summary(needs, selected, writing):
     failures = []
     for lane in selected:
@@ -199,12 +232,15 @@ def summary(needs, selected, writing):
         outputs = collect["outputs"]
         changed = boolean(outputs["has_diff"])
         require(check["result"] == ("success" if changed else "skipped"), f"{lane}: missing/failed CI")
-        require(publish["result"] == ("success" if changed and writing else "skipped"),
+        defer = defer_portraits(needs, lane, writing)
+        require(publish["result"] == ("success" if changed and writing and not defer else "skipped"),
                 f"{lane}: publication incomplete")
         if changed:
             if not boolean(outputs["safe"]):
                 failures.append(f"{lane}: safety review required")
-            if not writing:
+            if defer:
+                print("::warning::Rebuild portraits on the next main after master review")
+            elif not writing:
                 head = outputs["head_sha"]
                 require(re.fullmatch(SHA, head) and re.fullmatch("[1-9][0-9]*", outputs["bundle_id"]),
                         "Missing candidate identity")
@@ -234,52 +270,58 @@ def summary(needs, selected, writing):
     require(not failures, ", ".join(failures))
 
 
-def collection_ages(get=api, now=None):
-    # A main push runs the same collectors and bootstraps the first scheduled interval.
-    # Dry-run dispatches and jobs that never completed cannot advance freshness.
+def scheduled_runs(get):
+    runs = get("actions/workflows/sync.yml/runs?branch=main&per_page=100")["workflow_runs"]
+    return [r for r in runs if r["event"] in ("schedule", "push")]
+
+
+def collection_ages(get=api, now=None, runs=None):
     now = now or datetime.now(timezone.utc)
-    runs = get("actions/workflows/sync.yml/runs?branch=main&per_page=60")["workflow_runs"]
+    def age(stamp):
+        return (now - datetime.fromisoformat(stamp.replace("Z", "+00:00"))).total_seconds()
     ages = {}
-    for run in runs:
-        if run["event"] not in ("schedule", "push"):
+    for run in scheduled_runs(get) if runs is None else runs:
+        # An older run can still have finished more recently. Skip it only when
+        # even its last update predates all observed successful completions.
+        if age(run["created_at"]) > 26 * 3600:
+            break
+        if run.get("status") == "completed" and all(ages.get(key, float("inf")) < age(run["updated_at"])
+                                                    for key in ("preflight", "sync", "portraits")):
             continue
-        age = (now - datetime.fromisoformat(run["created_at"].replace("Z", "+00:00"))).total_seconds()
-        if age > 24 * 3600:
-            break
         jobs = get(f"actions/runs/{run['id']}/jobs?per_page=100")["jobs"]
-        passed = {j["name"] for j in jobs if j["conclusion"] == "success"}
-        if any(j["name"] == "report_hold" and j["conclusion"] != "skipped" for j in jobs):
-            passed.discard("preflight")
-        for key in ("preflight", "sync", "portraits"):
-            if key in passed:
-                ages.setdefault(key, age)
-        if any(j["name"] == "sync" and j["status"] in ("queued","in_progress")
-               for j in jobs) and age < 3600:
-            ages.setdefault("collecting", age)
-        if any(j["name"] == "sync" and j["conclusion"] in ("failure", "cancelled") for j in jobs):
-            ages.setdefault("failed", age)
-        if {"preflight", "sync", "portraits"} <= ages.keys():
-            break
+        held = any(j["name"] == "report_hold" and j["conclusion"] != "skipped" for j in jobs)
+        for job in jobs:
+            key, result = job["name"], job["conclusion"]
+            if key not in ("sync", "preflight", "portraits") or (key == "preflight" and held):
+                continue
+            if key == "sync" and job.get("status") in ("queued", "in_progress"):
+                ages["collecting"] = age(run["created_at"])
+                continue
+            if key == "sync" and result in ("failure", "cancelled"):
+                key = ("unassigned" if result == "cancelled" and job.get("runner_id") == 0
+                       and job.get("steps") == [] else "failed")
+            elif result != "success":
+                continue
+            elapsed = age(job["completed_at"])
+            ages[key] = min(ages.get(key, elapsed), elapsed)
+    if "unassigned" in ages and ages["unassigned"] >= ages.get("sync", float("inf")):
+        ages.pop("unassigned", None)
     return ages
 
 
 def freshness():
-    ages = collection_ages()
-    print("Seconds since successful collection", ages)
-    stale = [job for job, hours in (("preflight", 6), ("sync", 18), ("portraits", 24))
+    runs = scheduled_runs(api)
+    ages = collection_ages(runs=runs)
+    print("Seconds since completed collection", ages)
+    if ages.get("preflight", float("inf")) > 6 * 3600:
+        print("::warning::Last successful preflight more than six hours ago")
+    if "unassigned" in ages:
+        print("::warning::Collector not assigned. Next scheduled poll will request a full check.")
+    stale = [job for job, hours in (("preflight", 24), ("sync", 18), ("portraits", 24))
              if ages.get(job, float("inf")) > hours * 3600]
+    from sync_delivery import observe
+    observe(runs, api)
     require(not stale, f"No recent successful collection for {stale}")
-
-
-def catch_up():
-    if ENV.get("SCHEDULE") != "37 0-22/2 * * *":
-        return
-    ages = collection_ages()
-    if ("collecting" not in ages and ages.get("sync", float("inf")) > 18 * 3600
-            and ages.get("failed", float("inf")) >= 6 * 3600):
-        print("Full catalogue overdue. Promoting this poll to a full collection.")
-        with open(ENV["GITHUB_ENV"], "a") as out:
-            print("OVERDUE_CATALOG=true", file=out)
 
 
 if __name__ == "__main__":
@@ -287,10 +329,13 @@ if __name__ == "__main__":
     if action == "summary":
         lanes = [name for name in LANES if boolean(ENV[name.upper()])]
         require(lanes, "No lane selected")
-        summary(json.loads(ENV["RESULTS"]), lanes, boolean(ENV["WRITING"]))
+        from sync_delivery import receipts
+        needs, writing = json.loads(ENV["RESULTS"]), boolean(ENV["WRITING"])
+        receipts(needs, lanes, writing)
+        summary(needs, lanes, writing)
     elif action == "delivery":
         delivery_source(current())
     elif action == "candidate":
         candidate(ENV["LANE"], ENV["EXPECTED_HEAD"], ENV["GITHUB_SHA"])
     else:
-        {"observe-art": observe_art, "inventory": inventory, "pages": verify_pages, "current": current, "freshness": freshness, "catch-up": catch_up}[action]()
+        {"observe-art": observe_art, "inventory": inventory, "pages": verify_pages, "current": current, "freshness": freshness, "route": select_jobs}[action]()

@@ -135,19 +135,16 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 1
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
-        with:
-          node-version: 24
       - name: Observe freshness
-        run: python scripts/pipeline.py freshness
+        shell: bash
+        run: python scripts/pipeline.py freshness | tee -a "$GITHUB_STEP_SUMMARY"
         env:
           GH_TOKEN: ${{ github.token }}
-          DEPLOYMENT_SHA: ${{ github.sha }}
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     permissions:
       contents: read
       actions: read
-      deployments: read
+      pull-requests: read
   production:
     runs-on: ubuntu-latest
     timeout-minutes: 10

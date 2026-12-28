@@ -50,7 +50,8 @@ jobs:
           ref: ${{ inputs.candidate_artifact && github.sha || inputs.checkout_ref || github.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - name: Restore no-push validation candidate
+      - &restore_candidate
+        name: Restore no-push validation candidate
         if: inputs.candidate_artifact != ''
         uses: ./.github/actions/restore-sync-candidate
         with:
@@ -82,13 +83,7 @@ jobs:
         with:
           ref: ${{ inputs.candidate_artifact && github.sha || inputs.checkout_ref || github.sha }}
           persist-credentials: false
-      - name: Restore no-push validation candidate
-        if: inputs.candidate_artifact != ''
-        uses: ./.github/actions/restore-sync-candidate
-        with:
-          artifact: ${{ inputs.candidate_artifact }}
-          sha: ${{ inputs.checkout_ref }}
-          lane: ${{ inputs.lane }}
+      - *restore_candidate
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
           python-version: '3.12'
@@ -112,13 +107,7 @@ jobs:
         with:
           ref: ${{ inputs.candidate_artifact && github.sha || inputs.checkout_ref || github.sha }}
           persist-credentials: false
-      - name: Restore no-push validation candidate
-        if: inputs.candidate_artifact != ''
-        uses: ./.github/actions/restore-sync-candidate
-        with:
-          artifact: ${{ inputs.candidate_artifact }}
-          sha: ${{ inputs.checkout_ref }}
-          lane: ${{ inputs.lane }}
+      - *restore_candidate
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
           python-version: '3.12'
@@ -163,13 +152,7 @@ jobs:
         with:
           ref: ${{ inputs.candidate_artifact && github.sha || inputs.checkout_ref || github.sha }}
           persist-credentials: false
-      - name: Restore no-push validation candidate
-        if: inputs.candidate_artifact != ''
-        uses: ./.github/actions/restore-sync-candidate
-        with:
-          artifact: ${{ inputs.candidate_artifact }}
-          sha: ${{ inputs.checkout_ref }}
-          lane: ${{ inputs.lane }}
+      - *restore_candidate
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
           python-version: '3.12'
@@ -226,13 +209,7 @@ jobs:
         with:
           ref: ${{ inputs.candidate_artifact && github.sha || inputs.checkout_ref || github.sha }}
           persist-credentials: false
-      - name: Restore no-push validation candidate
-        if: inputs.candidate_artifact != ''
-        uses: ./.github/actions/restore-sync-candidate
-        with:
-          artifact: ${{ inputs.candidate_artifact }}
-          sha: ${{ inputs.checkout_ref }}
-          lane: ${{ inputs.lane }}
+      - *restore_candidate
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
         with:
           node-version: 24
@@ -254,13 +231,7 @@ jobs:
         with:
           ref: ${{ inputs.candidate_artifact && github.sha || inputs.checkout_ref || github.sha }}
           persist-credentials: false
-      - name: Restore no-push validation candidate
-        if: inputs.candidate_artifact != ''
-        uses: ./.github/actions/restore-sync-candidate
-        with:
-          artifact: ${{ inputs.candidate_artifact }}
-          sha: ${{ inputs.checkout_ref }}
-          lane: ${{ inputs.lane }}
+      - *restore_candidate
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
           python-version: '3.12'

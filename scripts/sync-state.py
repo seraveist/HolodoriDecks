@@ -16,15 +16,10 @@ STATE = "automation-state"
 OBSERVATION = Path(".local/chart-assets/catalog-observation.json")
 
 
-def protected(rules, *, state=False):
+def protected(rules):
     require(rules.get("allow_force_pushes", {}).get("enabled") is False and
             rules.get("allow_deletions", {}).get("enabled") is False, "Unsafe branch protection")
     require(rules.get("enforce_admins", {}).get("enabled") is True, "Unenforced branch protection")
-    if state:
-        restrictions = rules.get("restrictions") or {}
-        require([app["slug"] for app in restrictions.get("apps", [])] == [E["APP_SLUG"]]
-                and restrictions["users"] == [] and restrictions["teams"] == [], "State writer not restricted")
-        return
     checks = rules.get("required_status_checks") or {}
     require(checks.get("strict") is True,
             "Require enforced, up-to-date main")
@@ -32,6 +27,28 @@ def protected(rules, *, state=False):
             "Missing required Actions validate")
     bypass = (rules.get("required_pull_request_reviews") or {}).get("bypass_pull_request_allowances", {})
     require(not any(bypass.get(k) for k in ("apps", "users", "teams")), "Bypass policy needs review")
+
+
+def state_protection(get=api):
+    # Only effective rules count. Missing/hidden bypass lists are not evidence.
+    app = json.loads(cmd("gh", "api", "apps/" + E["APP_SLUG"]))["id"]
+    require(type(app) is int and app > 0, "Unknown App identity")
+    allowed = [{"actor_type": "Integration", "actor_id": app, "bypass_mode": "always"}]
+    rules = get(f"rules/branches/{STATE}?per_page=100")
+    require(isinstance(rules, list) and len(rules) < 100, "Incomplete state rules")
+    seen = set()
+    for rid in {int(row["ruleset_id"]) for row in rules}:
+        policy = get(f"rulesets/{rid}")
+        if policy["enforcement"] != "active" or policy["target"] != "branch":
+            continue
+        if policy["conditions"].get("ref_name") != {"include": [f"refs/heads/{STATE}"], "exclude": []}:
+            continue
+        for rule in policy["rules"]:
+            kind = rule["type"]
+            if kind in ("update", "deletion", "non_fast_forward") and (
+                    policy.get("bypass_actors") == (allowed if kind == "update" else [])):
+                seen.add(kind)
+    require(seen == {"update", "deletion", "non_fast_forward"}, "State branch rules not proven")
 
 
 def read_floor():
@@ -51,7 +68,8 @@ def restore():
 
 def record():
     current()
-    protected(api(f"branches/{STATE}/protection"), state=True)
+    require(E["MODE"] in ("pr_only", "auto"), "Writer disabled")
+    state_protection()
     before, sha = read_floor()
     revision = int(E["REVISION"])
     require(revision >= before, "Verified catalogue regressed")
@@ -110,7 +128,9 @@ def verified_candidate():
     candidate(lane, head, base)
     require(cmd("git", "rev-parse", "HEAD") == head, "Wrong checkout")
     safe, auto = boolean(E["SAFE"]), boolean(E["AUTO"])
-    protected(api(f"branches/{STATE}/protection"), state=True)
+    require(E["MODE"] in ("pr_only", "auto") and (not auto or E["MODE"] == "auto"),
+            "Writer mode changed or merge not authorized")
+    state_protection()
     read_floor()
     branch = f"automation/v2-{lane}-{head}"
     return head, lane, branch, base, safe, auto
