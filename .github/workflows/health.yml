@@ -146,7 +146,8 @@ jobs:
         run: |
           import json, os
           from pathlib import Path
-          reports = list(Path('reports').glob('*/catalogue.json'))
+          # A single-job retry downloads directly into reports/ instead of a per-runner folder.
+          reports = Path('reports').rglob('catalogue.json')
           rows = [row for path in reports for row in json.loads(path.read_text())]
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as summary:
               summary.write('```json\n' + json.dumps(rows, indent=2) + '\n```\n')

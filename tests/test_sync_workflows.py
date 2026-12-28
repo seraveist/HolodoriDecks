@@ -259,11 +259,16 @@ def test_network_diagnostics_aggregate_access_failures_instead_of_failing_each_e
 
 
 @pytest.mark.parametrize('verified,expected_status', [(False, 1), (True, 0)])
-def test_network_summary_requires_an_actual_verified_download(tmp_path, verified, expected_status):
+@pytest.mark.parametrize("single", [None, "macos-26", "ubuntu-latest"])
+def test_network_summary_requires_an_actual_verified_download(tmp_path, verified, expected_status, single):
     summary = workflow('health.yml')['jobs']['summary']
     script = next(step['run'] for step in summary['steps'] if step.get('shell') == 'python')
-    for runner in ['ubuntu-latest', 'macos-26']:
-        directory = tmp_path / 'reports' / f'catalogue-{runner}'
+    if single == "ubuntu-latest":
+        expected_status = 1
+    for runner in ([single] if single else ['ubuntu-latest', 'macos-26']):
+        directory = tmp_path / 'reports'
+        if not single:
+            directory = directory / f'catalogue-{runner}'
         directory.mkdir(parents=True)
         row = {'runner': runner, 'ok': runner == 'macos-26',
                'asset_verified': verified and runner == 'macos-26'}
