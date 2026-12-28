@@ -301,7 +301,7 @@ def test_delivery_does_not_forget_validation_failure_after_unchanged_poll(tmp_pa
     key = "a"*40
     needs = {name:dict(outputs={}, result="success") for name in
              ("sync","validate_master","publish_master","merge_master","preflight")}
-    needs["sync"]["outputs"] = dict(has_diff="true", head_sha=key, safe="true")
+    needs["sync"]["outputs"] = dict(has_diff="true", head_sha=key, safe="true", bundle_id="15")
     needs["preflight"]["outputs"] = dict(publication_status="ready", upstream_commit="b"*40)
     needs["validate_master"]["result"] = "failure"
     monkeypatch.chdir(tmp_path)

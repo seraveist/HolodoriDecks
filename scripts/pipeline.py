@@ -280,11 +280,11 @@ def collection_ages(get=api, now=None, runs=None):
     def age(stamp):
         return (now - datetime.fromisoformat(stamp.replace("Z", "+00:00"))).total_seconds()
     ages = {}
-    for run in scheduled_runs(get) if runs is None else runs:
+    for run in (scheduled_runs(get) if runs is None else runs):
         # An older run can still have finished more recently. Skip it only when
         # even its last update predates all observed successful completions.
-        if age(run["created_at"]) > 26 * 3600:
-            break
+        if run.get("status") == "completed" and age(run["updated_at"]) > 24 * 3600:
+            continue
         if run.get("status") == "completed" and all(ages.get(key, float("inf")) < age(run["updated_at"])
                                                     for key in ("preflight", "sync", "portraits")):
             continue

@@ -25,10 +25,14 @@ def outcome(needs, lane, writing):
         state = "asset-errors"
     elif writing and master and needs["record_catalog"]["result"] != "success":
         state = "catalog-failed"
-    elif data.get("has_diff") == "false":
+    elif data.get("has_diff") not in ("true", "false"):
+        state = "collection-invalid"
+    elif data["has_diff"] == "false":
         state = "missing" if any(data.get(k, "0") != "0" for k in ("pending_cards", "pending_members")) else "current"
     elif needs["validate_" + lane]["result"] != "success":
         state = "validation-failed"
+    elif data.get("safe") not in ("true", "false") or not data.get("bundle_id"):
+        state = "validation-incomplete"
     elif not writing:
         state = "verified" if data.get("safe") == "true" else "review"
     elif not master and needs["sync"]["outputs"].get("has_diff") == "true":
