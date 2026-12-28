@@ -25,9 +25,14 @@ async function probe(expectedRevision) {
   const localKey = [...resources.chartsByKey.keys()].find((key) => resources.chartsByKey.get(key).metadataPath);
   return Promise.all([runtimeKey, localKey].map(async (key) => {
     if (!key) throw new Error("Expected both a Runtime-only and a Local Exact sample");
-    const result = await loadSelectedChart(resources, ...key.split(":"), { signal: AbortSignal.timeout(20_000) });
+    let local;
+    const result = await loadSelectedChart(resources, ...key.split(":"), {
+      signal: AbortSignal.timeout(20_000),
+      onLocalResult(details) { local = details; },
+    });
     return {
       key,
+      local,
       source: !result?.metadata ? "missing" : result.metadata.sourceRuntime ? "runtime" : "local",
       notes: result?.metadata?.notes?.length,
       expectedNotes: result?.fullComboNoteCount,
@@ -49,8 +54,14 @@ try {
   let sequence = 0;
   const pending = new Map();
   const networkErrors = [];
+  const localResponses = [];
   socket.addEventListener("message", ({ data }) => {
     const reply = JSON.parse(data);
+    // HTTP errors can complete normally and never emit Network.loadingFailed.
+    if (reply.method === "Network.responseReceived") {
+      const { url, status } = reply.params.response;
+      if (url.startsWith(`${page.origin}/data/generated/charts/`)) localResponses.push({ url, status });
+    }
     if (reply.method === "Network.loadingFailed" && !reply.params.canceled) {
       networkErrors.push(reply.params.blockedReason || reply.params.errorText);
     }
@@ -95,8 +106,9 @@ try {
   ]);
   assert.equal(search.certified, true);
   console.log("[production-search] " + JSON.stringify(search));
-  assert.deepEqual(rows.map((row) => row.source), ["runtime", "local"], JSON.stringify({ rows, networkErrors }));
+  assert.deepEqual(rows.map((row) => row.source), ["runtime", "local"], JSON.stringify({ rows, networkErrors, localResponses }));
   for (const row of rows) {
+    if (row.local?.attempts.length > 1) console.log("[production-exact] Local retry " + JSON.stringify(row.local));
     assert.ok(row.notes > 0 && row.notes === row.expectedNotes && row.specials === 5, JSON.stringify(row));
     console.log(`[production-exact] ${row.key} · ${row.source} · ${row.notes} notes · ${row.specials} SP slots`);
   }
