@@ -114,11 +114,15 @@ def test_portrait_collection_uses_the_verified_octo_hosted_runner():
     # 403. Keep both game-asset collectors on the verified hosted environment.
     master_jobs = workflow("sync.yml")["jobs"]
     portrait_job = workflow("sync.yml")["jobs"]["portraits"]
-    assert master_jobs["sync"]["runs-on"] == "macos-26"
+    assert master_jobs["sync"]["runs-on"] == "${{ needs.preflight.outputs.collector }}"
+    command = next(s for s in master_jobs["sync"]["steps"] if s.get("id") == "sync")
+    assert command["env"]["REPLAY_CHART_REVISION"] == "${{ needs.preflight.outputs.replay_revision }}"
+    assert master_jobs["preflight"]["outputs"]["collector"] == "${{ steps.plan.outputs.collector }}"
     assert portrait_job["runs-on"] == "${{ needs.plan_portraits.outputs.collector }}"
     preflight = workflow("sync.yml")["jobs"]["plan_portraits"]
     assert preflight['runs-on'] == 'ubuntu-latest'
-    assert "macos-26' if card_count or member_count else 'ubuntu-latest" in next(step["run"] for step in preflight["steps"] if step.get("id") == "plan")
+    assert "public_portraits" in next(step["run"] for step in preflight["steps"] if step.get("id") == "plan")
+    assert portrait_job["env"]["PUBLIC_ART_SHA"] == "${{ needs.plan_portraits.outputs.art_sha }}"
     assert master_jobs["publish_master"]["runs-on"] == "ubuntu-latest"
     steps = {step["id"]: step for step in portrait_job["steps"] if "id" in step}
     assert "--catalog-cache /tmp/holodori-octo-list.json" in steps["sync_assets"]["run"]
@@ -255,11 +259,16 @@ def test_network_diagnostics_aggregate_access_failures_instead_of_failing_each_e
 
 
 @pytest.mark.parametrize('verified,expected_status', [(False, 1), (True, 0)])
-def test_network_summary_requires_an_actual_verified_download(tmp_path, verified, expected_status):
+@pytest.mark.parametrize("single", [None, "macos-26", "ubuntu-latest"])
+def test_network_summary_requires_an_actual_verified_download(tmp_path, verified, expected_status, single):
     summary = workflow('health.yml')['jobs']['summary']
     script = next(step['run'] for step in summary['steps'] if step.get('shell') == 'python')
-    for runner in ['ubuntu-latest', 'macos-26']:
-        directory = tmp_path / 'reports' / f'catalogue-{runner}'
+    if single == "ubuntu-latest":
+        expected_status = 1
+    for runner in ([single] if single else ['ubuntu-latest', 'macos-26']):
+        directory = tmp_path / 'reports'
+        if not single:
+            directory = directory / f'catalogue-{runner}'
         directory.mkdir(parents=True)
         row = {'runner': runner, 'ok': runner == 'macos-26',
                'asset_verified': verified and runner == 'macos-26'}

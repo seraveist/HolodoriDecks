@@ -59,8 +59,8 @@ def build_targets(
             continue
         card_id = str(card.get("id") or "").strip()
         asset_id = str(card.get("asset_id") or "").strip()
-        if not card_id or not asset_id:
-            continue
+        if not re.fullmatch(r"card-[a-zA-Z0-9_-]+", card_id) or not re.fullmatch(r"[a-zA-Z0-9_-]+", asset_id):
+            raise ValueError("Invalid card portrait identity")
         targets.append(
             CardAssetTarget(
                 card_id=card_id,
@@ -69,6 +69,19 @@ def build_targets(
             )
         )
     return targets
+
+
+def valid_portrait(path: Path) -> bool:
+    from PIL import Image
+    try:
+        with Image.open(path) as image:
+            # Retained full-resolution artwork may exceed the new 768px import limit.
+            if image.format != "WEBP" or not image.width > image.height >= 128:
+                return False
+            image.load()
+            return True
+    except (OSError, ValueError):
+        return False
 
 
 def audit_portraits(
@@ -80,12 +93,13 @@ def audit_portraits(
         {
             "id": target.card_id,
             "asset_id": target.asset_id,
+            "damaged": target.destination.is_file(),
             "destination": str(target.destination.relative_to(ROOT))
             if target.destination.is_relative_to(ROOT)
             else str(target.destination),
         }
         for target in targets
-        if not target.destination.is_file()
+        if not valid_portrait(target.destination)
     ]
     return {
         "supported_rarities": sorted(SUPPORTED_RARITIES),

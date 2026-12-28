@@ -113,7 +113,8 @@ def test_failed_existing_repair_is_not_reported_as_success(sync_cli, sources, mo
     assert sync_cli.main() == 1
     report = read_report(sources)
     assert report["unresolved_count"] == report["error_count"] == 1
-    assert report["after"]["missing_count"] == 0
+    assert report["after"]["missing_count"] == 1
+    assert report["after"]["missing"][0]["damaged"]
     assert "SHA-256" in report["unresolved"][0]["reason"]
     assert old.read_bytes() == b"legacy square image"
 
@@ -127,7 +128,8 @@ def test_public_source_outage_still_attempts_octo(sync_cli, sources, monkeypatch
         called.append(kwargs)
         before = sync_cli.audit_portraits(kwargs["cards_path"], kwargs["assets_dir"])
         for item in before["missing"]:
-            (kwargs["assets_dir"] / f"{item['id']}.webp").write_bytes(b"fallback")
+            from PIL import Image
+            Image.new("RGB", (768, 432)).save(kwargs["assets_dir"] / f"{item['id']}.webp")
         return {"asset_tool_repository": "test", "asset_tool_commit": "b" * 40,
             "before": before, "after": sync_cli.audit_portraits(kwargs["cards_path"], kwargs["assets_dir"]),
             "imported_count": 2, "imported": before["missing"], "unresolved_count": 0, "unresolved": []}

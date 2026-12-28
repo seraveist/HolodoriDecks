@@ -9,9 +9,9 @@ Master data and portraits use independent jobs in `sync.yml`. [V2 operation](ACT
 
 ## Production flow
 
-Ubuntu audits local portraits. Missing or corrupt assets select the official macOS collector. No missing assets may short-circuit public snapshot discovery.
+Ubuntu decodes retained images before choosing a runner. Missing or damaged pictures are looked up by exact card or member identity in the public holodori-net index. File SHA-256, WebP decoding and shape are checked before transfer. The next job verifies the manifest digest, each normalized hash and every target against the same base. The public lookup only supplies artwork. It cannot attest to an official bundle.
 
-The collector checks the public snapshot first and verifies Octo size and MD5 for missing images. Both dry and live runs validate an immutable Git bundle before any PR.
+Only remaining gaps trigger allocation of a macOS runner. The card snapshot and the official fallback keep their original validation, including the Octo bundle size and MD5 checks. A mismatched public hash aborts staging. Both dry and live runs validate an immutable Git bundle before any PR.
 
 The reusable checks run before publication. Every PR must also pass the required `validate` job. The final aggregate reports collection errors even if a valid subset is available.
 
@@ -33,7 +33,7 @@ Dry runs use the selected workflow ref for testing fixes before merge; publishin
 
 Manual runs default to dry-run with auto-merge disabled. No-change runs never retry delivery.
 
-## Primary public card-art snapshot
+## Secondary public card-art snapshot
 
 The first source is the published card-art snapshot maintained by `asciisyaez/yagoo-dori`.
 

@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import re
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -558,9 +559,35 @@ def _write_sync_metadata(snapshot: dict[str, Any], counts: dict[str, int]) -> No
     )
 
 
+def _rebind_charts(snapshot, revision):
+    """Carry forward reviewed MD5/SHA pairs. Never create a new chart identity here."""
+    import httpx
+    from .master_mirror import replay
+    from .public_assets import chart_binding, lookup
+
+    assets = _read_json_file(GENERATED_DIR / "chart-assets.json", {})
+    retained = _read_json_file(UPSTREAM_META_FILE, {})
+    manifest, _ = replay(snapshot["upstream_commit"], snapshot["publication"])
+    with httpx.Client() as client:
+        verified = chart_binding(lookup(client), assets, retained, manifest["app"]["versionCode"], snapshot["file_hashes"])
+    observation = ROOT / ".local/chart-assets/catalog-observation.json"
+    floor = _read_json_file(observation, {}).get("catalogRevision", 0)
+    if verified != revision or assets["catalogRevision"] < floor:
+        raise ValueError("Chart replay revision changed or regressed")
+    if snapshot["changed"]:
+        assets.update(source_commit=snapshot["upstream_commit"], master_version=snapshot["master_version"])
+        _write_json("chart-assets.json", assets)
+    print(f"Reused official chart bindings for {verified}", file=sys.stderr)
+
+
 def sync(force: bool = False, *, pinned: bool = False, commit: str | None = None) -> dict[str, Any]:
+    revision = os.environ.get("REPLAY_CHART_REVISION")
+    if revision and (force or pinned or not commit or not os.getenv("EXPECTED_MASTER_PROOF")):
+        raise ValueError("Invalid chart replay request")
     snapshot = _resolve_snapshot(force=force, pinned=pinned, commit=commit)
-    if pinned:
+    if revision:
+        _rebind_charts(snapshot, revision)
+    elif pinned:
         assets = _read_json_file(GENERATED_DIR / "chart-assets.json", {})
         if assets.get("source_commit") != snapshot["upstream_commit"] or assets.get("master_version") != snapshot["master_version"]:
             raise ValueError("Pinned rebuild requires matching committed chart assets")

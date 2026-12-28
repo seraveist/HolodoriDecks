@@ -190,12 +190,18 @@ def route(env, ages=None):
     writing = (env.get("MODE") in ("pr_only", "auto") and env["GITHUB_REF"] == "refs/heads/main"
                and env["GITHUB_RUN_ATTEMPT"] == "1" and (not manual or env.get("DRY") == "false"))
     auto = writing and env["MODE"] == "auto" and (not manual or env.get("AUTO_REQUESTED") == "true")
-    return dict(master=scope != "portraits" or overdue, portraits=scope != "master",
+    # Only a recent successful official collection can support a pinned replay.
+    ages = ages or {}
+    latest = ages.get("sync", float("inf"))
+    replay = not manual and (event == "push" or schedule == "37 0-22/2 * * *") and (
+        latest < 18 * 3600 and "collecting" not in ages and "unassigned" not in ages
+        and latest < ages.get("failed", float("inf")))
+    return dict(master=scope != "portraits" or overdue, portraits=scope != "master", replay=replay,
                 writing=writing, auto=auto, overdue=overdue)
 
 
 def select_jobs():
-    result = route(ENV)
+    result = route(ENV, collection_ages() if ENV["GITHUB_EVENT_NAME"] == "push" else None)
     with open(ENV["GITHUB_OUTPUT"], "a") as out:
         for key, value in result.items():
             print(f"{key}={str(value).lower()}", file=out)
@@ -293,6 +299,9 @@ def collection_ages(get=api, now=None, runs=None):
         for job in jobs:
             key, result = job["name"], job["conclusion"]
             if key not in ("sync", "preflight", "portraits") or (key == "preflight" and held):
+                continue
+            # Ubuntu only checks pinned charts. It cannot refresh the official 18h clock.
+            if key == "sync" and "ubuntu-latest" in job.get("labels", []):
                 continue
             if key == "sync" and job.get("status") in ("queued", "in_progress"):
                 ages["collecting"] = age(run["created_at"])

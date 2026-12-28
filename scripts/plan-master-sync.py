@@ -12,11 +12,12 @@ from holodori_decksim.master_source import DATABASE_REPOSITORY, PublicationVersi
 from holodori_decksim.master_publication import publication_proof, resolve_publication
 
 
-def plan(current: dict, *, lightweight: bool, resolve=resolve_publication) -> dict:
+def plan(current: dict, *, lightweight: bool, resolve=None) -> dict:
     if current.get("repository") != DATABASE_REPOSITORY:
         raise ValueError("Unexpected Master source configuration")
     try:
-        publication = resolve()
+        publication = resolve() if resolve else resolve_publication(
+            retained=current.get("publication") if lightweight else None)
     except PublicationVersionMismatch as error:
         # Defer only when a coherent, committed snapshot is available to retain.
         manifest = json.loads(Path("data/generated/manifest.json").read_text())
@@ -31,11 +32,34 @@ def plan(current: dict, *, lightweight: bool, resolve=resolve_publication) -> di
             and current["publication"] != publication):
         raise ValueError("Publication changed for the retained commit. Review release and contract pins.")
     run_sync = not lightweight or current.get("commit") != publication["commit"]
-    return {"status": "ready" if run_sync else "unchanged", "run_sync": run_sync,
-            "publication_method": publication.get("method", "completed-report"),
-            "publication_proof": publication_proof(publication),
-            "upstream_commit": publication["commit"], "upstream_tag": publication["tag"],
-            "master_version": publication["master_version"]}
+    result = {"status": "ready" if run_sync else "unchanged", "run_sync": run_sync,
+              "publication_method": publication.get("method", "completed-report"),
+              "publication_proof": publication_proof(publication),
+              "upstream_commit": publication["commit"], "upstream_tag": publication["tag"],
+              "master_version": publication["master_version"]}
+    if run_sync:
+        revision = replay_revision(current, publication) if os.getenv("ALLOW_CHART_REPLAY") == "true" else ""
+        result.update(collector="ubuntu-latest" if revision else "macos-26", replay_revision=revision)
+    return result
+
+
+def replay_revision(current, publication):
+    """Only try a pinned replay after a full master verification."""
+    from hashlib import sha256
+    import httpx
+    from holodori_decksim import master_mirror, public_assets
+    if publication.get("method") != master_mirror.METHOD:
+        return ""
+    manifest, files = master_mirror.replay(publication["commit"], publication)
+    hashes = {n: sha256(files["tables/" + n]).hexdigest() for n in public_assets.CHART_INPUTS}
+    try:
+        assets = json.loads(Path("data/generated/chart-assets.json").read_bytes())
+        with httpx.Client() as client:
+            index = public_assets.lookup(client)
+        return public_assets.chart_binding(index, assets, current, manifest["app"]["versionCode"], hashes)
+    except (httpx.HTTPError, ValueError, OSError, KeyError, TypeError) as error:
+        print(f"Public chart check: {type(error).__name__}. Require official collection.")
+        return ""
 
 
 def main():

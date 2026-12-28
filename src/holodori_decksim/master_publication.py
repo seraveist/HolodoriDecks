@@ -28,7 +28,7 @@ def _tag_commit(api, repository, tag):
         obj = api(f"git/tags/{sha}", repository).get("object", {})
 
 
-def _mirror_publication(api, commit, manifest, release, asset):
+def _mirror_publication(api, commit, manifest, release, asset, retained):
     version = manifest["masterVersion"]
     mirror.verify_publisher(commit, version, release, asset, api(f"commits/{commit}?per_page=1"))
     app = manifest["app"]
@@ -37,16 +37,19 @@ def _mirror_publication(api, commit, manifest, release, asset):
     tag = f"v{app['versionName']}-{app['versionCode']}"
     contract = _tag_commit(api, source.CONTRACT_REPOSITORY, tag)
     digest = asset["digest"][7:]
-    _, _, descriptor = mirror.verify_files(commit, version, contract, asset["size"], digest)
-    return {"tag": release["tag_name"], "commit": commit, "master_version": version,
-            "sqlite_sha256": digest, "sqlite_bytes": asset["size"], "method": mirror.METHOD,
-            "contract_commit": contract, "descriptor_sha256": descriptor,
-            "legacy_report_sha256": mirror.LEGACY_REPORT, "publisher_id": mirror.PUBLISHER_ID,
-            "release_id": release["id"], "asset_id": asset["id"]}
+    receipt = {"tag": release["tag_name"], "commit": commit, "master_version": version,
+               "sqlite_sha256": digest, "sqlite_bytes": asset["size"], "method": mirror.METHOD,
+               "contract_commit": contract, "descriptor_sha256": mirror.contract_digest(contract, manifest),
+               "legacy_report_sha256": mirror.LEGACY_REPORT, "publisher_id": mirror.PUBLISHER_ID,
+               "release_id": release["id"], "asset_id": asset["id"]}
+    # Only an identical signed publication may reuse its receipt during a poll.
+    if retained != receipt:
+        mirror.replay(commit, receipt)
+    return receipt
 
 
 def resolve_publication(*, commit: str | None = None, tag: str | None = None,
-                        fetch=request_bytes, validate=snapshot_metadata) -> dict:
+                        fetch=request_bytes, validate=snapshot_metadata, retained=None) -> dict:
     if commit and tag:
         raise ValueError("Choose a release tag or an expected commit")
 
@@ -98,7 +101,7 @@ def resolve_publication(*, commit: str | None = None, tag: str | None = None,
                 or not re.fullmatch(r"sha256:[0-9a-f]{64}", str(assets[0].get("digest")))):
             raise ValueError("Missing or invalid SQLite release asset")
         if report is None:
-            return _mirror_publication(api, resolved, manifest, release, assets[0])
+            return _mirror_publication(api, resolved, manifest, release, assets[0], retained)
         sqlite = report.get("outputs", {}).get("masterSqlite", {})
         if (sqlite.get("path") != "master.sqlite" or not isinstance(sqlite.get("sha256"), str)
                 or not re.fullmatch(r"[0-9a-f]{64}", sqlite["sha256"])

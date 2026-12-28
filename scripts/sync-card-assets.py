@@ -93,13 +93,16 @@ def main() -> int:
     args = parser.parse_args()
 
     if args.sync:
+        from holodori_decksim.public_portraits import restore
+        before = audit_portraits(args.cards, args.assets_dir)
+        staged = restore("cards", before, args.assets_dir, args.provenance)
         public = sync_public_snapshot_portraits(
             cards_path=args.cards,
             assets_dir=args.assets_dir,
             provenance_path=args.provenance,
         )
 
-        if public["after"]["missing_count"]:
+        if public["after"]["missing_count"] and not any(item.get("invalid") for item in public["unresolved"]):
             try:
                 octo = sync_missing_portraits(
                     cards_path=args.cards,
@@ -124,12 +127,12 @@ def main() -> int:
                 "after": public["after"],
             }
 
-        imported = [*public["imported"], *octo["imported"]]
+        imported = [*staged, *public["imported"], *octo["imported"]]
         unresolved = _merge_unresolved(public, octo)
         result = {
             "public_source_repository": public["source_repository"],
             "public_source_commit": public["source_commit"],
-            "public_repair_count": public.get("repair_count", 0),
+            "public_repair_count": public.get("repair_count", 0) + sum(r["replaced_existing"] for r in staged),
             "public_imported_count": public["imported_count"],
             "public_unresolved_count": public.get("unresolved_count", 0),
             "public_unresolved": public.get("unresolved", []),
@@ -137,7 +140,8 @@ def main() -> int:
             "asset_tool_commit": octo["asset_tool_commit"],
             "octo_imported_count": octo["imported_count"],
             "catalog_revision": octo.get("catalog_revision", 0),
-            "before": public["before"],
+            "before": before,
+            "mirror_imported_count": len(staged),
             "imported_count": len(imported),
             "imported": imported,
             "unresolved_count": len(unresolved),

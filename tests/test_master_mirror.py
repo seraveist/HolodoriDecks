@@ -139,3 +139,24 @@ def test_same_commit_replaced_asset_stops_before_normalization(signed, monkeypat
     monkeypatch.setattr(sync, "AndroidMaster", lambda *a, **kw: pytest.fail("started collection"))
     with pytest.raises(ValueError, match="changed after preflight"):
         sync._resolve_snapshot(commit=COMMIT)
+
+
+def test_fast_poll_still_checks_publisher_and_does_not_reuse_replaced_assets(signed, monkeypatch):
+    receipt = signed.resolve()
+    mirror.verify_files.cache_clear()
+    calls = []
+    verify = mirror.replay
+    def replay(commit, row):
+        calls.append(row["asset_id"])
+        return verify(commit, row)
+    monkeypatch.setattr(mirror, "replay", replay)
+    assert signed.resolve(retained=receipt) == receipt
+    assert not calls and mirror.verify_files.cache_info().currsize == 0
+    assert signed.resolve() == receipt
+    signed.asset["id"] += 1
+    assert signed.resolve(retained=receipt) != receipt
+    assert calls == [receipt["asset_id"], signed.asset["id"]]
+    signed.asset["id"] -= 1
+    signed.revision["commit"]["verification"]["verified"] = False
+    with pytest.raises(ValueError):
+        signed.resolve(retained=receipt)

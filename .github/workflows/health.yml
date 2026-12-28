@@ -19,7 +19,6 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        if: matrix.runner == 'macos-26'
         with:
           persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
@@ -28,13 +27,42 @@ jobs:
       - name: Install catalogue reader
         if: matrix.runner == 'ubuntu-latest'
         run: |
-          python -m pip install 'httpx[http2]' cryptography
+          python -m pip install -e . 'httpx[http2]' cryptography Pillow
           python -m pip install --no-deps 'git+https://github.com/HolodoriDB/holodori-asset-tools@13f150fe9dfbd367be53e5ea1c0a4ceb258b74f2'
       - name: Install existing pinned sync tooling
         if: matrix.runner == 'macos-26'
         run: |
           python -m pip install --disable-pip-version-check --retries 5 --timeout 30 -e '.[test,sync]' 'httpx[http2]' cryptography
           python -m pip install --disable-pip-version-check --retries 5 --timeout 30 --no-deps 'git+https://github.com/HolodoriDB/holodori-scores@292549eaf4ac7b82bd239fcacb719bae6dfa7ad9'
+      - name: Probe public index, chart and image files
+        if: matrix.runner == 'ubuntu-latest'
+        env:
+          PYTHONPATH: src
+        run: python scripts/check-public-assets.py
+      - name: Check Ubuntu production replay against the retained master
+        if: matrix.runner == 'ubuntu-latest'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ALLOW_CHART_REPLAY: 'true'
+        run: |
+          python - <<'PY'
+          import json, os, runpy
+          from pathlib import Path
+          from holodori_decksim.sync import sync, NORMALIZER_VERSION
+          retained = json.loads(Path("data/upstream.json").read_bytes())
+          plan = runpy.run_path("scripts/plan-master-sync.py")["plan"](retained, lightweight=False)
+          if (plan.get("replay_revision") and plan["upstream_commit"] == retained["commit"]
+                  and retained["normalizerVersion"] == NORMALIZER_VERSION):
+              os.environ.update(REPLAY_CHART_REVISION=plan["replay_revision"],
+                                EXPECTED_MASTER_PROOF=plan["publication_proof"])
+              result = sync(commit=plan["upstream_commit"])
+              print(json.dumps(result))
+              if result["changed"]:
+                  raise ValueError("Unchanged master would create a duplicate candidate")
+          else:
+              print("::notice::Public replay ineligible, official verification required")
+          PY
+          git diff --exit-code -- data
       - name: Check official catalogues and one chart download
         shell: python
         run: |
@@ -47,10 +75,12 @@ jobs:
           results = []
           for region in ('us', 'jp', 'as'):
               row = {'runner': '${{ matrix.runner }}', 'region': region}
+              row['stage'] = 'catalogue'
               try:
                   current = catalog.fetch(url=f'https://{region}.game-hololive-dreams.com/asset/v2/pub/a/5/v/200001/list/{{gen}}')
                   charts = [entry for entry in current.resources if entry.name.endswith('.sus')]
                   entry = next(entry for entry in charts if entry.name == 'chart_m0049_expert.sus')
+                  row['stage'] = 'chart'
                   response = httpx.get(entry.url, timeout=60)
                   response.raise_for_status()
                   digest = hashlib.md5(response.content).digest()
@@ -116,7 +146,8 @@ jobs:
         run: |
           import json, os
           from pathlib import Path
-          reports = list(Path('reports').glob('*/catalogue.json'))
+          # A single-job retry downloads directly into reports/ instead of a per-runner folder.
+          reports = Path('reports').rglob('catalogue.json')
           rows = [row for path in reports for row in json.loads(path.read_text())]
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as summary:
               summary.write('```json\n' + json.dumps(rows, indent=2) + '\n```\n')
@@ -185,10 +216,13 @@ on:
     branches:
       - main
     paths:
+      - src/holodori_decksim/public_assets.py
+      - src/holodori_decksim/public_portraits.py
       - src/holodori_decksim/chart_assets.py
       - src/holodori_decksim/chart_parser.py
       - src/holodori_decksim/master_source.py
       - src/holodori_decksim/asset_integrity.py
       - scripts/check-chart-integrity.py
+      - scripts/check-public-assets.py
       - .github/workflows/health.yml
       - .github/workflows/sync.yml
