@@ -10,6 +10,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import pipeline
+import sync_delivery
 writer = runpy.run_path(str(ROOT / "scripts/sync-state.py"))
 sys.path.pop(0)
 flows = {p.stem: yaml.safe_load(p.read_text()) for p in (ROOT / ".github/workflows").glob("*.yml")}
@@ -123,24 +124,23 @@ def test_freshness_accepts_real_bootstrap_and_excludes_deferred_and_manual():
             return {"jobs": [{"name":"preflight","conclusion":"success"},
                               {"name":"report_hold","conclusion":"failure"}]}
         assert "/2/" in path
-        return {"jobs":[{"name":key,"conclusion":"success","status":"completed"}
+        return {"jobs":[{"name":key,"conclusion":"success","status":"completed","completed_at":"2026-12-26T04:01:00Z"}
                         for key in ("sync","portraits","preflight")]}
     now = pipeline.datetime.fromisoformat("2026-12-26T06:00:00+00:00")
-    assert pipeline.collection_ages(get, now) == {"sync":7200,"portraits":7200,"preflight":7200}
+    assert pipeline.collection_ages(get, now) == {"sync":7140,"portraits":7140,"preflight":7140}
 
 
 @pytest.mark.parametrize("age,active,failed,expected", [
     (12,False,False,False), (19,False,False,True), (19,True,False,False), (22,False,True,False)])
-def test_overdue_catalogue_respects_running_job_and_failure_cooldown(monkeypatch,tmp_path,age,active,failed,expected):
+def test_overdue_catalogue_respects_running_job_and_failure_cooldown(age,active,failed,expected):
     data = {"sync":age*3600}
     if active: data["collecting"] = 60
     if failed: data["failed"] = 60
-    monkeypatch.setattr(pipeline,"collection_ages",lambda:data)
-    monkeypatch.setenv("SCHEDULE","37 0-22/2 * * *")
-    marker = tmp_path / "out"
-    monkeypatch.setenv("GITHUB_ENV",str(marker))
-    pipeline.catch_up()
-    assert marker.exists() == expected
+    for schedule in ("37 0-22/2 * * *", "23 2,14 * * *"):
+        plan = pipeline.route(dict(GITHUB_EVENT_NAME="schedule", SCHEDULE=schedule), data)
+        assert plan["overdue"] == expected
+        if expected:
+            assert plan["master"]
 
 
 @pytest.mark.parametrize("group,identifier", [("cards","card-001"), ("characters","chr-001")])
@@ -243,3 +243,159 @@ def test_request_is_create_only_and_verified(monkeypatch):
         with pytest.raises(ValueError, match="duplicate"):
             claim(kind, "a"*40, "b"*40)
     assert len(requests) == 2
+
+@pytest.mark.parametrize("mode,opens,merges", [
+    ("auto", True, True), ("pr_only", True, False), ("active", False, False), ("", False, False)])
+@pytest.mark.parametrize("event", ["push", "schedule", "workflow_dispatch"])
+def test_modes(mode, opens, merges, event):
+    env = dict(MODE=mode, GITHUB_EVENT_NAME=event, SCHEDULE="15 3,15 * * *", SCOPE="both",
+               GITHUB_REF="refs/heads/main", GITHUB_RUN_ATTEMPT="1", DRY="false", AUTO_REQUESTED="true")
+    result = pipeline.route(env)
+    assert (result["writing"], result["auto"]) == (opens, merges)
+    for key, value in [("GITHUB_RUN_ATTEMPT", "2"), ("GITHUB_REF", "refs/heads/other")]:
+        assert not pipeline.route({**env, key:value})["writing"]
+    if event == "workflow_dispatch":
+        assert not pipeline.route(dict(env, DRY="true"))["writing"]
+        assert not pipeline.route(dict(env, AUTO_REQUESTED="false"))["auto"]
+
+
+def test_unassigned_runner_promotes_next_poll_only_until_collected():
+    def jobs(path):
+        return {"jobs":[dict(name="sync", runner_id=0, steps=[], status="completed",
+                            conclusion="cancelled", completed_at="2026-12-26T05:15:00Z")]}
+    now = pipeline.datetime.fromisoformat("2026-12-26T06:00:00Z")
+    runs = [dict(id=1, created_at="2026-12-26T05:00:00Z")]
+    ages = pipeline.collection_ages(jobs, now, runs)
+    assert ages == {"unassigned":2700}
+    env = dict(GITHUB_EVENT_NAME="schedule", SCHEDULE="37 0-22/2 * * *")
+    assert pipeline.route(env, dict(ages, sync=4000))["overdue"]
+    assert not pipeline.route(env, dict(ages, collecting=1))["overdue"]
+
+
+@pytest.mark.parametrize("issue", ["ok", "deleted", "extra", "unreadable", "wrong-app", "inactive", "main"])
+def test_only_app_can_update_protected_state(monkeypatch, issue):
+    fn = writer["state_protection"]
+    monkeypatch.setitem(fn.__globals__, "cmd", lambda *args:'{"id":123}')
+    monkeypatch.setenv("APP_SLUG", "collector")
+    app = dict(actor_type="Integration", actor_id=123, bypass_mode="always")
+    policies = [dict(target="branch", enforcement="active", bypass_actors=[app] if i == 0 else [],
+                     rules=[dict(type=k) for k in types],
+                     conditions=dict(ref_name=dict(include=["refs/heads/automation-state"], exclude=[])))
+                for i, types in enumerate((["update"], ["deletion", "non_fast_forward"]))]
+    if issue == "deleted": policies[1]["rules"].pop()
+    if issue == "extra": policies[1]["bypass_actors"].append(app)
+    if issue == "unreadable": del policies[0]["bypass_actors"]
+    if issue == "wrong-app": app["actor_id"] = 42
+    if issue == "inactive": policies[0]["enforcement"] = "disabled"
+    if issue == "main": policies[0]["conditions"]["ref_name"]["include"].append("refs/heads/main")
+    def get(path):
+        if path.startswith("rules/"): return [dict(ruleset_id=i) for i in range(2)]
+        return policies[int(path.rsplit("/",1)[1])]
+    if issue == "ok":
+        fn(get)
+    else:
+        with pytest.raises(ValueError): fn(get)
+
+
+def test_delivery_does_not_forget_validation_failure_after_unchanged_poll(tmp_path, monkeypatch, capsys):
+    key = "a"*40
+    needs = {name:dict(outputs={}, result="success") for name in
+             ("sync","validate_master","publish_master","merge_master","preflight")}
+    needs["sync"]["outputs"] = dict(has_diff="true", head_sha=key, safe="true", bundle_id="15")
+    needs["preflight"]["outputs"] = dict(publication_status="ready", upstream_commit="b"*40)
+    needs["validate_master"]["result"] = "failure"
+    monkeypatch.chdir(tmp_path)
+    for k,v in dict(GITHUB_RUN_ID="10", GITHUB_SHA="c"*40, GITHUB_OUTPUT="outputs", GITHUB_RUN_ATTEMPT="1").items():
+        monkeypatch.setenv(k, v)
+    sync_delivery.receipts(needs, ["master"], False)
+    name = Path("outputs").read_text().strip().split("=")[1]
+    assert "validation-failed" in name
+    runs = [dict(id=i, run_attempt=1, created_at=f"2026-12-26T{i}:00:00Z") for i in (11,10)]
+    def get(path):
+        return dict(artifacts=[dict(name=name, expired=False, workflow_run=dict(id=10))])
+    with pytest.raises(ValueError, match="validation-failed"): sync_delivery.observe(runs, get)
+    needs["validate_master"]["result"] = "success"
+    assert sync_delivery.outcome(needs,"master",False)["state"] == "verified"
+    name = name.replace("validation-failed", "verified")
+    sync_delivery.observe(runs, get)
+    assert "pending since" in capsys.readouterr().out
+    needs["preflight"]["outputs"]["publication_status"] = "unchanged"
+    sync_delivery.receipts(needs, ["master"], False)
+    assert len(Path("outputs").read_text().splitlines()) == 1
+
+@pytest.mark.parametrize("fault", ["clean", "pr_only", "base", "head", "closed", "review",
+                                    "stale", "lost", "unmerged", "tree", "unknown-check"])
+def test_writer_lifecycle(monkeypatch, tmp_path, fault):
+    """Exercise the real publisher and merger against an isolated GitHub contract."""
+    base, head, tree, squash = [c * 40 for c in "abcd"]
+    repo = "seraveist/HolodoriDecks"
+    branch = "automation/v2-master-" + head
+    env = dict(GITHUB_RUN_ID="50", GITHUB_REPOSITORY=repo, APP_SLUG="test", GITHUB_OUTPUT=str(tmp_path / "out"),
+               MODE="pr_only" if fault=="pr_only" else "auto", AUTO=str(fault!="pr_only").lower(),
+               EXPECTED_HEAD=head, SAFE=str(fault!="review").lower(), LANE="master", PR_NUMBER="10")
+    pr = dict(number=10, state="open", draft=False, html_url="example", user={"login":"test[bot]"},
+              base=dict(ref="main",sha=base), head=dict(sha=head,ref=branch,repo=dict(full_name=repo)),
+              merge_commit_sha="preview")
+    rows, claims, merges = [], [], []
+    def get(path):
+        if path.startswith("pulls?"): return rows
+        if path == "pulls/10": return pr
+        if path == "branches/main/protection":
+            return dict(allow_force_pushes={"enabled":False},allow_deletions={"enabled":False},
+                        enforce_admins={"enabled":True}, required_status_checks={
+                            "strict":fault!="stale","checks":[{"context":"validate","app_id":15368}]})
+        if path.startswith("actions/workflows/"):
+            run = dict(id=2, head_branch=branch, head_sha=head, pull_requests=[pr], status="completed",
+                       event="pull_request", path=".github/workflows/validate.yml", run_attempt=1,
+                       head_repository=dict(full_name=repo),conclusion="success")
+            return dict(workflow_runs=[run])
+        if path.startswith("actions/runs/"):
+            return dict(jobs=[dict(name="validate",conclusion="success",id=3,run_id=2,run_attempt=1)])
+        if path == "check-runs/3":
+            return dict(name="validate", head_sha=head, conclusion="success",
+                        app={"id":0 if fault=="unknown-check" else 15368})
+        if path.startswith("git/commits/"):
+            preview = path.endswith("preview")
+            return dict(sha=squash, parents=[dict(sha=x) for x in ([base,head] if preview else [base])],
+                        tree=dict(sha=tree if preview or fault!="tree" else head))
+        raise AssertionError(path)
+    def command(*args):
+        if args[:2] == ("git","rev-parse"):
+            return head if args[2]=="HEAD" else tree
+        if args[:3] == ("gh","pr","create"):
+            rows.append(pr)
+        elif args[:4] == ("gh","api","--method","PUT"):
+            assert args[-1] == "sha="+head
+            merges.append(args)
+            pr.update(merged=fault!="unmerged", merge_commit_sha=squash)
+            if fault == "lost": raise OSError("unconfirmed")
+        else: raise AssertionError(args)
+    api = writer["publish"].__globals__
+    for name, value in dict(E=env, current=lambda:base, api=get, cmd=command, candidate=lambda *args:None,
+                            read_floor=lambda:None, state_protection=lambda:None,
+                            claim=lambda *args:claims.append(args[0])).items():
+        monkeypatch.setitem(api,name,value)
+    monkeypatch.setattr(api["subprocess"], "run", lambda *args,**kwargs:None)
+    decision = writer["publish"]()
+    for _ in range(10): assert writer["publish"]() == decision
+    assert claims == ["open"] and len(rows) == 1
+    if fault=="base": pr["base"]["sha"]=head
+    if fault=="head": pr["head"]["sha"]=base
+    if fault=="closed": pr["state"]="closed"
+    if fault in ("clean","lost"):
+        assert writer["merge"]() == "merged-"+squash
+    else:
+        if fault in ("pr_only","review"): assert decision=="review"
+        with pytest.raises(ValueError): writer["merge"]()
+    assert len(merges) == int(fault in ("clean","lost","unmerged","tree"))
+
+
+def test_preflight_delay_warns_without_hiding_full_collection_failure(monkeypatch, capsys):
+    ages = dict(preflight=8*3600, sync=13*3600, portraits=12*3600)
+    monkeypatch.setattr(pipeline,"scheduled_runs",lambda get:[])
+    monkeypatch.setattr(pipeline,"collection_ages",lambda **kw:ages)
+    monkeypatch.setattr(sync_delivery,"observe",lambda runs,get:None)
+    pipeline.freshness()
+    assert "::warning::" in capsys.readouterr().out
+    ages["sync"] = 19*3600
+    with pytest.raises(ValueError, match="sync"): pipeline.freshness()

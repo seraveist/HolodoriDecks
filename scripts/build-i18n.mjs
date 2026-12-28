@@ -161,7 +161,6 @@ async function main() {
 
   const report = {
     master_version: masterVersion,
-    generated_at: new Date().toISOString(),
     required_entry_count: requiredIds.size,
     card_name_alias_count: cardNameAliases.size,
     locales: Object.fromEntries(results.map((result) => [result.locale, {

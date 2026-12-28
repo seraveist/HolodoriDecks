@@ -114,11 +114,11 @@ def test_portrait_collection_uses_the_verified_octo_hosted_runner():
     # 403. Keep both game-asset collectors on the verified hosted environment.
     master_jobs = workflow("sync.yml")["jobs"]
     portrait_job = workflow("sync.yml")["jobs"]["portraits"]
-    assert master_jobs["sync"]["runs-on"] == "macos-15-intel"
+    assert master_jobs["sync"]["runs-on"] == "macos-26"
     assert portrait_job["runs-on"] == "${{ needs.plan_portraits.outputs.collector }}"
     preflight = workflow("sync.yml")["jobs"]["plan_portraits"]
     assert preflight['runs-on'] == 'ubuntu-latest'
-    assert "macos-15-intel' if card_count or member_count else 'ubuntu-latest" in next(step["run"] for step in preflight["steps"] if step.get("id") == "plan")
+    assert "macos-26' if card_count or member_count else 'ubuntu-latest" in next(step["run"] for step in preflight["steps"] if step.get("id") == "plan")
     assert master_jobs["publish_master"]["runs-on"] == "ubuntu-latest"
     steps = {step["id"]: step for step in portrait_job["steps"] if "id" in step}
     assert "--catalog-cache /tmp/holodori-octo-list.json" in steps["sync_assets"]["run"]
@@ -258,11 +258,11 @@ def test_network_diagnostics_aggregate_access_failures_instead_of_failing_each_e
 def test_network_summary_requires_an_actual_verified_download(tmp_path, verified, expected_status):
     summary = workflow('health.yml')['jobs']['summary']
     script = next(step['run'] for step in summary['steps'] if step.get('shell') == 'python')
-    for runner in ['ubuntu-latest', 'macos-15-intel']:
+    for runner in ['ubuntu-latest', 'macos-26']:
         directory = tmp_path / 'reports' / f'catalogue-{runner}'
         directory.mkdir(parents=True)
-        row = {'runner': runner, 'ok': runner == 'macos-15-intel',
-               'asset_verified': verified and runner == 'macos-15-intel'}
+        row = {'runner': runner, 'ok': runner == 'macos-26',
+               'asset_verified': verified and runner == 'macos-26'}
         (directory / 'catalogue.json').write_text(json.dumps([row]))
     completed = subprocess.run([sys.executable, '-c', script], cwd=tmp_path,
         env={**os.environ, 'GITHUB_STEP_SUMMARY': str(tmp_path / 'summary.md')}, capture_output=True)

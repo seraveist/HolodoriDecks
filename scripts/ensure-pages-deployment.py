@@ -53,16 +53,31 @@ def inspect(repository, requested, allow_submit, *, api=github_api, observe=prod
     if head != requested:
         return "superseded"
     live = observe()
-    deployments = api(f"{prefix}/deployments?sha={head}&environment=github-pages&per_page=100")
-    if not isinstance(deployments, list) or len(deployments) >= 100:
+    # Check other revisions as well before a new submission. The live deployment
+    # is the previous completed boundary of this serialized Pages environment.
+    submit = allow_submit and live and live != head
+    scope = "" if submit else f"sha={head}&"
+    deployments = api(f"{prefix}/deployments?{scope}environment=github-pages&per_page=100")
+    if not isinstance(deployments, list):
         raise ValueError("Incomplete deployment history")
     states = []
     for row in deployments:
-        if row["sha"] != head or row["environment"] != "github-pages":
+        if row["environment"] != "github-pages" or (not submit and row["sha"] != head):
             raise ValueError("Unexpected deployment scope")
         latest = api(f"{prefix}/deployments/{int(row['id'])}/statuses?per_page=1")
-        states.append(latest[0]["state"] if latest else "pending")
-    if live and live != head and allow_submit:
+        state = latest[0]["state"] if latest else "pending"
+        if row["sha"] == head:
+            states.append(state)
+        elif state in ("queued", "pending", "in_progress", "waiting"):
+            return "pending"
+        elif state not in ("success", "inactive", "failure", "error"):
+            return "reconcile"
+        if submit and row["sha"] == live and state == "success":
+            break
+    else:
+        if len(deployments) >= 100:
+            raise ValueError("Incomplete deployment history")
+    if submit:
         relation = api(f"{prefix}/compare/{live}...{head}?per_page=1")
         if relation["status"] != "ahead":
             raise ValueError("Live revision is not an ancestor of main")
@@ -72,10 +87,15 @@ def inspect(repository, requested, allow_submit, *, api=github_api, observe=prod
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--publish", action="store_true")
+    parser.add_argument("--require-deploy", action="store_true")
     args = parser.parse_args()
-    decision = inspect(os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_SHA"], args.publish)
+    live = production_revision()
+    decision = inspect(os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_SHA"], args.publish,
+                       observe=lambda: live)
     print(f"Pages decision: {decision}")
-    for key, line in (("GITHUB_OUTPUT", f"decision={decision}"), ("GITHUB_STEP_SUMMARY", f"Pages • **{decision}**")):
+    if args.require_deploy and (decision != "deploy" or live != os.environ["PREVIOUS"]):
+        raise SystemExit("Deployment changed during build. Reconcile before submitting.")
+    for key, line in (("GITHUB_OUTPUT", f"decision={decision}\nprevious={live or ''}"), ("GITHUB_STEP_SUMMARY", f"Pages • **{decision}**")):
         if path := os.getenv(key):
             with open(path, "a") as out:
                 print(line, file=out)

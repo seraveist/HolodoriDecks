@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { productionChanges } from "./production-changes.mjs";
 import { decodeCards } from "../js/data-codec.js";
 import { readFile } from "node:fs/promises";
 
@@ -136,13 +137,15 @@ assert.equal(cardsResponse.ok, true, `cards.js request failed: ${cardsResponse.s
 const cardsJs = await cardsResponse.text();
 assert.ok(cardsJs.includes("dataset.cardAssetRevision"), "card portrait revision hook missing in production");
 
-for (const id of portraitIds) {
-  const path = `assets/cards/${id}.webp`;
+const changed = new Set(productionChanges().portraits);
+const sample = [...portraitIds].map(id => `assets/cards/${id}.webp`);
+for (const path of new Set([...changed, ...sample])) {
+  const id = path.split("/").at(-1).slice(0, -5);
   let expected;
   try {
     expected = await readFile(new URL(`../${path}`, import.meta.url));
   } catch (error) {
-    if (error.code !== "ENOENT" || id === "card-00010-5-uniq-0069-00") throw error;
+    if (changed.has(path) || error.code !== "ENOENT" || id === "card-00010-5-uniq-0069-00") throw error;
     console.log(`[production-art] pending portrait sync: ${id}`);
     continue;
   }

@@ -3,62 +3,38 @@ permissions:
   contents: read
 concurrency:
   group: chart-integrity-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  investigate:
-    runs-on: macos-15-intel
-    timeout-minutes: 25
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
-        with:
-          python-version: '3.12'
-          cache: pip
-          cache-dependency-path: pyproject.toml
-      - name: Install existing pinned sync tooling
-        run: |
-          python -m pip install --disable-pip-version-check --retries 5 --timeout 30 -e '.[test,sync]'
-          python -m pip install --disable-pip-version-check --retries 5 --timeout 30 --no-deps 'git+https://github.com/HolodoriDB/holodori-scores@292549eaf4ac7b82bd239fcacb719bae6dfa7ad9'
-      - name: Run parser and integrity regressions
-        run: python -m pytest -q tests/test_chart_asset_sync.py tests/test_chart_parser_regression.py tests/test_master_migration.py
-      - name: Verify all committed charts with the production validator
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: python scripts/check-chart-integrity.py
-      - name: Require unchanged generated data
-        if: always()
-        run: git diff --exit-code -- data
-      - name: Upload diagnostic report only
-        if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
-        with:
-          name: chart-integrity-${{ github.run_id }}-${{ github.run_attempt }}
-          path: .local/chart-integrity/report.json
-          if-no-files-found: warn
-          retention-days: 7
-    if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.diagnostics)
   catalogue:
     strategy:
       fail-fast: false
       matrix:
         runner:
           - ubuntu-latest
-          - macos-15-intel
+          - macos-26
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 8
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: matrix.runner == 'macos-26'
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
           python-version: '3.12'
       - name: Install catalogue reader
+        if: matrix.runner == 'ubuntu-latest'
         run: |
           python -m pip install 'httpx[http2]' cryptography
           python -m pip install --no-deps 'git+https://github.com/HolodoriDB/holodori-asset-tools@13f150fe9dfbd367be53e5ea1c0a4ceb258b74f2'
+      - name: Install existing pinned sync tooling
+        if: matrix.runner == 'macos-26'
+        run: |
+          python -m pip install --disable-pip-version-check --retries 5 --timeout 30 -e '.[test,sync]' 'httpx[http2]' cryptography
+          python -m pip install --disable-pip-version-check --retries 5 --timeout 30 --no-deps 'git+https://github.com/HolodoriDB/holodori-scores@292549eaf4ac7b82bd239fcacb719bae6dfa7ad9'
       - name: Check official catalogues and one chart download
         shell: python
         run: |
@@ -101,6 +77,25 @@ jobs:
           archive: true
           if-no-files-found: error
           retention-days: 1
+      - name: Run parser and integrity regressions
+        if: matrix.runner == 'macos-26'
+        run: python -m pytest -q tests/test_chart_asset_sync.py tests/test_chart_parser_regression.py tests/test_master_migration.py
+      - name: Verify all committed charts with the production validator
+        if: matrix.runner == 'macos-26'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python scripts/check-chart-integrity.py
+      - name: Require unchanged generated data
+        if: always() && matrix.runner == 'macos-26'
+        run: git diff --exit-code -- data
+      - name: Upload diagnostic report only
+        if: always() && matrix.runner == 'macos-26'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: chart-integrity-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .local/chart-integrity/report.json
+          if-no-files-found: warn
+          retention-days: 7
     if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.diagnostics)
   summary:
     needs: catalogue
@@ -125,7 +120,7 @@ jobs:
           rows = [row for path in reports for row in json.loads(path.read_text())]
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as summary:
               summary.write('```json\n' + json.dumps(rows, indent=2) + '\n```\n')
-          if not any(row['runner'] == 'macos-15-intel' and row['ok'] and row.get('asset_verified') for row in rows):
+          if not any(row['runner'] == 'macos-26' and row['ok'] and row.get('asset_verified') for row in rows):
               raise SystemExit('Production collector could not verify an official catalogue and chart')
   freshness:
     runs-on: ubuntu-latest
@@ -135,19 +130,16 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 1
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
-        with:
-          node-version: 24
       - name: Observe freshness
-        run: python scripts/pipeline.py freshness
+        shell: bash
+        run: python scripts/pipeline.py freshness | tee -a "$GITHUB_STEP_SUMMARY"
         env:
           GH_TOKEN: ${{ github.token }}
-          DEPLOYMENT_SHA: ${{ github.sha }}
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     permissions:
       contents: read
       actions: read
-      deployments: read
+      pull-requests: read
   production:
     runs-on: ubuntu-latest
     timeout-minutes: 10

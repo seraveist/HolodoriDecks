@@ -1,9 +1,7 @@
 """Publication races and incomplete upstream snapshots must fail before writes."""
-import base64
 import importlib.util
 import json
 from pathlib import Path
-import subprocess
 
 import pytest
 
@@ -20,7 +18,7 @@ def load(name):
     return module
 
 
-publisher, planner = load("sync-pr"), load("plan-master-sync")
+planner = load("plan-master-sync")
 
 
 @pytest.mark.parametrize("mutation", [None, "version", "success", "contract", "locales", "schema", "state", "app", "counts", "duplicate", "report_locales"])
@@ -167,59 +165,6 @@ def test_corrected_publication_resumes_collection_without_reset(tmp_path, monkey
     repaired = planner.plan(current, lightweight=True, resolve=resolve)
     assert repaired["status"] == "ready" and repaired["run_sync"] is True
     assert repaired["upstream_commit"] == HEAD and len(attempts) == 2
-
-
-@pytest.mark.parametrize("failure", [None, "checkout", "pr_head", "base_branch", "closed", "advanced_main", "merge_command", "unmerged"])
-def test_merge_only_certifies_and_merges_the_validated_head_and_base(failure):
-    calls = []
-    def run(*args):
-        calls.append(args)
-        if args == ("git", "rev-parse", "HEAD"):
-            return BASE if failure == "checkout" else HEAD
-        if args == ("git", "rev-parse", "HEAD^"):
-            return BASE
-        if args[-1] == "headRefOid,baseRefName,state":
-            return json.dumps({"headRefOid": BASE if failure == "pr_head" else HEAD,
-                               "baseRefName": "other" if failure == "base_branch" else "main",
-                               "state": "CLOSED" if failure == "closed" else "OPEN"})
-        if "repos/owner/repo/commits/main" in args:
-            return HEAD if failure == "advanced_main" else BASE
-        if args[:3] == ("gh", "pr", "merge") and failure == "merge_command":
-            raise subprocess.CalledProcessError(1, args)
-        if args[-1] == ".state":
-            return "OPEN" if failure == "unmerged" else "MERGED"
-        return ""
-    if failure:
-        with pytest.raises((ValueError, subprocess.CalledProcessError)):
-            publisher.merge("42", HEAD, "owner/repo", run=run)
-    else:
-        publisher.merge("42", HEAD, "owner/repo", run=run)
-    status_calls = [args for args in calls if "POST" in args]
-    merge_calls = [args for args in calls if args[:3] == ("gh", "pr", "merge")]
-    if failure in {"checkout", "pr_head", "base_branch", "closed", "advanced_main"}:
-        assert status_calls == merge_calls == []
-    else:
-        assert status_calls == []
-        assert merge_calls == [("gh", "pr", "merge", "42", "--squash", "--match-head-commit", HEAD)]
-
-
-@pytest.mark.parametrize("existing", [False, True])
-def test_publish_preserves_literal_body_and_reuses_existing_pr(tmp_path, monkeypatch, existing):
-    monkeypatch.setenv("RUNNER_TEMP", str(tmp_path))
-    body = "literal `code` and $(never execute)\nsecond line\n"
-    calls = []
-    def run(*args):
-        calls.append(args)
-        if args == ("git", "rev-parse", "HEAD"):
-            return HEAD
-        if args[:3] == ("gh", "pr", "list"):
-            created = any(call[:3] == ("gh", "pr", "create") for call in calls)
-            return json.dumps([{"number": 42}] if existing or created else [])
-        return ""
-    assert publisher.publish(HEAD, "automation/master-data-sync", "Sync data",
-                             base64.b64encode(body.encode()).decode(), run=run) == "42"
-    assert (tmp_path / "sync-pr-body.md").read_text() == body
-    assert sum(call[:3] == ("gh", "pr", "create") for call in calls) == (0 if existing else 1)
 
 
 def test_unchanged_commit_cannot_hide_a_replaced_release():

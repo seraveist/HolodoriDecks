@@ -35,7 +35,7 @@ GENERATED_FILES = (
     "memory-bonuses.json",
     "i18n/boards/ko.json", "i18n/boards/en.json", "i18n/boards/ja.json",
 )
-NORMALIZER_VERSION = 5
+NORMALIZER_VERSION = 6  # Only source-derived fields in committed sync metadata.
 
 
 def _sha256(content: str) -> str:
@@ -273,7 +273,7 @@ def _write_json(filename: str, payload: Any) -> None:
     GENERATED_DIR.mkdir(parents=True, exist_ok=True)
     (GENERATED_DIR / filename).write_text(
         json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
+        encoding="utf-8", newline="\n",
     )
 
 
@@ -537,7 +537,7 @@ def _write_sync_metadata(snapshot: dict[str, Any], counts: dict[str, int]) -> No
         upstream_meta["publication"] = snapshot["publication"]
     UPSTREAM_META_FILE.parent.mkdir(parents=True, exist_ok=True)
     UPSTREAM_META_FILE.write_text(
-        json.dumps(upstream_meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        json.dumps(upstream_meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n"
     )
     STATE_FILE.write_text(
         json.dumps(
@@ -548,14 +548,13 @@ def _write_sync_metadata(snapshot: dict[str, Any], counts: dict[str, int]) -> No
                 "locales": {
                     locale: config["commit"] for locale, config in snapshot["locales"].items()
                 },
-                "changed_refs": snapshot.get("changed_refs", []),
                 "counts": counts,
             },
             ensure_ascii=False,
             indent=2,
         )
         + "\n",
-        encoding="utf-8",
+        encoding="utf-8", newline="\n",
     )
 
 
