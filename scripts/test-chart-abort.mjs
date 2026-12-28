@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { getEventListeners } from "node:events";
 import { loadSelectedChart } from "../js/chart-data.js";
 
 const chart = {
@@ -24,26 +25,52 @@ const resources = {
 };
 
 const originalFetch = globalThis.fetch;
-const controller = new AbortController();
-let receivedSignal = false;
-let aborted = false;
+const localResources = {
+  ...resources,
+  chartsByKey: new Map([["m-test:EXPERT", { ...chart, metadataPath: "./charts/m-test-EXPERT.json" }]]),
+};
 
 try {
-  globalThis.fetch = (_url, options = {}) => new Promise((_resolve, reject) => {
-    receivedSignal = options.signal === controller.signal;
-    options.signal?.addEventListener("abort", () => {
-      aborted = true;
-      reject(new DOMException("Aborted", "AbortError"));
-    }, { once: true });
+  for (const source of [resources, localResources]) {
+    const controller = new AbortController();
+    const calls = [];
+    let aborted = false;
+    globalThis.fetch = (url, options) => new Promise((_resolve, reject) => {
+      calls.push({ url: String(url), signal: options.signal });
+      options.signal.addEventListener("abort", () => {
+        aborted = true;
+        reject(new DOMException("Aborted", "AbortError"));
+      }, { once: true });
+    });
+
+    const loading = loadSelectedChart(source, "m-test", "EXPERT", { signal: controller.signal });
+    controller.abort();
+    assert.equal(await loading, null, "a cancelled load must not return a fallback chart");
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].signal, controller.signal);
+    assert.equal(calls[0].url === resources.runtimeIndex.source.url, source === resources);
+    assert.equal(aborted, true, "aborting the calculation should abort the chart fetch");
+  }
+
+  const controller = new AbortController();
+  const calls = [];
+  const reports = [];
+  globalThis.fetch = async url => {
+    calls.push(String(url));
+    return new Response(null, { status: 503, headers: { "Retry-After": "2" } });
+  };
+  const loading = loadSelectedChart(localResources, "m-test", "EXPERT", {
+    signal: controller.signal, onLocalResult: report => reports.push(report),
   });
-
-  const loading = loadSelectedChart(resources, "m-test", "EXPERT", { signal: controller.signal });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(getEventListeners(controller.signal, "abort").length, 1, "waiting for Local retry");
   controller.abort();
-  const result = await loading;
-
-  assert.equal(receivedSignal, true, "chart fetch should receive the calculation AbortSignal");
-  assert.equal(aborted, true, "aborting the calculation should abort the chart fetch");
-  assert.equal(result, null, "an aborted chart load must not return a fallback chart for a stale request");
+  assert.equal(await loading, null);
+  assert.equal(getEventListeners(controller.signal, "abort").length, 0);
+  assert.equal(calls.length, 1, "abort during backoff must suppress both retry and Runtime");
+  assert.match(calls[0], /m-test-EXPERT\.json/);
+  assert.equal(reports[0].outcome, "aborted");
+  assert.equal(reports[0].attempts[0].status, 503);
 } finally {
   globalThis.fetch = originalFetch;
 }

@@ -167,6 +167,49 @@ export function convertRuntimeChartObject(sourceChart, chartEntry) {
   return metadata;
 }
 
+// Only selected charts get a second transport attempt. Parse and validate once.
+async function fetchChartResponse(url, { signal, range, attempts }) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (signal?.aborted) return null;
+    const started = attempts ? performance.now() : 0;
+    let response;
+    let errorName;
+    try {
+      response = await fetch(url, range ? {
+        headers: { Range: range },
+        cache: attempt ? "reload" : "force-cache",
+        mode: "cors", signal,
+      } : { cache: "no-store", signal });
+    } catch (error) {
+      errorName = error?.name;
+      if (signal?.aborted || attempt || errorName === "AbortError") return null;
+      if (!range && errorName !== "TypeError" && errorName !== "NetworkError") return null;
+      continue;
+    } finally {
+      attempts?.push({
+        attempt: attempt + 1, status: response?.status ?? null, errorName,
+        elapsedMs: Math.round(performance.now() - started),
+      });
+    }
+    if (attempt || ![429, 502, 503, 504].includes(response.status)) return response;
+    const retry = response.headers.get("retry-after");
+    const delay = retry === null ? 300 : /^\d+$/.test(retry)
+      ? Number(retry) * 1000 : Math.max(0, Date.parse(retry) - Date.now());
+    if (!Number.isFinite(delay) || delay > 2000) return response;
+    try { await response.body?.cancel(); } catch { /* transport already closed */ }
+    if (signal?.aborted) return null;
+    await new Promise(resolve => {
+      function finish() {
+        clearTimeout(timer);
+        signal?.removeEventListener("abort", finish);
+        resolve();
+      }
+      const timer = setTimeout(finish, delay);
+      signal?.addEventListener("abort", finish, { once: true });
+    });
+  }
+}
+
 async function loadRuntimeMetadata(resources, chartEntry, runtimeEntry, { signal = null } = {}) {
   if (signal?.aborted) return null;
   const sourceUrl = resources?.runtimeIndex?.source?.url;
@@ -180,35 +223,8 @@ async function loadRuntimeMetadata(resources, chartEntry, runtimeEntry, { signal
     || typeof expectedSha !== "string" || !/^[0-9a-f]{64}$/.test(expectedSha)
     || !globalThis.crypto?.subtle) return null;
 
-  let response;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    if (signal?.aborted) return null;
-    try {
-      response = await fetch(sourceUrl, {
-        headers: { Range: `bytes=${start}-${end}` },
-        cache: attempt ? "reload" : "force-cache",
-        mode: "cors", signal,
-      });
-    } catch (error) {
-      if (signal?.aborted || attempt || error?.name === "AbortError") return null;
-      continue;
-    }
-    if (attempt || ![429, 502, 503, 504].includes(response.status)) break;
-    try { await response.body?.cancel(); } catch { /* transport already closed */ }
-    const retry = response.headers.get("retry-after");
-    const delay = retry === null ? 300 : /^\d+$/.test(retry)
-      ? Number(retry) * 1000 : Math.max(0, Date.parse(retry) - Date.now());
-    if (signal?.aborted || !Number.isFinite(delay) || delay > 2000) return null;
-    await new Promise(resolve => {
-      function finish() {
-        clearTimeout(timer);
-        signal?.removeEventListener("abort", finish);
-        resolve();
-      }
-      const timer = setTimeout(finish, delay);
-      signal?.addEventListener("abort", finish, { once: true });
-    });
-  }
+  const response = await fetchChartResponse(sourceUrl, { signal, range: `bytes=${start}-${end}` });
+  if (!response) return null;
   // GitHub Raw does not expose Content-Range to cross-origin browser scripts.
   // The mandatory digest binds the returned bytes to this chart even then.
   const contentRange = response.headers.get("content-range");
@@ -251,7 +267,7 @@ export async function loadChartResources(manifest = {}) {
   };
 }
 
-export async function loadSelectedChart(resources, musicId, difficulty, { signal = null } = {}) {
+export async function loadSelectedChart(resources, musicId, difficulty, { signal = null, onLocalResult } = {}) {
   if (!resources || !musicId || signal?.aborted) return null;
   const key = chartKey(musicId, difficulty);
   const entry = resources.chartsByKey.get(key);
@@ -259,9 +275,23 @@ export async function loadSelectedChart(resources, musicId, difficulty, { signal
 
   if (entry.metadataPath) {
     const metadataUrl = versionedUrl(new URL(entry.metadataPath, CHART_INDEX_URL), resources.version);
-    const metadata = await fetchOptionalJson(metadataUrl, { signal });
+    const attempts = onLocalResult ? [] : undefined;
+    const response = await fetchChartResponse(metadataUrl, { signal, attempts });
+    let metadata = null;
+    let failure;
+    if (!response) failure = "network-error";
+    else if (!response.ok) failure = "http-error";
+    else if (!signal?.aborted) {
+      try {
+        metadata = await response.json();
+      } catch (error) {
+        failure = error?.name === "SyntaxError" ? "invalid-json" : "body-read-error";
+      }
+      if (!signal?.aborted && !failure && !chartMetadataMatchesEntry(metadata, entry)) failure = "invalid-metadata";
+    }
+    onLocalResult?.({ url: metadataUrl.href, attempts, outcome: signal?.aborted ? "aborted" : failure ?? "ok" });
     if (signal?.aborted) return null;
-    if (chartMetadataMatchesEntry(metadata, entry)) return { ...entry, metadata };
+    if (!failure) return { ...entry, metadata };
   }
 
   const runtimeEntry = resources.runtimeChartsByKey?.get(key);

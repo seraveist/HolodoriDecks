@@ -117,42 +117,82 @@ try {
   assert.equal(requests, beforeMissingDigest);
 
   const runtimeFetch = globalThis.fetch;
+  const http = (status, retry = "0") => new Response(null, { status, headers: { "Retry-After": retry } });
   for (const [status, expected] of [[503, 2], [429, 2], [403, 1], [200, 1]]) {
-    let tries = 0;
-    globalThis.fetch = async (...args) => ++tries === 1
-      ? new Response(null, { status, headers: { "retry-after": "0" } }) : runtimeFetch(...args);
+    const caches = [];
+    globalThis.fetch = async (url, options) => {
+      caches.push(options.cache);
+      return caches.length === 1 ? http(status) : runtimeFetch(url, options);
+    };
     const result = await loadSelectedChart(resources, "mtest", "EXPERT");
-    assert.equal(tries, expected);
+    assert.deepEqual(caches, ["force-cache", "reload"].slice(0, expected));
     assert.equal(Boolean(result?.metadata), expected === 2);
   }
-  globalThis.fetch = runtimeFetch;
   const localResources = {
     ...resources,
     chartsByKey: new Map([["mtest:EXPERT", { ...chartEntry, metadataPath: "./charts/mtest-EXPERT.json" }]]),
   };
-  const brokenMetadata = [
-    { ...converted, chartHash: "old" },
-    { ...converted, difficulty: "HARD" },
-    { ...converted, notes: converted.notes.slice(1) },
-    { ...converted, notes: [...converted.notes].reverse() },
-    { ...converted, notes: [["unknown", 1], ...converted.notes.slice(1)] },
-    { ...converted, skills: converted.skills.slice(1) },
-    { ...converted, skills: converted.skills.map(s => ({ ...s, slot: 1 })) },
-    { ...converted, skills: converted.skills.map(s => ({ ...s, combo: 999 })) },
-  ];
-  for (const metadata of [converted, ...brokenMetadata]) {
-    globalThis.fetch = async (url, options) => String(url).includes("mtest-EXPERT.json")
-      ? { ok: true, json: async () => metadata }
-      : runtimeFetch(url, options);
-    const before = requests;
-    const selected = await loadSelectedChart(localResources, "mtest", "EXPERT");
+  const localMetadata = { ...chartEntry, notes: converted.notes, skills: converted.skills };
+  const localUrl = new URL("../data/generated/charts/mtest-EXPERT.json?v=test", import.meta.url).href;
+  async function checkLocal(replies, outcome) {
+    const calls = [];
+    const reports = [];
+    const { signal } = new AbortController();
+    globalThis.fetch = async (url, options) => {
+      calls.push({ url: String(url), cache: options.cache, signal: options.signal });
+      if (String(url) !== localUrl) return runtimeFetch(url, options);
+      const reply = replies[calls.length - 1];
+      if (reply instanceof Error) throw reply;
+      return reply;
+    };
+    const selected = await loadSelectedChart(localResources, "mtest", "EXPERT", {
+      signal, onLocalResult: report => reports.push(report),
+    });
+    const expected = replies.map(() => [localUrl, "no-store"]);
+    if (outcome !== "ok") expected.push([resources.runtimeIndex.source.url, "force-cache"]);
+    assert.deepEqual(calls.map(call => [call.url, call.cache]), expected);
+    assert.ok(calls.every(call => call.signal === signal));
+    assert.equal(reports.length, 1);
+    assert.equal(reports[0].url, localUrl);
+    assert.equal(reports[0].outcome, outcome);
+    assert.deepEqual(reports[0].attempts.map(a => [a.attempt, a.status]),
+      replies.map((reply, i) => [i + 1, reply.status ?? null]));
+    assert.deepEqual(reports[0].attempts.map(a => a.errorName), replies.map(r => r instanceof Error ? r.name : undefined));
+    assert.ok(reports[0].attempts.every(a => Number.isFinite(a.elapsedMs) && a.elapsedMs >= 0));
     assert.equal(selected.metadata.notes.length, 3);
-    assert.equal(requests - before, metadata === converted ? 0 : 1,
-      "invalid local metadata must continue to validated Runtime Exact instead of omitting notes or SP");
+    assert.equal(selected.metadata.skills.length, 5);
+    assert.equal(Boolean(selected.metadata.sourceRuntime), outcome !== "ok");
+  }
+
+  await checkLocal([Response.json(localMetadata)], "ok");
+  for (const status of [429, 502, 503, 504]) {
+    await checkLocal([http(status), Response.json(localMetadata)], "ok");
+  }
+  await checkLocal([new TypeError("Failed to fetch"), Response.json(localMetadata)], "ok");
+  await checkLocal([new TypeError("offline"), new TypeError("offline")], "network-error");
+  await checkLocal([http(503), http(503)], "http-error");
+  await checkLocal([http(429, "3")], "http-error");
+  await checkLocal([http(503, "invalid")], "http-error");
+  for (const status of [403, 404, 500]) await checkLocal([http(status)], "http-error");
+  await checkLocal([new Response("{")], "invalid-json");
+  await checkLocal([http(503), new Response("{")], "invalid-json");
+  await checkLocal([{ ok: true, status: 200, json: async () => { throw new TypeError("body interrupted"); } }], "body-read-error");
+  const brokenMetadata = [
+    { ...localMetadata, chartHash: "old" },
+    { ...localMetadata, difficulty: "HARD" },
+    { ...localMetadata, notes: converted.notes.slice(1) },
+    { ...localMetadata, notes: [...converted.notes].reverse() },
+    { ...localMetadata, notes: [["unknown", 1], ...converted.notes.slice(1)] },
+    { ...localMetadata, skills: converted.skills.slice(1) },
+    { ...localMetadata, skills: converted.skills.map(s => ({ ...s, slot: 1 })) },
+    { ...localMetadata, skills: converted.skills.map(s => ({ ...s, combo: 999 })) },
+  ];
+  for (const metadata of brokenMetadata) {
+    await checkLocal([Response.json(metadata)], "invalid-metadata");
   }
   globalThis.fetch = async (url) => String(url).includes("mtest-EXPERT.json")
     ? { ok: true, json: async () => brokenMetadata[0] }
-    : new Response(null, { status: 503 });
+    : http(503);
   const fallback = await loadSelectedChart(localResources, "mtest", "EXPERT");
   assert.equal(fallback.metadata, null);
   assert.equal(fallback.fullComboNoteCount, chartEntry.fullComboNoteCount);
@@ -183,3 +223,32 @@ for (const [key, runtime] of Object.entries(actualRuntime.charts ?? {})) {
   assert.match(runtime.objectSha256, /^[0-9a-f]{64}$/, `${key}: missing Runtime object digest`);
 }
 console.log(`exact runtime index coherence: ${actualRuntime.runtimeExactCount}/${actualRuntime.currentMasterChartCount}`);
+
+// Production's dual-source sample must wait for valid Local data even when Runtime is available.
+const sampleKey = "m0049:EXPERT";
+const sampleEntry = actualCharts.charts[sampleKey];
+const sampleUrl = new URL(sampleEntry.metadataPath, new URL("../data/generated/chart-index.json", import.meta.url));
+const sampleMetadata = JSON.parse(fs.readFileSync(sampleUrl, "utf8"));
+const sampleRequests = [];
+try {
+  const pending = Promise.withResolvers();
+  globalThis.fetch = async url => {
+    sampleRequests.push(String(url));
+    return pending.promise;
+  };
+  const loading = loadSelectedChart({
+    version: actualCharts.source_commit,
+    chartsByKey: new Map([[sampleKey, sampleEntry]]),
+    runtimeIndex: actualRuntime,
+    runtimeChartsByKey: new Map([[sampleKey, actualRuntime.charts[sampleKey]]]),
+  }, "m0049", "EXPERT");
+  await new Promise(resolve => setImmediate(resolve));
+  pending.resolve(Response.json(sampleMetadata));
+  const selected = await loading;
+  assert.deepEqual(sampleRequests, [`${sampleUrl.href}?v=${actualCharts.source_commit}`]);
+  assert.ok(!selected.metadata.sourceRuntime);
+  assert.equal(selected.metadata.notes.length, 720);
+  assert.equal(selected.metadata.skills.length, 5);
+} finally {
+  globalThis.fetch = originalFetch;
+}
