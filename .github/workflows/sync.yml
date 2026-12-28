@@ -201,7 +201,7 @@ jobs:
           from holodori_decksim.character_assets import audit_portraits as members
           card_count, member_count = cards()['missing_count'], members()['missing_count']
           print('head_sha=' + subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip())
-          print('collector=' + ('macos-15-intel' if card_count or member_count else 'ubuntu-latest'))
+          print('collector=' + ('macos-26' if card_count or member_count else 'ubuntu-latest'))
           print(f'cards_missing={card_count}')
           print(f'members_missing={member_count}')
           PYTHON
@@ -211,7 +211,7 @@ jobs:
       - preflight
       - route
     if: needs.preflight.outputs.run_sync == 'true'
-    runs-on: macos-15-intel
+    runs-on: macos-26
     timeout-minutes: 30
     outputs:
       has_diff: ${{ steps.sync.outputs.changed == 'false' && 'false' || steps.diff.outputs.has_diff }}

@@ -6,7 +6,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   investigate:
-    runs-on: macos-15-intel
+    runs-on: macos-26
     timeout-minutes: 25
     defaults:
       run:
@@ -48,7 +48,7 @@ jobs:
       matrix:
         runner:
           - ubuntu-latest
-          - macos-15-intel
+          - macos-26
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 8
     steps:
@@ -125,7 +125,7 @@ jobs:
           rows = [row for path in reports for row in json.loads(path.read_text())]
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as summary:
               summary.write('```json\n' + json.dumps(rows, indent=2) + '\n```\n')
-          if not any(row['runner'] == 'macos-15-intel' and row['ok'] and row.get('asset_verified') for row in rows):
+          if not any(row['runner'] == 'macos-26' and row['ok'] and row.get('asset_verified') for row in rows):
               raise SystemExit('Production collector could not verify an official catalogue and chart')
   freshness:
     runs-on: ubuntu-latest

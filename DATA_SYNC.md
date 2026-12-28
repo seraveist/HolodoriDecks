@@ -42,7 +42,7 @@ holodori-sync
 
 ### GitHub-hosted execution
 
-The collection job runs on GitHub's standard `macos-15-intel` runner. The [2026-09-30 network comparison](https://github.com/seraveist/HolodoriDecks/actions/runs/36667631871) verified all three official catalogues (revision 94, 845 SUS resources) and a chart download on hosted macOS. Standard Ubuntu, Ubuntu ARM and Windows runners returned HTTP 403 for the same requests. The rejection is environment-dependent; it does not require moving automation outside GitHub Actions.
+The collection job runs on GitHub's standard `macos-26` (arm64) runner. A pull request changing the collector must pass a catalogue download, chart integrity and parser checks on this runner before migration. The [2026-09-30 network comparison](https://github.com/seraveist/HolodoriDecks/actions/runs/36667631871) verified all three official catalogues (revision 94, 845 SUS resources) and a chart download on hosted macOS. Standard Ubuntu, Ubuntu ARM and Windows runners returned HTTP 403 for the same requests. The rejection is environment-dependent; it does not require moving automation outside GitHub Actions.
 
 Ubuntu preflight verifies the release before queuing the collector. It passes the immutable upstream SHA and a SHA-256 of the complete publication receipt. The collector rechecks the exact release and fails on any drift, including movement of a tag or replacement of an asset. A deferred plan requires a coherent retained snapshot. The summary and `master-publication` artifact include the status and reason. The separate `report_hold` job fails the workflow while current main can still reconcile Pages. No collector or candidate is started on a hold. The existing validation, anomaly, PR and merge checks apply to both publishers.
 

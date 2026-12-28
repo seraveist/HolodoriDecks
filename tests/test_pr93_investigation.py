@@ -77,7 +77,7 @@ def test_investigation_workflow_has_no_write_permissions_or_source_uploads():
     workflow = yaml.safe_load(file.read_text())
     assert workflow["permissions"] == {"contents": "read"}
     job = workflow["jobs"]["investigate"]
-    assert job["runs-on"] == "macos-15-intel"
+    assert job["runs-on"] == "macos-26"
     uploads = [s for s in job["steps"] if "upload-artifact@" in s.get("uses", "")]
     assert len(uploads) == 1
     assert uploads[0]["with"]["path"] == ".local/chart-integrity/report.json"
