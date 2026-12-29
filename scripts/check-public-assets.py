@@ -6,6 +6,7 @@ from pathlib import Path
 import httpx
 
 from holodori_decksim.card_assets import build_targets
+from holodori_decksim.public_card_art import fetch_illustration, load_snapshot
 from holodori_decksim.chart_assets import headers
 from holodori_decksim.character_assets import ASSET_DIR, CHARACTERS_FILE, build_targets as members
 from holodori_decksim.public_assets import fetch_object, lookup, key
@@ -16,7 +17,8 @@ def probe(client, index):
     files = index["files"]
     data = json.loads(Path("data/generated/chart-assets.json").read_bytes())
     charts = data["charts"]
-    cards = sorted("img_card_full_" + t.asset_id for t in build_targets())
+    targets = {t.card_id: t.asset_id for t in build_targets()}
+    cards = sorted("img_card_full_" + asset for asset in targets.values())
     icons = sorted(t["bundle"] for t in members(CHARACTERS_FILE, ASSET_DIR))
     rows = [{"kind": "index", "revision": index["revisionId"], "files": len(files),
              "charts": sum(Path(key(files, c["chartAssetId"], True)).stem == c["susSha256"]
@@ -48,7 +50,19 @@ def probe(client, index):
         except (httpx.HTTPError, OSError, ValueError) as exc:
             row["error"] = failure(exc)
         rows.append(row)
-    return rows
+    # Exercise the secondary source even when the primary has every current card.
+    snapshot = {"kind": "card-snapshot", "verified": False}
+    try:
+        commit, manifest, indexed = load_snapshot()
+        available = sorted(k for k in targets if indexed.get(k, {}).get("illustration"))
+        snapshot.update(commit=commit, available=len(available), targets=len(targets))
+        if available:
+            ident = available[-1]
+            _, record = fetch_illustration(ident, targets[ident], indexed[ident]["illustration"], manifest, commit)
+            snapshot.update(verified=True, name=ident, size=[record["width"], record["height"]])
+    except (OSError, KeyError, TypeError, ValueError) as exc:
+        snapshot["error"] = failure(exc)
+    return [*rows, snapshot]
 
 
 def failure(exc):

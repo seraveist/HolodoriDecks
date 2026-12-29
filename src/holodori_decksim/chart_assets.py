@@ -244,6 +244,18 @@ def verified_source_timeline(raw, score, lengths, chart, values, load_sus, chart
     return validate_timeline(result, chart, values, visual_guides_verified=visual, source_slots=source_slots), changes
 
 
+def timeline_digests(metadata):
+    """Keep the ordering and exact numeric values of every scoring event."""
+    fields = {
+        "notes": metadata["notes"],
+        "sp": [(s["slot"], s["time"]) for s in metadata["skills"]],
+        "combo": [s["combo"] for s in metadata["skills"]],
+        "fever": metadata["fever"],
+    }
+    return {k: hashlib.sha256(json.dumps(v, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()).hexdigest()
+            for k, v in fields.items()}
+
+
 def sync_chart_assets(commit: str, *, root: Path = ROOT, diagnostic: bool = False,
                       publication: dict | None = None) -> bool | dict:
     from holodori_asset_tools import catalog
@@ -268,7 +280,12 @@ def sync_chart_assets(commit: str, *, root: Path = ROOT, diagnostic: bool = Fals
     previous_revision = observation.get("catalogRevision", 0)
     if current.revisionId < max(committed_revision, previous_revision):
         raise ValueError("Asset catalogue revision regressed")
-    entries = {x.name: x for x in current.resources}
+    entries = {}
+    for entry in current.resources:
+        if entry.name.endswith(".sus"):
+            if entry.name in entries:
+                raise ValueError(f"Duplicate SUS identity in official catalogue: {entry.name}")
+            entries[entry.name] = entry
     runtime = read_json(generated / "exact-runtime-index.json", {}).get("charts", {})
     cache.mkdir(parents=True, exist_ok=True)
     pending_metadata = {}
@@ -330,6 +347,7 @@ def sync_chart_assets(commit: str, *, root: Path = ROOT, diagnostic: bool = Fals
                 }
             if diagnostic:
                 chart["diagnostic"] = "source-timeline-verified"
+                chart["timelineDigests"] = timeline_digests(metadata)
         return key, chart
 
     def inspect(row):
@@ -349,7 +367,9 @@ def sync_chart_assets(commit: str, *, root: Path = ROOT, diagnostic: bool = Fals
         print(f"::warning title=Chart timeline unavailable::{len(unavailable)} timeline(s) failed validation. "
               f"Check chart-assets or the diagnostic report for {', '.join(unavailable[:20])}", file=sys.stderr)
     if diagnostic:
+        linked = {c["chartAssetId"] + ".sus" for c in charts.values() if "chartAssetId" in c}
         return {"source_commit": commit, "catalogRevision": current.revisionId,
+                "catalogueSusCount": len(entries), "unboundSus": sorted(entries.keys() - linked),
                 "counts": dict(Counter(row["diagnostic"] for row in charts.values())),
                 "integrityFailures": sorted(failures, key=lambda row: row["chart"]),
                 "exactRegressions": sorted(regressions), "charts": charts,

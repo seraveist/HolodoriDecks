@@ -290,3 +290,9 @@ The source repeated the mismatch on 2026-12-16: `8e030539...` / 556,372 rows was
 Every preflight resolves the upstream release afresh. Dry runs cannot deploy. The warning, summary and diagnostic artifact distinguish holds from unchanged releases.
 
 The low-level report reader still rejects all version mismatches. Only the publication resolver can select the signed mirror verification path. Neither `--force` nor a manual dispatch skips verification.
+
+## Public SUS verification
+
+When a new Master qualifies for replay, the Ubuntu collector fetches and parses the entire bound public chart set before rebinding. Unchanged lightweight checks do not download the set. Transient downloads get two bounded retries. A failed validation leaves the previous binding intact.
+
+The read-only diagnostics run `python scripts/check-chart-integrity.py --public` on Ubuntu and the same command without the flag on the official collector. Each records SHA-256 digests of the exact ordered notes, SP slots and times, SP combo positions and fever windows. The summary compares both reports from the same workflow run. The public report labels the retained bundle MD5 separately from the measured SUS SHA-256. Only the official collector can establish a new bundle identity or advance official freshness.

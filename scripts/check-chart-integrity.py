@@ -1,23 +1,69 @@
 #!/usr/bin/env python3
-"""Run the production source validator on every committed chart without publishing."""
+"""Check either chart source read-only, or compare two reports from this workflow run."""
 import argparse
 import json
+import os
 from pathlib import Path
+import re
 
 from holodori_decksim.master_mirror import METHOD as MIRROR_METHOD
 from holodori_decksim.chart_assets import ROOT, sync_chart_assets
 
 
+def compare(public, official, commit):
+    if (public.get("success") is not True or official.get("success") is not True
+            or public["source_commit"] != commit or official["source_commit"] != commit
+            or public["catalogRevision"] != official["catalogRevision"]):
+        raise ValueError("Unverified reports or different source revisions")
+    left, right = public["charts"], official["charts"]
+    if not left or left.keys() != right.keys():
+        raise ValueError("Chart membership differs")
+    if len(left) + len(official["unboundSus"]) != official["catalogueSusCount"]:
+        raise ValueError("Unaccounted official SUS files")
+    fields = ("notes", "sp", "combo", "fever")
+    for name, row in left.items():
+        other = right[name]
+        if (other["diagnostic"] != "source-timeline-verified"
+                or row["retainedChartHash"] != other["chartHash"]
+                or any(row[k] != other[k] for k in ("chartAssetId", "fullComboNoteCount", "normalNoteCount", "susSha256"))
+                or not re.fullmatch("[a-f0-9]{64}", row["susSha256"])):
+            raise ValueError(f"{name}: chart identity or raw SUS mismatch")
+        for field in fields:
+            digest = row["timelineDigests"][field]
+            if not re.fullmatch("[a-f0-9]{64}", digest) or digest != other["timelineDigests"][field]:
+                raise ValueError(f"{name}: {field} mismatch")
+    return {"revision": public["publicRevision"], "catalogueSusCount": official["catalogueSusCount"],
+            "unboundSus": official["unboundSus"], "matched": {k: len(left) for k in ("susSha256", *fields)},
+            "totalNotes": sum(row["fullComboNoteCount"] for row in left.values())}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--public", action="store_true")
+    mode.add_argument("--compare", type=Path)
     parser.add_argument("--output", type=Path, default=ROOT / ".local/chart-integrity/report.json")
     args = parser.parse_args()
     upstream = json.loads((ROOT / "data/upstream.json").read_text())
     commit = upstream["commit"]
+    if args.compare:
+        def read(runner):
+            folder = args.compare / f"chart-integrity-{os.environ['GITHUB_RUN_ID']}-{runner}"
+            return json.loads((folder / "report.json").read_bytes())
+
+        result = compare(read("ubuntu-latest"), read("macos-26"), commit)
+        print(json.dumps(result))
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
+            print("### Public and official SUS parity\n\n~~~json\n" + json.dumps(result, indent=2) + "\n~~~", file=out)
+        return 0
     receipt = upstream.get("publication", {})
+    publication = receipt if receipt.get("method") == MIRROR_METHOD else None
     try:
-        report = sync_chart_assets(commit, diagnostic=True,
-                                   publication=receipt if receipt.get("method") == MIRROR_METHOD else None)
+        if args.public:
+            from holodori_decksim.public_charts import audit_public_charts
+            report = audit_public_charts(upstream, publication)
+        else:
+            report = sync_chart_assets(commit, diagnostic=True, publication=publication)
     except Exception as error:
         report = {"success": False, "source_commit": commit, "error": f"{type(error).__name__}: {error}"}
     args.output.parent.mkdir(parents=True, exist_ok=True)

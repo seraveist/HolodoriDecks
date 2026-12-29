@@ -8,13 +8,13 @@ from pathlib import Path
 from PIL import Image
 
 from . import card_assets as cards, character_assets as members
-from .public_card_art import _normalize_illustration_webp, _validate_source_webp
+from . import public_card_art as snapshot
 
 
 def normalize(raw, group):
     if group == "cards":
-        _validate_source_webp(raw, {})
-        return _normalize_illustration_webp(raw)
+        snapshot._validate_source_webp(raw, {})
+        return snapshot._normalize_illustration_webp(raw)
     with Image.open(io.BytesIO(raw)) as image:
         if image.format != "WEBP" or image.size != (256, 256):
             raise ValueError("Invalid member icon")
@@ -34,14 +34,16 @@ def prepare(folder, before, floor):
             index = lookup(client)
         except httpx.HTTPError as exc:
             print("Public index unavailable:", type(exc).__name__)
-            return rows
-        if index["catalogRevision"] < floor:
+            index = None
+        if index and index["catalogRevision"] < floor:
             raise ValueError("Portrait index revision regressed")
         for group, prefix in (("cards", "img_card_full_"), ("characters", "img_chr_icon_normal_")):
             for target in before[group]["missing"]:
                 ident, asset = target["id"], target["asset_id"]
                 if Path(ident).name != ident:
                     raise ValueError("Invalid portrait identity")
+                if index is None:
+                    continue
                 try:
                     path = key(index["files"], prefix + asset)
                     raw = fetch_object(client, path)
@@ -54,7 +56,31 @@ def prepare(folder, before, floor):
                 rows[group][ident] = dict(asset_id=asset, source_type="holodori-net-public",
                     source_revision=index["revisionId"], source_path=path, source_sha256=Path(path).stem,
                     sha256=sha256(data).hexdigest(), width=width, height=height)
+    missing = [t for t in before["cards"]["missing"] if t["id"] not in rows["cards"]]
+    if missing:
+        stage_snapshot(folder, missing, rows["cards"])
     return rows
+
+
+def stage_snapshot(folder, missing, records):
+    try:
+        commit, manifest, indexed = snapshot.load_snapshot()
+    except OSError as exc:
+        print("Card snapshot unavailable:", type(exc).__name__)
+        return
+    for target in missing:
+        ident = target["id"]
+        illustration = indexed.get(ident, {}).get("illustration")
+        if not illustration:
+            continue
+        try:
+            data, record = snapshot.fetch_illustration(ident, target["asset_id"], illustration, manifest, commit)
+        except OSError as exc:
+            print("Need official fallback:", ident, type(exc).__name__)
+            continue
+        folder.mkdir(exist_ok=True, parents=True)
+        (folder / f"{ident}.webp").write_bytes(data)
+        records[ident] = record
 
 
 def plan():
