@@ -192,7 +192,8 @@ def route(env, ages=None):
             return last >= hours * HOUR or ages.get(job + "_failed", NEVER) < last
 
         # A delayed tick covers each due job once. Only a real failure imposes a cooldown.
-        full = (latest >= 12 * HOUR or "unassigned" in ages or failed < latest) and failed >= 6 * HOUR
+        retry = ages.get("unassigned", NEVER) < failed
+        full = retry or ((latest >= 12 * HOUR or failed < latest) and failed >= 6 * HOUR)
         master = "collecting" not in ages and (full or due("preflight", 2))
         portraits = "imaging" not in ages and due("portraits", 12)
         lightweight = master and not full
@@ -223,6 +224,77 @@ def defer_portraits(needs, lane, writing):
     return writing and lane == "portraits" and needs["sync"]["outputs"].get("has_diff") == "true"
 
 
+def unassigned(job):
+    return (job.get("status") == "completed" and job.get("conclusion") in ("cancelled", "abandoned")
+            and "macos-26" in job.get("labels", []) and type(job.get("runner_id")) is int
+            and job["runner_id"] == 0 and job.get("steps") == [])
+
+
+def current_jobs(get):
+    run = ENV["GITHUB_RUN_ID"]
+    return [job for job in get(f"actions/runs/{run}/jobs?per_page=100")["jobs"] if str(job["run_id"]) == run]
+
+
+def attempt_job(jobs, name, *, allow_previous_success=False):
+    matches = [j for j in jobs if j["name"] == name and (str(j["run_attempt"]) == ENV["GITHUB_RUN_ATTEMPT"]
+               or (allow_previous_success and j["conclusion"] == "success"))]
+    require(len(matches) == 1, f"{name}: missing or ambiguous runner evidence")
+    return matches[0]
+
+
+def probe_retry():
+    jobs = current_jobs(api)
+    public = attempt_job(jobs, "catalogue (ubuntu-latest)", allow_previous_success=True)
+    require(public["conclusion"] == "success" and not step_failed(public), "Public probe failed")
+    job = attempt_job(jobs, "catalogue (macos-26)", allow_previous_success=True)
+    retry = unassigned(job)
+    if retry:
+        print("::warning::No macOS runner assigned. Retrying the official probe once.")
+    else:
+        require(job["conclusion"] == "success" and not step_failed(job), "Official probe failed")
+    with open(ENV["GITHUB_OUTPUT"], "a") as out:
+        print(f"retry={str(retry).lower()}", file=out)
+
+
+def step_failed(job):
+    return any(s.get("conclusion") in ("failure", "cancelled", "timed_out") for s in job.get("steps", []))
+
+
+def check_collectors(needs, lanes, get=api):
+    """An unassigned runner produces neither an official observation nor a delivery receipt."""
+    for lane in lanes:
+        master = lane == "master"
+        plan = needs["preflight" if master else "plan_portraits"]
+        source = plan["outputs"]
+        if plan["result"] != "success" or (master and source["publication_status"] != "ready"):
+            continue
+        name = "sync" if master else "portraits"
+        collection = needs[name]
+        if source["collector"] == "ubuntu-latest":
+            if not master or collection["result"] != "success" or needs["route"]["outputs"]["replay"] == "true":
+                continue
+            name = "official"
+        else:
+            require(source["collector"] == "macos-26", "Unknown collector")
+        job = needs[name]
+        marker = "catalog" if name == "official" else "produced"
+        if job["result"] == "success" and job["outputs"].get(marker):
+            if name == "sync":
+                require(job["outputs"].get("catalog"), "Missing official catalogue evidence")
+            continue
+        # Do not trust needs.result alone. GitHub can report an abandoned job as cancelled.
+        missing = (job["result"] in ("abandoned", "cancelled", "success") and not job["outputs"].get(marker)
+                   and unassigned(attempt_job(current_jobs(get), name)))
+        if missing:
+            check = needs["validate_" + lane]
+            require(check["result"] == ("success" if collection["outputs"].get("has_diff") == "true" else "skipped")
+                    and collection["outputs"].get("safe") != "false", f"{lane}: candidate validation failed")
+            require(needs["publish_" + lane]["result"] == "skipped" and
+                    (not master or needs["record_catalog"]["result"] == "skipped"), "Unexpected write")
+            print(f"::warning::{name}: macOS not assigned. Holding publication until the next scheduled retry.")
+        collection["result"] = "unassigned" if missing else "failure"
+
+
 def summary(needs, selected, writing):
     failures = []
     for lane in selected:
@@ -244,6 +316,8 @@ def summary(needs, selected, writing):
                     failures.append("master: deferred")
                 print(f"master: {status}")
                 continue
+        if collect["result"] == "unassigned":
+            continue
         require(collect["result"] == "success", f"{lane}: collection did not finish")
         outputs = collect["outputs"]
         changed = boolean(outputs["has_diff"])
@@ -294,21 +368,20 @@ def scheduled_runs(get):
 def collection_key(job, held):
     """Classify one job independently of the other lane and the overall run result."""
     name, result = job["name"], job["conclusion"]
-    if name not in ("preflight", "sync", "plan_portraits", "portraits"):
+    if name not in ("preflight", "sync", "official", "plan_portraits", "portraits"):
         return None
     art = name in ("plan_portraits", "portraits")
     if job.get("status") in ("queued", "in_progress", "waiting", "pending"):
         return "imaging" if art else "collecting"
-    if result in ("failure", "cancelled", "timed_out"):
-        if name != "sync" or "ubuntu-latest" in job.get("labels", []):
+    if result in ("failure", "cancelled", "abandoned", "timed_out") or step_failed(job):
+        if name not in ("sync", "official") or "ubuntu-latest" in job.get("labels", []):
             return "portraits_failed" if art else "preflight_failed"
-        unassigned = result == "cancelled" and job.get("runner_id") == 0 and job.get("steps") == []
-        return "unassigned" if unassigned else "failed"
+        return "unassigned" if unassigned(job) else "failed"
     if result != "success" or name == "plan_portraits" or (name == "preflight" and held):
         return None
     # A replay or unknown runner cannot advance the official clock.
-    if name == "sync" and not any(label.startswith("macos-") for label in job.get("labels", [])):
-        return None
+    if name in ("sync", "official"):
+        return "sync" if "macos-26" in job.get("labels", []) else None
     return name
 
 
@@ -337,6 +410,14 @@ def collection_ages(get=api, now=None, runs=None):
     return ages
 
 
+def check_freshness(ages, jobs):
+    stale = [job for job, hours in (("preflight", 24), ("sync", 18), ("portraits", 24))
+             if job in jobs and ages.get(job, NEVER) > hours * HOUR]
+    require(not stale, f"No recent successful collection for {stale}")
+    if "sync" in jobs:
+        require(ages.get("failed", NEVER) >= ages.get("sync", NEVER), "Official verification has not recovered")
+
+
 def freshness():
     runs = scheduled_runs(api)
     ages = collection_ages(runs=runs)
@@ -345,11 +426,9 @@ def freshness():
         print("::warning::Last successful preflight more than six hours ago")
     if "unassigned" in ages:
         print("::warning::Collector not assigned. Next scheduled poll will request a full check.")
-    stale = [job for job, hours in (("preflight", 24), ("sync", 18), ("portraits", 24))
-             if ages.get(job, NEVER) > hours * HOUR]
+    check_freshness(ages, ("preflight", "sync", "portraits"))
     from sync_delivery import observe
     observe(runs, api)
-    require(not stale, f"No recent successful collection for {stale}")
 
 
 if __name__ == "__main__":
@@ -359,8 +438,14 @@ if __name__ == "__main__":
         require(lanes, "No lane selected")
         from sync_delivery import receipts
         needs, writing = json.loads(ENV["RESULTS"]), boolean(ENV["WRITING"])
+        check_collectors(needs, lanes)
         receipts(needs, lanes, writing)
         summary(needs, lanes, writing)
+        missed = [k for k in ("sync", "portraits") if needs[k]["result"] == "unassigned"]
+        if missed:
+            check_freshness(collection_ages(), missed)
+    elif action == "probe-retry":
+        probe_retry()
     elif action == "delivery":
         delivery_source(current())
     elif action == "candidate":

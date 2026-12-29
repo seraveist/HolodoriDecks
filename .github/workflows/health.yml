@@ -6,6 +6,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   catalogue:
+    continue-on-error: ${{ matrix.runner == 'macos-26' }}
     strategy:
       fail-fast: false
       matrix:
@@ -17,7 +18,7 @@ jobs:
     defaults:
       run:
         shell: bash
-    steps:
+    steps: &catalogue_steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
@@ -38,7 +39,6 @@ jobs:
         if: matrix.runner == 'ubuntu-latest'
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          ALLOW_CHART_REPLAY: 'true'
         run: |
           python - <<'PY'
           import json, os, runpy
@@ -115,7 +115,10 @@ jobs:
         if: matrix.runner == 'ubuntu-latest'
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python scripts/check-chart-integrity.py --public
+        run: |
+          if [ ! -s .local/chart-integrity/report.json ]; then
+            python scripts/check-chart-integrity.py --public
+          fi
       - name: Require unchanged generated data
         if: always()
         run: git diff --exit-code -- data
@@ -129,15 +132,45 @@ jobs:
           if-no-files-found: error
           retention-days: 7
     if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.diagnostics)
-  summary:
+  assignment:
     needs: catalogue
+    if: always() && !cancelled() && needs.catalogue.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      retry: ${{ steps.detect.outputs.retry }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - id: detect
+        run: python scripts/pipeline.py probe-retry
+        env:
+          GH_TOKEN: ${{ github.token }}
+  retry:
+    needs: assignment
+    if: ${{ !cancelled() && needs.assignment.result == 'success' && needs.assignment.outputs.retry == 'true' }}
+    strategy:
+      matrix:
+        runner: [macos-26]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps: *catalogue_steps
+  summary:
+    needs: [catalogue, assignment, retry]
     if: always() && !cancelled() && needs.catalogue.result != 'skipped'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Require complete network probes
         env:
-          PROBE_RESULT: ${{ needs.catalogue.result }}
+          PROBE_RESULT: ${{ needs.assignment.result == 'success' && (needs.assignment.outputs.retry == 'true' && needs.retry.result || needs.catalogue.result) || 'failure' }}
         run: test "$PROBE_RESULT" = success
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
         with:
@@ -234,6 +267,9 @@ on:
       - src/holodori_decksim/chart_parser.py
       - src/holodori_decksim/master_source.py
       - src/holodori_decksim/asset_integrity.py
+      - src/holodori_decksim/sync.py
+      - scripts/plan-master-sync.py
+      - scripts/pipeline.py
       - scripts/check-chart-integrity.py
       - scripts/check-public-assets.py
       - .github/workflows/health.yml

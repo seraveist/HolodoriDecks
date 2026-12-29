@@ -254,7 +254,9 @@ def test_network_diagnostics_aggregate_access_failures_instead_of_failing_each_e
     assert 'cache' not in setup['with']
     probe = next(step['run'] for step in jobs['catalogue']['steps'] if step.get('shell') == 'python')
     assert "raise SystemExit" not in probe
-    assert jobs['summary']['needs'] == 'catalogue'
+    assert set(jobs['summary']['needs']) == {'catalogue', 'assignment', 'retry'}
+    assert jobs['retry']['steps'] == jobs['catalogue']['steps']
+    assert jobs['retry']['strategy']['matrix']['runner'] == ['macos-26']
     assert any('asset_verified' in step.get('run', '') and 'raise SystemExit' in step.get('run', '') for step in jobs['summary']['steps'])
 
 

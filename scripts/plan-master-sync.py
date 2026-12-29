@@ -38,7 +38,7 @@ def plan(current: dict, *, lightweight: bool, resolve=None) -> dict:
               "upstream_commit": publication["commit"], "upstream_tag": publication["tag"],
               "master_version": publication["master_version"]}
     if run_sync:
-        revision = replay_revision(current, publication) if os.getenv("ALLOW_CHART_REPLAY") == "true" else ""
+        revision = replay_revision(current, publication) if os.getenv("ALLOW_CHART_REPLAY", "true") == "true" else ""
         result.update(collector="ubuntu-latest" if revision else "macos-26", replay_revision=revision)
     return result
 
@@ -57,7 +57,7 @@ def replay_revision(current, publication):
         with httpx.Client() as client:
             index = public_assets.lookup(client)
         return public_assets.chart_binding(index, assets, current, manifest["app"]["versionCode"], hashes)
-    except (httpx.HTTPError, ValueError, OSError, KeyError, TypeError) as error:
+    except (httpx.HTTPError, public_assets.OfficialRequired) as error:
         print(f"Public chart check: {type(error).__name__}. Require official collection.")
         return ""
 

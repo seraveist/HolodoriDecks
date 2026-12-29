@@ -42,9 +42,9 @@ holodori-sync
 
 ### GitHub-hosted execution
 
-[Hosted runner diagnostics](https://github.com/seraveist/HolodoriDecks/actions/runs/52317625371) confirmed that Ubuntu can read the [public index](https://assets.holodori.net/lookup/latest.json), SUS metadata and WebP objects. All three direct game catalogues returned HTTP 403 from Ubuntu. Full collections and manual syncs still require the official macOS 26 collector. A public record cannot create an official MD5 or advance the catalogue floor.
+[Hosted runner diagnostics](https://github.com/seraveist/HolodoriDecks/actions/runs/52317625371) confirmed that Ubuntu can read the [public index](https://assets.holodori.net/lookup/latest.json), SUS metadata and WebP objects. All three direct game catalogues returned HTTP 403 from Ubuntu. Ubuntu collects public SUS by default. Full and manual collections independently verify the official source on macOS 26 before publication. A public record cannot create an official MD5 or advance the catalogue floor.
 
-A routine push or a changed master detected in the two-hour poll may reuse previously verified chart identities on Ubuntu. This requires a successful official collection less than 18 hours old, a signed master publication, the same tool, app and catalogue revision, unchanged hashes for both difficulty tables, identical chart membership and matching content addresses for every chart. The collector checks the binding again against the newly verified master. A failed plan uses the official collector. Drift after planning stops the candidate. Only official collections refresh the 18-hour clock.
+The Ubuntu collector requires a signed master publication, the same tool, app and catalogue revision, unchanged hashes for both difficulty tables, identical chart membership and matching content addresses for every chart. It checks the binding again against the newly verified master and parses every public SUS. A new release, changed inputs, an unavailable index or an explicit force rebuild selects the official collector. A regressed revision, malformed data or same-release integrity mismatch stops the candidate. Only an eligible push or lightweight poll with recent official success can omit the independent comparison. Only official collections refresh the 18-hour clock.
 
 The lightweight unchanged path verifies the publisher, tag, release and SQLite asset metadata, the pinned contract and the saved receipt. A new or changed receipt still requires the full database and archive checks.
 
@@ -293,6 +293,6 @@ The low-level report reader still rejects all version mismatches. Only the publi
 
 ## Public SUS verification
 
-When a new Master qualifies for replay, the Ubuntu collector fetches and parses the entire bound public chart set before rebinding. Unchanged lightweight checks do not download the set. Transient downloads get two bounded retries. A failed validation leaves the previous binding intact.
+The Ubuntu collector validates the entire bound public chart set even on an unchanged full collection. When official verification is due, the independent check resolves the same Master proof and compares digest reports before releasing the catalogue receipt. Unchanged lightweight checks do not download the set. Transient downloads get two bounded retries. A failed validation leaves the previous binding intact.
 
 The read-only diagnostics run `python scripts/check-chart-integrity.py --public` on Ubuntu and the same command without the flag on the official collector. Each records SHA-256 digests of the exact ordered notes, SP slots and times, SP combo positions and fever windows. The summary compares both reports from the same workflow run. The public report labels the retained bundle MD5 separately from the measured SUS SHA-256. Only the official collector can establish a new bundle identity or advance official freshness.

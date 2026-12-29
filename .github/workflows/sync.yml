@@ -13,6 +13,7 @@ on:
       - js/unit-score.js
       - src/holodori_decksim/*.py
       - scripts/plan-master-sync.py
+      - scripts/check-chart-integrity.py
       - scripts/sync-state.py
       - data/upstream.json
       - data/generated/chart-assets.json
@@ -115,15 +116,14 @@ jobs:
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
           python-version: '3.12'
-      - if: needs.route.outputs.replay == 'true'
-        run: python -m pip install --disable-pip-version-check httpx
+      - run: python -m pip install --disable-pip-version-check httpx
       - name: Verify upstream publication and plan synchronization
         id: plan
         env:
           GITHUB_TOKEN: ${{ github.token }}
           PYTHONPATH: src
           LIGHTWEIGHT: ${{ needs.route.outputs.lightweight }}
-          ALLOW_CHART_REPLAY: ${{ needs.route.outputs.replay }}
+          ALLOW_CHART_REPLAY: ${{ inputs.force != true }}
         run: python scripts/plan-master-sync.py
       - name: Record Master publication diagnosis
         if: always()
@@ -185,6 +185,8 @@ jobs:
       - route
     if: needs.preflight.outputs.run_sync == 'true'
     runs-on: ${{ needs.preflight.outputs.collector }}
+    # Require the final receipt and independently classify any missing macOS runner in summary.
+    continue-on-error: ${{ needs.preflight.outputs.collector == 'macos-26' }}
     timeout-minutes: 30
     outputs:
       has_diff: ${{ steps.sync.outputs.changed == 'false' && 'false' || steps.diff.outputs.has_diff }}
@@ -199,7 +201,8 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+      - &chart_python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
           python-version: '3.12'
           cache: pip
@@ -207,9 +210,11 @@ jobs:
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
         with:
           node-version: 24
-      - name: Install core sync tooling
+      - &chart_tools
+        name: Install core sync tooling
         run: python -m pip install --disable-pip-version-check --retries 5 --timeout 30 -e '.[test,sync]'
-      - name: Install pinned chart parser
+      - &chart_parser
+        name: Install pinned chart parser
         run: python -m pip install --disable-pip-version-check --retries 5 --timeout 30 --no-deps 'git+https://github.com/HolodoriDB/holodori-scores@292549eaf4ac7b82bd239fcacb719bae6dfa7ad9'
       - name: Preserve automation baseline
         run: |
@@ -258,6 +263,14 @@ jobs:
           print(f"master_version={result.get('master_version', '')}")
           print(f"upstream_commit={result.get('upstream_commit', '')}")
           PY
+      - name: Pass public SUS digests to the independent official check
+        if: needs.preflight.outputs.replay_revision != '' && needs.route.outputs.replay != 'true'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: hd2-public-sus-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .local/chart-integrity/report.json
+          if-no-files-found: error
+          retention-days: 1
       - name: Rebuild locale, chart, and Runtime Exact derived data
         env:
           MASTER_BUILD_INPUTS: .local/verified-inputs
@@ -364,7 +377,7 @@ jobs:
             echo "- App writes: ${{ needs.route.outputs.writing }}"
           } >> "$GITHUB_STEP_SUMMARY"
           if [ -n "${REPLAY_CHART_REVISION:-}" ]; then
-            echo "- pinned chart replay: $REPLAY_CHART_REVISION (no official observation)" >> "$GITHUB_STEP_SUMMARY"
+            echo "- verified public SUS: $REPLAY_CHART_REVISION (no official observation)" >> "$GITHUB_STEP_SUMMARY"
           elif [ "${{ steps.sync.outcome }}" = "success" ]; then
             python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
           import json
@@ -375,8 +388,6 @@ jobs:
           print(f"- chart asset decision: {report['decision']}")
           PY
           fi
-      - id: commit_receipt
-        run: echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
       - id: catalog
         if: needs.preflight.outputs.replay_revision == ''
         run: |-
@@ -386,6 +397,34 @@ jobs:
           if type(row['catalogRevision']) is not int: raise ValueError('Invalid catalogue high-water mark')
           print('revision=' + str(row['catalogRevision']))
           PY
+      - id: commit_receipt
+        run: echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+  official:
+    needs: [route, preflight, sync]
+    if: needs.route.outputs.replay != 'true' && needs.preflight.outputs.replay_revision != '' && needs.sync.outputs.produced != ''
+    runs-on: macos-26
+    continue-on-error: true
+    timeout-minutes: 30
+    outputs:
+      catalog: ${{ steps.verify.outputs.catalog }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - *chart_python
+      - *chart_tools
+      - *chart_parser
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: hd2-public-sus-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/public-sus
+      - id: verify
+        name: Compare each SUS and scoring timeline against the official source
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          EXPECTED_MASTER_PROOF: ${{ needs.preflight.outputs.publication_proof }}
+          UPSTREAM_COMMIT: ${{ needs.preflight.outputs.upstream_commit }}
+        run: python scripts/check-chart-integrity.py --verify-public "$RUNNER_TEMP/public-sus/report.json"
   observe_art:
     needs: route
     if: needs.route.outputs.portraits == 'true' && github.event_name == 'schedule'
@@ -405,6 +444,7 @@ jobs:
       - plan_portraits
       - route
     runs-on: ${{ needs.plan_portraits.outputs.collector }}
+    continue-on-error: ${{ needs.plan_portraits.outputs.collector == 'macos-26' }}
     env:
       PUBLIC_ART_SHA: ${{ needs.plan_portraits.outputs.art_sha }}
     timeout-minutes: 35
@@ -613,7 +653,7 @@ jobs:
         run: echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
   validate_master:
     needs: sync
-    if: needs.sync.outputs.has_diff == 'true'
+    if: needs.sync.outputs.has_diff == 'true' && needs.sync.outputs.produced != ''
     uses: ./.github/workflows/validate.yml
     permissions:
       contents: read
@@ -672,7 +712,9 @@ jobs:
       - sync
       - validate_master
       - record_catalog
-    if: needs.route.outputs.writing == 'true' && needs.sync.outputs.has_diff == 'true'
+    if: >-
+      !cancelled() && needs.route.outputs.writing == 'true' && needs.sync.outputs.has_diff == 'true' &&
+      needs.validate_master.result == 'success' && needs.record_catalog.result == 'success'
     outputs:
       decision: ${{ steps.write.outputs.decision }}
       number: ${{ steps.write.outputs.number }}
@@ -715,7 +757,7 @@ jobs:
     environment: sync-writer
   validate_portraits:
     needs: portraits
-    if: needs.portraits.outputs.has_diff == 'true'
+    if: needs.portraits.outputs.has_diff == 'true' && needs.portraits.outputs.produced != ''
     uses: ./.github/workflows/validate.yml
     permissions:
       contents: read
@@ -743,6 +785,7 @@ jobs:
     if: >-
       !cancelled() && needs.route.outputs.writing == 'true' &&
       needs.validate_portraits.result == 'success' && needs.portraits.outputs.has_diff == 'true' &&
+      needs.portraits.outputs.card_errors == '0' && needs.portraits.outputs.member_errors == '0' &&
       needs.sync.outputs.has_diff != 'true'
     outputs:
       decision: ${{ steps.write.outputs.decision }}
@@ -776,7 +819,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 1
       - name: Create repository-scoped writer
-        if: needs.preflight.outputs.replay_revision == ''
+        if: needs.preflight.outputs.replay_revision == '' || needs.official.outputs.catalog != ''
         id: app
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e
         with:
@@ -785,18 +828,20 @@ jobs:
           permission-administration: read
           permission-contents: write
       - name: Advance catalogue floor
-        if: needs.preflight.outputs.replay_revision == ''
+        if: needs.preflight.outputs.replay_revision == '' || needs.official.outputs.catalog != ''
         run: python scripts/sync-state.py record
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           APP_SLUG: ${{ steps.app.outputs.app-slug }}
           MODE: ${{ vars.ACTIONS_V2_MODE }}
-          REVISION: ${{ needs.sync.outputs.catalog }}
-    needs:
-      - route
-      - sync
-      - preflight
-    if: needs.route.outputs.writing == 'true'
+          REVISION: ${{ needs.sync.outputs.catalog || needs.official.outputs.catalog }}
+    needs: [route, sync, preflight, official]
+    if: >-
+      !cancelled() && needs.route.outputs.writing == 'true' && needs.sync.result == 'success' &&
+      needs.sync.outputs.produced != '' &&
+      ((needs.preflight.outputs.replay_revision == '' && needs.sync.outputs.catalog != '') ||
+       (needs.preflight.outputs.replay_revision != '' && (needs.route.outputs.replay == 'true' ||
+        (needs.official.result == 'success' && needs.official.outputs.catalog != ''))))
     environment: sync-writer
   summary:
     runs-on: ubuntu-latest
@@ -810,6 +855,7 @@ jobs:
         name: Check required steps and report partial results
         run: python scripts/pipeline.py summary | tee -a "$GITHUB_STEP_SUMMARY"
         env:
+          GH_TOKEN: ${{ github.token }}
           RESULTS: ${{ toJSON(needs) }}
           MASTER: ${{ needs.route.outputs.master }}
           PORTRAITS: ${{ needs.route.outputs.portraits }}
@@ -834,6 +880,7 @@ jobs:
       - report_hold
       - plan_portraits
       - sync
+      - official
       - portraits
       - validate_master
       - publish_master

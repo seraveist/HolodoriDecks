@@ -575,9 +575,12 @@ def _rebind_charts(snapshot, revision):
         verified = chart_binding(index, assets, retained, manifest["app"]["versionCode"], snapshot["file_hashes"])
         if verified != revision or assets["catalogRevision"] < floor:
             raise ValueError("Chart replay revision changed or regressed")
-        if snapshot["changed"]:
-            from .public_charts import verify_public_charts
-            verify_public_charts(client, index, assets["charts"])
+        from .public_charts import public_report
+        report = public_report(client, index, assets["charts"], snapshot["upstream_commit"])
+    target = ROOT / ".local/chart-integrity/report.json"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(report) + "\n")
+    print(f"Verified {len(report['charts'])} public SUS files for {verified}", file=sys.stderr)
     if snapshot["changed"]:
         assets.update(source_commit=snapshot["upstream_commit"], master_version=snapshot["master_version"])
         _write_json("chart-assets.json", assets)

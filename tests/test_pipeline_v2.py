@@ -306,7 +306,7 @@ def test_modes(mode, opens, merges, event):
 
 def test_unassigned_runner_promotes_next_poll_only_until_collected():
     def jobs(path):
-        return {"jobs":[dict(name="sync", runner_id=0, steps=[], status="completed",
+        return {"jobs":[dict(name="sync", runner_id=0, steps=[], labels=["macos-26"], status="completed",
                             conclusion="cancelled", completed_at="2026-12-26T05:15:00Z")]}
     now = pipeline.datetime.fromisoformat("2026-12-26T06:00:00Z")
     runs = [dict(id=1, created_at="2026-12-26T05:00:00Z")]
@@ -475,3 +475,89 @@ def test_pinned_replay_requires_recent_official_success_and_cannot_refresh_it():
     cache = next(s for s in sync["sync"]["steps"] if s.get("name") == "Restore verified catalogue high-water mark")
     assert "replay_revision == ''" in cache["if"]
     assert all("replay_revision == ''" in s["if"] for s in sync["record_catalog"]["steps"][1:])
+
+
+def mac_job(name="official", **overrides):
+    return dict(dict(name=name, status="completed", conclusion="cancelled", runner_id=0,
+                     labels=["macos-26"], steps=[], run_id=42, run_attempt=1), **overrides)
+
+
+@pytest.mark.parametrize("name", ["sync", "official", "portraits"])
+@pytest.mark.parametrize("change", [{}, {"runner_id": 3}, {"steps": [{"conclusion": "failure"}]},
+                                    {"labels": ["ubuntu-latest"]}, {"conclusion": "failure"},
+                                    {"conclusion": "timed_out"}, {"run_attempt": 2}, {"run_id": 43}])
+def test_only_same_attempt_without_any_runner_or_steps_can_defer(monkeypatch, tmp_path, name, change):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("GITHUB_RUN_ID", "42")
+    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "1")
+    lane = "portraits" if name == "portraits" else "master"
+    needs = {key: dict(result="skipped", outputs={}) for key in sync["summary"]["needs"]}
+    needs["route"]["outputs"]["replay"] = "false"
+    plan = "preflight" if lane == "master" else "plan_portraits"
+    needs[plan] = dict(result="success", outputs=dict(publication_status="ready",
+                       collector="ubuntu-latest" if name == "official" else "macos-26"))
+    if name == "official":
+        needs["sync"] = dict(result="success", outputs=dict(has_diff="false", produced="1"))
+    needs[name]["result"] = "abandoned"
+    def check():
+        pipeline.check_collectors(needs, [lane], lambda _: {"jobs": [mac_job(name, **change)]})
+        pipeline.summary(needs, [lane], True)
+    if change:
+        with pytest.raises(ValueError):
+            check()
+    else:
+        check()
+        sync_delivery.receipts(needs, [lane], True)
+        assert not list(tmp_path.iterdir())
+
+
+def test_held_official_check_cannot_hide_invalid_candidate(monkeypatch):
+    monkeypatch.setenv("GITHUB_RUN_ID", "42")
+    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "1")
+    needs = {key: dict(result="skipped", outputs={}) for key in sync["summary"]["needs"]}
+    needs["route"]["outputs"]["replay"] = "false"
+    needs["preflight"] = dict(result="success", outputs=dict(publication_status="ready", collector="ubuntu-latest"))
+    needs["sync"] = dict(result="success", outputs=dict(has_diff="true", produced="1"))
+    needs["official"]["result"] = "success"  # no marker even if Actions reports success
+    needs["validate_master"]["result"] = "failure"
+    with pytest.raises(ValueError, match="candidate"):
+        pipeline.check_collectors(needs, ["master"], lambda _: {"jobs": [mac_job()]})
+    pipeline.check_collectors(needs, ["master"], lambda _: {"jobs": [mac_job(conclusion="failure")]})
+    with pytest.raises(ValueError, match="collection"):
+        pipeline.summary(needs, ["master"], True)
+
+
+def test_official_clock_and_deadlines_are_independent_of_public_success():
+    assert pipeline.collection_key(mac_job(), False) == "unassigned"
+    assert pipeline.collection_key(mac_job(conclusion="failure"), False) == "failed"
+    assert pipeline.collection_key(mac_job(conclusion="success", runner_id=4), False) == "sync"
+    assert pipeline.collection_key(mac_job(conclusion="success", steps=[{"conclusion": "failure"}]), False) == "failed"
+    ages = dict(sync=64800, preflight=86400, portraits=86400, unassigned=1)
+    pipeline.check_freshness(ages, ages)
+    for key in ("sync", "portraits", "preflight"):
+        with pytest.raises(ValueError, match=key):
+            pipeline.check_freshness({**ages, key: ages[key]+1}, ages)
+    with pytest.raises(ValueError, match="recovered"):
+        pipeline.check_freshness(dict(ages, failed=5), ages)
+    assert pipeline.route(dict(GITHUB_EVENT_NAME="schedule"), dict(ages, failed=5))["master"]
+
+
+@pytest.mark.parametrize("change", [{}, {"runner_id": 8}, {"conclusion": "failure"}, {"run_attempt": 2}])
+def test_diagnostic_retry_requires_a_missed_mac_only(monkeypatch, tmp_path, change):
+    out = tmp_path / "out"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(out))
+    monkeypatch.setenv("GITHUB_RUN_ID", "42")
+    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "1")
+    jobs = [mac_job("catalogue (ubuntu-latest)", conclusion="success", labels=["ubuntu-latest"], runner_id=5),
+            mac_job("catalogue (macos-26)", **change)]
+    monkeypatch.setattr(pipeline, "api", lambda _: {"jobs": jobs})
+    if change:
+        with pytest.raises(ValueError):
+            pipeline.probe_retry()
+        assert not out.exists()
+    else:
+        pipeline.probe_retry()
+        assert out.read_text().strip() == "retry=true"
+        jobs[0]["conclusion"] = "failure"
+        with pytest.raises(ValueError, match="Public"):
+            pipeline.probe_retry()

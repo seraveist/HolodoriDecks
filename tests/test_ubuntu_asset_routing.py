@@ -39,13 +39,13 @@ def test_chart_reuse_never_accepts_a_new_binding(case):
     name = "chart_m0001_easy"
     path = f"cdn/{name}.sus/TextAsset/{name}.sus"
     files = {path: obj(b"source", "sus")}
-    lookup = dict(revisionId="123-12", files=files)
+    lookup = dict(revisionId="123-12", catalogRevision=12, files=files)
     chart = dict(chartAssetId=name, susSha256=sha256(b"source").hexdigest(), chartHash="a"*32)
     payload = dict(catalogRevision=12, source_commit="c", master_version="v", charts={"m0001:EASY": chart},
                    assetToolCommit=chart_assets.TOOL_COMMIT)
     hashes = {n: "h" for n in assets.CHART_INPUTS}
     retained = dict(commit="c", master_version="v", fileHashes=hashes.copy())
-    if case == "revision": lookup["revisionId"] = "123-13"
+    if case == "revision": lookup.update(revisionId="123-13", catalogRevision=13)
     if case == "hash": files[path] = obj(b"other", "sus")
     if case == "extra": files[path.replace("0001", "0002")] = files[path]
     if case == "missing": files.clear()
@@ -58,8 +58,9 @@ def test_chart_reuse_never_accepts_a_new_binding(case):
     if case == "same":
         assert assets.chart_binding(lookup, payload, retained, 123, hashes) == "123-12"
     else:
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError) as caught:
             assets.chart_binding(lookup, payload, retained, 123, hashes)
+        assert isinstance(caught.value, assets.OfficialRequired) == (case in ("revision", "tool", "master", "combo"))
 
 
 def test_forced_and_unbound_sync_cannot_use_public_replay(monkeypatch):
@@ -146,7 +147,7 @@ def test_replay_rechecks_floor_and_preserves_official_chart_identity(monkeypatch
     monkeypatch.setattr(sync, "UPSTREAM_META_FILE", metadata)
     monkeypatch.setattr(sync, "ROOT", tmp_path)
     monkeypatch.setattr(master_mirror, "replay", lambda *args: ({"app": {"versionCode": 123}}, {}))
-    monkeypatch.setattr(assets, "lookup", lambda client: {})
+    monkeypatch.setattr(assets, "lookup", lambda client: dict(revisionId="123-12", catalogRevision=12))
     monkeypatch.setattr(assets, "chart_binding", lambda *args: "123-12")
     snapshot = dict(changed=True, upstream_commit="new", master_version="two", publication={}, file_hashes={})
     with pytest.raises(ValueError, match="regressed"):
@@ -163,14 +164,15 @@ def test_replay_rechecks_floor_and_preserves_official_chart_identity(monkeypatch
         calls.append(rows)
         if len(calls) == 1:
             raise ValueError("SUS mismatch")
+        return rows
     monkeypatch.setattr(public_charts, "verify_public_charts", verify)
-    sync._rebind_charts(dict(snapshot, changed=False), "123-12")
-    assert not calls
     with pytest.raises(ValueError, match="SUS mismatch"):
-        sync._rebind_charts(snapshot, "123-12")
+        sync._rebind_charts(dict(snapshot, changed=False), "123-12")
     assert json.loads(payload.read_bytes()) == original
     sync._rebind_charts(snapshot, "123-12")
     assert calls == [charts, charts]
+    report = json.loads((tmp_path / ".local/chart-integrity/report.json").read_bytes())
+    assert report["source_commit"] == "new" and report["charts"] == charts
     assert json.loads(payload.read_bytes()) == dict(original, source_commit="new", master_version="two")
     assert observation.read_text() == '{"catalogRevision": 12}'
 

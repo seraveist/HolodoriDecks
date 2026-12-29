@@ -37,13 +37,31 @@ def compare(public, official, commit):
             "totalNotes": sum(row["fullComboNoteCount"] for row in left.values())}
 
 
+def verify_public(path):
+    from holodori_decksim.master_publication import publication_proof, resolve_publication
+    commit = os.environ["UPSTREAM_COMMIT"]
+    publication = resolve_publication(commit=commit)
+    if (publication["commit"] != commit or publication["method"] != MIRROR_METHOD
+            or publication_proof(publication) != os.environ["EXPECTED_MASTER_PROOF"]):
+        raise ValueError("Master publication changed after preflight")
+    official = sync_chart_assets(commit, diagnostic=True, publication=publication)
+    result = compare(json.loads(path.read_bytes()), official, commit)
+    print(json.dumps(result))
+    with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+        print(f"catalog={official['catalogRevision']}", file=out)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--public", action="store_true")
+    mode.add_argument("--verify-public", type=Path)
     mode.add_argument("--compare", type=Path)
     parser.add_argument("--output", type=Path, default=ROOT / ".local/chart-integrity/report.json")
     args = parser.parse_args()
+    if args.verify_public:
+        verify_public(args.verify_public)
+        return 0
     upstream = json.loads((ROOT / "data/upstream.json").read_text())
     commit = upstream["commit"]
     if args.compare:
