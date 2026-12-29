@@ -26,9 +26,7 @@ on:
       - scripts/pipeline.py
       - scripts/sync_delivery.py
   schedule:
-    - cron: 15 3,15 * * *
-    - cron: 37 0-22/2 * * *
-    - cron: 23 2,14 * * *
+    - cron: '19 * * * *'
   workflow_dispatch:
     inputs:
       force:
@@ -61,7 +59,7 @@ defaults:
   run:
     shell: bash
 concurrency:
-  group: sync-v2-${{ github.event.schedule || github.event_name }}
+  group: sync-v2-${{ github.event_name }}
   cancel-in-progress: false
 env:
   ASSET_TOOL_REPOSITORY: HolodoriDB/holodori-asset-tools
@@ -82,7 +80,6 @@ jobs:
         run: python scripts/pipeline.py route
         env:
           GH_TOKEN: ${{ github.token }}
-          SCHEDULE: ${{ github.event.schedule }}
           SCOPE: ${{ inputs.scope }}
           MODE: ${{ vars.ACTIONS_V2_MODE }}
           DRY: ${{ inputs.dry_run }}
@@ -93,7 +90,7 @@ jobs:
       portraits: ${{ steps.route.outputs.portraits }}
       writing: ${{ steps.route.outputs.writing }}
       auto: ${{ steps.route.outputs.auto }}
-      overdue: ${{ steps.route.outputs.overdue }}
+      lightweight: ${{ steps.route.outputs.lightweight }}
       replay: ${{ steps.route.outputs.replay }}
   preflight:
     if: needs.route.outputs.master == 'true'
@@ -125,9 +122,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           PYTHONPATH: src
-          SCHEDULE: ${{ github.event.schedule }}
+          LIGHTWEIGHT: ${{ needs.route.outputs.lightweight }}
           ALLOW_CHART_REPLAY: ${{ needs.route.outputs.replay }}
-          OVERDUE_CATALOG: ${{ needs.route.outputs.overdue }}
         run: python scripts/plan-master-sync.py
       - name: Record Master publication diagnosis
         if: always()
@@ -844,4 +840,13 @@ jobs:
       - publish_portraits
       - merge_portraits
       - record_catalog
-    if: always() && !cancelled()
+    if: always() && !cancelled() && (needs.route.outputs.master != 'false' || needs.route.outputs.portraits != 'false')
+  health:
+    needs: summary
+    if: ${{ !cancelled() && github.event_name == 'schedule' }}
+    uses: ./.github/workflows/health.yml
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+      deployments: read

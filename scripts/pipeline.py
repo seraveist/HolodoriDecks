@@ -13,6 +13,8 @@ ENV = os.environ
 ROOT = Path(__file__).resolve().parents[1]
 SHA = r"[a-f0-9]{40}"
 LANES = ("master", "portraits")
+HOUR = 3600
+NEVER = float("inf")
 
 
 def require(ok, reason):
@@ -175,33 +177,41 @@ def verify_pages():
 
 
 def route(env, ages=None):
-    event, schedule = env["GITHUB_EVENT_NAME"], env.get("SCHEDULE")
+    event = env["GITHUB_EVENT_NAME"]
     require(event in ("push", "schedule", "workflow_dispatch"), "Unknown event")
     manual = event == "workflow_dispatch"
-    scope, overdue = env["SCOPE"] if manual else "both", False
-    if event == "schedule":
-        scope = {"23 2,14 * * *": "portraits", "37 0-22/2 * * *": "master",
-                 "15 3,15 * * *": "master"}[schedule]
-        if schedule != "15 3,15 * * *":
-            ages = collection_ages() if ages is None else ages
-            overdue = ("collecting" not in ages and ages.get("failed", float("inf")) >= 6 * 3600
-                       and (ages.get("sync", float("inf")) > 18 * 3600 or "unassigned" in ages))
+    scope = env["SCOPE"] if manual else "both"
     require(scope in (*LANES, "both"), "Invalid scope")
+    master, portraits = scope != "portraits", scope != "master"
+    ages = ages or {}
+    latest, failed = ages.get("sync", NEVER), ages.get("failed", NEVER)
+    lightweight = False
+    if event == "schedule":
+        def due(job, hours):
+            last = ages.get(job, NEVER)
+            return last >= hours * HOUR or ages.get(job + "_failed", NEVER) < last
+
+        # A delayed tick covers each due job once. Only a real failure imposes a cooldown.
+        full = (latest >= 12 * HOUR or "unassigned" in ages or failed < latest) and failed >= 6 * HOUR
+        master = "collecting" not in ages and (full or due("preflight", 2))
+        portraits = "imaging" not in ages and due("portraits", 12)
+        lightweight = master and not full
     writing = (env.get("MODE") in ("pr_only", "auto") and env["GITHUB_REF"] == "refs/heads/main"
                and env["GITHUB_RUN_ATTEMPT"] == "1" and (not manual or env.get("DRY") == "false"))
     auto = writing and env["MODE"] == "auto" and (not manual or env.get("AUTO_REQUESTED") == "true")
-    # Only a recent successful official collection can support a pinned replay.
-    ages = ages or {}
-    latest = ages.get("sync", float("inf"))
-    replay = not manual and (event == "push" or schedule == "37 0-22/2 * * *") and (
-        latest < 18 * 3600 and "collecting" not in ages and "unassigned" not in ages
-        and latest < ages.get("failed", float("inf")))
-    return dict(master=scope != "portraits" or overdue, portraits=scope != "master", replay=replay,
-                writing=writing, auto=auto, overdue=overdue)
+    replay = (event == "push" or lightweight) and latest < min(18 * HOUR, failed) and (
+        "collecting" not in ages and "unassigned" not in ages)
+    return dict(master=master, portraits=portraits, lightweight=lightweight, replay=replay, writing=writing, auto=auto)
 
 
 def select_jobs():
-    result = route(ENV, collection_ages() if ENV["GITHUB_EVENT_NAME"] == "push" else None)
+    ages = {}
+    if ENV["GITHUB_EVENT_NAME"] in ("push", "schedule"):
+        runs = (r for r in scheduled_runs(api) if str(r["id"]) != ENV["GITHUB_RUN_ID"])
+        ages = collection_ages(api, runs=runs)
+    print("Seconds since completed collection", ages)
+    result = route(ENV, ages)
+    print("Selected jobs", result)
     with open(ENV["GITHUB_OUTPUT"], "a") as out:
         for key, value in result.items():
             print(f"{key}={str(value).lower()}", file=out)
@@ -281,6 +291,27 @@ def scheduled_runs(get):
     return [r for r in runs if r["event"] in ("schedule", "push")]
 
 
+def collection_key(job, held):
+    """Classify one job independently of the other lane and the overall run result."""
+    name, result = job["name"], job["conclusion"]
+    if name not in ("preflight", "sync", "plan_portraits", "portraits"):
+        return None
+    art = name in ("plan_portraits", "portraits")
+    if job.get("status") in ("queued", "in_progress", "waiting", "pending"):
+        return "imaging" if art else "collecting"
+    if result in ("failure", "cancelled", "timed_out"):
+        if name != "sync" or "ubuntu-latest" in job.get("labels", []):
+            return "portraits_failed" if art else "preflight_failed"
+        unassigned = result == "cancelled" and job.get("runner_id") == 0 and job.get("steps") == []
+        return "unassigned" if unassigned else "failed"
+    if result != "success" or name == "plan_portraits" or (name == "preflight" and held):
+        return None
+    # A replay or unknown runner cannot advance the official clock.
+    if name == "sync" and not any(label.startswith("macos-") for label in job.get("labels", [])):
+        return None
+    return name
+
+
 def collection_ages(get=api, now=None, runs=None):
     now = now or datetime.now(timezone.utc)
     def age(stamp):
@@ -289,31 +320,19 @@ def collection_ages(get=api, now=None, runs=None):
     for run in (scheduled_runs(get) if runs is None else runs):
         # An older run can still have finished more recently. Skip it only when
         # even its last update predates all observed successful completions.
-        if run.get("status") == "completed" and age(run["updated_at"]) > 24 * 3600:
-            continue
-        if run.get("status") == "completed" and all(ages.get(key, float("inf")) < age(run["updated_at"])
-                                                    for key in ("preflight", "sync", "portraits")):
-            continue
+        if run.get("status") == "completed":
+            updated = age(run["updated_at"])
+            if updated > 24 * HOUR or all(ages.get(k, NEVER) < updated for k in ("preflight", "sync", "portraits")):
+                continue
         jobs = get(f"actions/runs/{run['id']}/jobs?per_page=100")["jobs"]
         held = any(j["name"] == "report_hold" and j["conclusion"] != "skipped" for j in jobs)
         for job in jobs:
-            key, result = job["name"], job["conclusion"]
-            if key not in ("sync", "preflight", "portraits") or (key == "preflight" and held):
+            key = collection_key(job, held)
+            if not key:
                 continue
-            # Ubuntu only checks pinned charts. It cannot refresh the official 18h clock.
-            if key == "sync" and "ubuntu-latest" in job.get("labels", []):
-                continue
-            if key == "sync" and job.get("status") in ("queued", "in_progress"):
-                ages["collecting"] = age(run["created_at"])
-                continue
-            if key == "sync" and result in ("failure", "cancelled"):
-                key = ("unassigned" if result == "cancelled" and job.get("runner_id") == 0
-                       and job.get("steps") == [] else "failed")
-            elif result != "success":
-                continue
-            elapsed = age(job["completed_at"])
+            elapsed = age(run["created_at"] if key in ("collecting", "imaging") else job["completed_at"])
             ages[key] = min(ages.get(key, elapsed), elapsed)
-    if "unassigned" in ages and ages["unassigned"] >= ages.get("sync", float("inf")):
+    if ages.get("unassigned", NEVER) >= ages.get("sync", NEVER):
         ages.pop("unassigned", None)
     return ages
 
@@ -322,12 +341,12 @@ def freshness():
     runs = scheduled_runs(api)
     ages = collection_ages(runs=runs)
     print("Seconds since completed collection", ages)
-    if ages.get("preflight", float("inf")) > 6 * 3600:
+    if ages.get("preflight", NEVER) > 6 * HOUR:
         print("::warning::Last successful preflight more than six hours ago")
     if "unassigned" in ages:
         print("::warning::Collector not assigned. Next scheduled poll will request a full check.")
     stale = [job for job, hours in (("preflight", 24), ("sync", 18), ("portraits", 24))
-             if ages.get(job, float("inf")) > hours * 3600]
+             if ages.get(job, NEVER) > hours * HOUR]
     from sync_delivery import observe
     observe(runs, api)
     require(not stale, f"No recent successful collection for {stale}")

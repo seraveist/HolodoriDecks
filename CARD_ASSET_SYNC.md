@@ -23,7 +23,7 @@ Master data is deployed independently after its own validation and merge. Portra
 
 - when `main` receives a changed `data/generated/cards.json`;
 - when the asset-sync implementation itself is merged;
-- twice per day at **11:23 and 23:23 KST** to retry upstream image publication;
+- on the first scheduled run at least 12 hours after the last successful portrait check, or on the next run after a failed portrait job
 - after a successful automated Master merge when its card or member images are missing;
 - by manual `workflow_dispatch`.
 
