@@ -98,7 +98,7 @@ Only a push to main or an explicitly targeted recovery enters publication. Polli
 
 ## Workflow
 
-`.github/workflows/sync.yml` schedules full Master and official catalogue checks at **00:15 and 12:15 KST**. It additionally validates the latest release every two hours at **:37** and runs full validation when its resolved Master SHA changes. Manual invocation runs the full sync path.
+`.github/workflows/sync.yml` requests a single hourly run at minute 19. Each run checks the last successful completion of each job on scheduled or push runs of main. The release check is due after two hours. The official catalogue and portraits are each due after 12 hours. A delayed run handles all due jobs once. An unassigned official runner is retried on the next run. An actual collection failure has a six-hour cooldown. A changed Master SHA requires full publication validation. Every scheduled run calls `health.yml` even when collection fails or nothing is due. Manual invocation runs the full sync path.
 
 Manual inputs:
 
@@ -224,8 +224,7 @@ the compiled profile described in `BOARD_UI.md`.
 
 ## Member face icons
 
-The portrait workflow also runs `scripts/sync-character-assets.py` twice daily
-(11:23 and 23:23 KST). It maps each board-enabled character's Master `asset_id`
+The portrait job also runs `scripts/sync-character-assets.py` when due. It maps each board-enabled character's Master `asset_id`
 to the exact `img_chr_icon_normal_{asset_id}` Octo bundle. Source byte size and
 MD5, texture identity and 256×256 dimensions are checked before an atomic,
 lossless WebP write to `assets/characters/{character_id}.webp`. Source/output

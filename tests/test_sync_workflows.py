@@ -374,3 +374,18 @@ def test_master_hold_is_visible_and_collection_is_bound_to_the_preflight_receipt
     assert jobs["preflight"]["outputs"]["publication_proof"] == "${{ steps.plan.outputs.publication_proof }}"
     step = next(s for s in jobs["sync"]["steps"] if s.get("id") == "sync")
     assert step["env"]["EXPECTED_MASTER_PROOF"] == "${{ needs.preflight.outputs.publication_proof }}"
+
+
+def test_idle_schedule_skips_collection_summary_but_still_checks_production():
+    jobs = workflow("sync.yml")["jobs"]
+    summary = jobs["summary"]["if"]
+    health = jobs["health"]["if"].removeprefix("${{").removesuffix("}}")
+    idle = {"needs.route.outputs." + k: "false" for k in ("master", "portraits")}
+    assert not condition(summary, idle)
+    for key in idle:
+        assert condition(summary, {**idle, key: "true"})
+    assert condition(health, {"github.event_name": "schedule"})
+    for event in ("push", "workflow_dispatch"):
+        assert not condition(health, {"github.event_name": event})
+    plan = next(s for s in jobs["preflight"]["steps"] if s.get("id") == "plan")
+    assert plan["env"]["LIGHTWEIGHT"] == "${{ needs.route.outputs.lightweight }}"

@@ -20,7 +20,15 @@ sync = flows["sync"]["jobs"]
 def test_inventory_and_triggers():
     pipeline.inventory()
     assert set(flows) == {"health", "publish", "sync", "validate"}
-    assert {r["cron"] for r in flows["sync"][True]["schedule"]} == {"23 2,14 * * *", "15 3,15 * * *", "37 0-22/2 * * *"}
+    assert {k: w[True]["schedule"] for k, w in flows.items() if "schedule" in w[True]} == {
+        "sync": [{"cron": "19 * * * *"}]}
+    assert "workflow_call" in flows["health"][True]
+    assert sync["health"]["uses"] == "./.github/workflows/health.yml"
+    assert sync["health"]["needs"] == "summary"
+    assert "secrets" not in sync["health"]
+    for job in ("production", "freshness"):
+        permissions = flows["health"]["jobs"][job]["permissions"]
+        assert permissions.items() <= sync["health"]["permissions"].items()
     assert flows["sync"][True]["workflow_dispatch"]["inputs"]["dry_run"]["default"] is True
     assert flows["sync"][True]["workflow_dispatch"]["inputs"]["auto_merge"]["default"] is False
     assert flows["publish"][True]["push"]["branches"] == ["main"]
@@ -124,23 +132,60 @@ def test_freshness_accepts_real_bootstrap_and_excludes_deferred_and_manual():
             return {"jobs": [{"name":"preflight","conclusion":"success"},
                               {"name":"report_hold","conclusion":"failure"}]}
         assert "/2/" in path
-        return {"jobs":[{"name":key,"conclusion":"success","status":"completed","completed_at":"2026-12-26T04:01:00Z"}
+        return {"jobs":[{"name":key,"conclusion":"success","labels":["macos-26"],"completed_at":"2026-12-26T04:01:00Z"}
                         for key in ("sync","portraits","preflight")]}
     now = pipeline.datetime.fromisoformat("2026-12-26T06:00:00+00:00")
     assert pipeline.collection_ages(get, now) == {"sync":7140,"portraits":7140,"preflight":7140}
 
 
-@pytest.mark.parametrize("age,active,failed,expected", [
-    (12,False,False,False), (19,False,False,True), (19,True,False,False), (22,False,True,False)])
-def test_overdue_catalogue_respects_running_job_and_failure_cooldown(age,active,failed,expected):
-    data = {"sync":age*3600}
-    if active: data["collecting"] = 60
-    if failed: data["failed"] = 60
-    for schedule in ("37 0-22/2 * * *", "23 2,14 * * *"):
-        plan = pipeline.route(dict(GITHUB_EVENT_NAME="schedule", SCHEDULE=schedule), data)
-        assert plan["overdue"] == expected
-        if expected:
-            assert plan["master"]
+@pytest.mark.parametrize("hours,expected", [
+    ({}, "full+portraits"),
+    (dict(preflight=1, sync=11, portraits=11), ""),
+    (dict(preflight=2, sync=11, portraits=11), "poll"),
+    (dict(preflight=1, sync=4, portraits=2, portraits_failed=1), "portraits"),
+    (dict(preflight=1, sync=4, portraits=2, preflight_failed=0.5, portraits_failed=3), "poll"),
+    (dict(preflight=1, sync=12, portraits=11), "full"),
+    (dict(preflight=1, sync=11, portraits=12), "portraits"),
+    (dict(preflight=8, sync=11, portraits=17), "poll+portraits"),
+    (dict(preflight=8, sync=19, portraits=17), "full+portraits"),
+    (dict(preflight=8, sync=19, collecting=0), "portraits"),
+    (dict(preflight=8, sync=19, imaging=0), "full"),
+    (dict(preflight=1, sync=22, failed=5.99, portraits=0), ""),
+    (dict(preflight=1, sync=11, failed=6, portraits=0), "full"),
+    (dict(preflight=1, sync=1, failed=7, portraits=0), ""),
+])
+def test_one_tick_only_catches_up_due_work(hours, expected):
+    plan = pipeline.route({"GITHUB_EVENT_NAME": "schedule"}, {k: h * 3600 for k, h in hours.items()})
+    assert plan["master"] == ("poll" in expected or "full" in expected)
+    assert plan["portraits"] == ("portraits" in expected)
+    assert plan["lightweight"] == plan["replay"] == ("poll" in expected)
+
+
+@pytest.mark.parametrize("job,expected", [
+    (dict(name="plan_portraits", conclusion="failure"), "portraits_failed"),
+    (dict(name="portraits", conclusion="cancelled"), "portraits_failed"),
+    (dict(name="preflight", conclusion="failure"), "preflight_failed"),
+    (dict(name="sync", conclusion="failure", labels=["ubuntu-latest"]), "preflight_failed"),
+    (dict(name="sync", conclusion="cancelled", runner_id=3, steps=[]), "failed"),
+    (dict(name="sync", conclusion="success", labels=[]), None),
+])
+def test_classify_partial_runs(job, expected):
+    assert pipeline.collection_key(job, held=False) == expected
+
+
+def test_schedule_does_not_count_itself_or_duplicate_inflight_work(tmp_path, monkeypatch):
+    def get(path):
+        if "workflows" in path:
+            return {"workflow_runs": [dict(id=i, event="schedule", created_at="2026-12-26T05:00:00Z") for i in [9,8]]}
+        assert "/8/" in path
+        return {"jobs": [dict(name=k, status="queued", conclusion=None) for k in ("preflight","plan_portraits")]}
+    monkeypatch.setattr(pipeline, "api", get)
+    for key,value in dict(GITHUB_RUN_ID="9", GITHUB_EVENT_NAME="schedule", GITHUB_OUTPUT=str(tmp_path/"out"),
+                          GITHUB_STEP_SUMMARY=str(tmp_path/"summary"), MODE="").items():
+        monkeypatch.setenv(key,value)
+    pipeline.select_jobs()
+    outputs = dict(line.split("=") for line in (tmp_path/"out").read_text().splitlines())
+    assert outputs["master"] == outputs["portraits"] == "false"
 
 
 @pytest.mark.parametrize("group,identifier", [("cards","card-001"), ("characters","chr-001")])
@@ -248,7 +293,7 @@ def test_request_is_create_only_and_verified(monkeypatch):
     ("auto", True, True), ("pr_only", True, False), ("active", False, False), ("", False, False)])
 @pytest.mark.parametrize("event", ["push", "schedule", "workflow_dispatch"])
 def test_modes(mode, opens, merges, event):
-    env = dict(MODE=mode, GITHUB_EVENT_NAME=event, SCHEDULE="15 3,15 * * *", SCOPE="both",
+    env = dict(MODE=mode, GITHUB_EVENT_NAME=event, SCOPE="both",
                GITHUB_REF="refs/heads/main", GITHUB_RUN_ATTEMPT="1", DRY="false", AUTO_REQUESTED="true")
     result = pipeline.route(env)
     assert (result["writing"], result["auto"]) == (opens, merges)
@@ -267,9 +312,17 @@ def test_unassigned_runner_promotes_next_poll_only_until_collected():
     runs = [dict(id=1, created_at="2026-12-26T05:00:00Z")]
     ages = pipeline.collection_ages(jobs, now, runs)
     assert ages == {"unassigned":2700}
-    env = dict(GITHUB_EVENT_NAME="schedule", SCHEDULE="37 0-22/2 * * *")
-    assert pipeline.route(env, dict(ages, sync=4000))["overdue"]
-    assert not pipeline.route(env, dict(ages, collecting=1))["overdue"]
+    env = dict(GITHUB_EVENT_NAME="schedule")
+    plan = pipeline.route(env, dict(ages, sync=4000, preflight=100))
+    assert plan["master"] and not plan["lightweight"] and not plan["replay"]
+    assert not pipeline.route(env, dict(ages, collecting=1))["master"]
+    runs.append(dict(id=2, created_at="2026-12-26T05:20:00Z"))
+    def recovered(path):
+        if "/1/" in path:
+            return jobs(path)
+        return {"jobs": [dict(name="sync", labels=["macos-26"], conclusion="success",
+                              completed_at="2026-12-26T05:30:00Z")]}
+    assert pipeline.collection_ages(recovered, now, runs) == {"sync": 1800}
 
 
 @pytest.mark.parametrize("issue", ["ok", "deleted", "extra", "unreadable", "wrong-app", "inactive", "main"])
@@ -411,13 +464,13 @@ def test_pinned_replay_requires_recent_official_success_and_cannot_refresh_it():
             completed_at="2026-12-26T05:59:00Z" if ubuntu else "2026-12-26T03:00:00Z")]}
     ages = pipeline.collection_ages(jobs, now, runs)
     assert ages == {"sync": 10800}
-    poll = dict(GITHUB_EVENT_NAME="schedule", SCHEDULE="37 0-22/2 * * *")
+    poll = dict(GITHUB_EVENT_NAME="schedule")
     for event in (poll, {"GITHUB_EVENT_NAME": "push"}):
         assert pipeline.route(event, ages)["replay"]
         for flags in ({}, {"sync": 64800}, dict(ages, unassigned=20), dict(ages, failed=5),
                       dict(ages, collecting=1)):
             assert not pipeline.route(event, flags)["replay"]
-    assert not pipeline.route(dict(poll, SCHEDULE="15 3,15 * * *"), ages)["replay"]
+    assert not pipeline.route(poll, {"sync": 12*3600})["replay"]
     assert not pipeline.route(dict(GITHUB_EVENT_NAME="workflow_dispatch", SCOPE="both"), ages)["replay"]
     cache = next(s for s in sync["sync"]["steps"] if s.get("name") == "Restore verified catalogue high-water mark")
     assert "replay_revision == ''" in cache["if"]
