@@ -50,9 +50,14 @@ try{
   await new Promise((resolve,reject)=>{socket.addEventListener('open',resolve,{once:true});socket.addEventListener('error',reject,{once:true});});
   let sequence=0,forcedPortraitRequests=0,holdManifest=false,failManifest=false,holdScoring=false;
   const pending=new Map(),errors=[],requests=[],failed=[],heldManifests=[],heldScores=[];
+  const transportErrors=[];
   socket.addEventListener('message',event=>{
     const message=JSON.parse(event.data);
     if(message.method==='Runtime.exceptionThrown') errors.push(message.params.exceptionDetails.exception?.description || message.params.exceptionDetails.text);
+    if(message.method==='Network.loadingFailed' && holdManifest) {
+      const {type,errorText,blockedReason,canceled}=message.params;
+      transportErrors.push({type,errorText,blockedReason,canceled});
+    }
     if(message.method==='Network.requestWillBeSent')requests.push(message.params.request.url);
     if(message.method==='Fetch.requestPaused'){
       if(new URL(message.params.request.url).pathname==='/js/score.js'){
@@ -115,9 +120,19 @@ try{
   ]){
     await command('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:width<600});
     holdManifest=true;
-    if(reload===null)await command('Page.navigate',{url:origin+pathname});
-    else await command('Page.reload',{ignoreCache:reload});
-    await until(()=>heldManifests.length>0,'startup manifest was not held');
+    transportErrors.length=0;
+    const start=requests.length;
+    try {
+      if(reload===null) {
+        const {errorText}=await command('Page.navigate',{url:origin+pathname});
+        if(errorText) throw new Error(errorText);
+      } else await command('Page.reload',{ignoreCache:reload});
+      await until(()=>heldManifests.length>0,'startup manifest was not held');
+    } catch(error) {
+      console.error({pathname,width,reload,transportErrors:transportErrors.slice(-8),
+        errors:errors.slice(-5),failed:failed.slice(-5),requests:requests.slice(start).slice(-10)});
+      throw error;
+    }
     assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('[data-view-tab]'),t=>t.id)`),['deck-tab','owned-tab','board-tab']);
     assert.equal(await evaluate(`document.querySelector('#board-tab').textContent.trim()`),label);
     assert.equal(await evaluate(`document.querySelectorAll('[data-view-tab]:disabled').length`),3);

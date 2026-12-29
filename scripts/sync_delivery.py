@@ -52,7 +52,7 @@ def receipts(needs, lanes, writing):
     for lane in lanes:
         row = outcome(needs, lane, writing)
         state = row["state"]
-        if state == "unchanged":
+        if state in ("unchanged", "collection-unassigned"):
             continue
         row.update(base=os.environ["GITHUB_SHA"], run=os.environ["GITHUB_RUN_ID"])
         Path(f"{lane}.json").write_text(json.dumps(row, indent=2) + "\n")

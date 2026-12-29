@@ -51,14 +51,20 @@ def fetch_object(client, path):
     return raw
 
 
+class OfficialRequired(ValueError):
+    """A changed release requires fresh official identities."""
+
+
 def chart_binding(index, assets, retained, app_code, hashes):
     """Reuse only the exact same official release of an unchanged set of charts."""
     from .chart_assets import TOOL_COMMIT
     if (assets["source_commit"] != retained["commit"] or assets["master_version"] != retained["master_version"]
-            or assets["assetToolCommit"] != TOOL_COMMIT or not assets["charts"]
-            or index["revisionId"] != f"{app_code}-{assets['catalogRevision']}"
+            or not assets["charts"] or index["catalogRevision"] < assets["catalogRevision"]):
+        raise ValueError("Invalid retained binding or regressed public catalogue")
+    if (index["revisionId"] != f"{app_code}-{assets['catalogRevision']}"
+            or assets["assetToolCommit"] != TOOL_COMMIT
             or any(hashes[n] != retained["fileHashes"][n] for n in CHART_INPUTS)):
-        raise ValueError("Chart inputs or catalogue changed")
+        raise OfficialRequired("Chart inputs or catalogue changed")
     files = index["files"]
     names = {v["chartAssetId"] for v in assets["charts"].values()}
     available = {m[1] for path in files if (m := re.fullmatch(

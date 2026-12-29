@@ -168,7 +168,7 @@ export function convertRuntimeChartObject(sourceChart, chartEntry) {
 }
 
 // Only selected charts get a second transport attempt. Parse and validate once.
-async function fetchChartResponse(url, { signal, range, attempts }) {
+async function fetchChartResponse(url, { signal, range, attempts, read }) {
   for (let attempt = 0; attempt < 2; attempt++) {
     if (signal?.aborted) return null;
     const started = attempts ? performance.now() : 0;
@@ -180,10 +180,13 @@ async function fetchChartResponse(url, { signal, range, attempts }) {
         cache: attempt ? "reload" : "force-cache",
         mode: "cors", signal,
       } : { cache: "no-store", signal });
+      if (read && response.ok && !signal?.aborted) await read(response);
     } catch (error) {
       errorName = error?.name;
-      if (signal?.aborted || attempt || errorName === "AbortError") return null;
-      if (!range && errorName !== "TypeError" && errorName !== "NetworkError") return null;
+      if (signal?.aborted || errorName === "AbortError") return null;
+      if (attempt || (!range && errorName !== "TypeError" && errorName !== "NetworkError")) {
+        return response ?? null;
+      }
       continue;
     } finally {
       attempts?.push({
@@ -191,7 +194,7 @@ async function fetchChartResponse(url, { signal, range, attempts }) {
         elapsedMs: Math.round(performance.now() - started),
       });
     }
-    if (attempt || ![429, 502, 503, 504].includes(response.status)) return response;
+    if (attempt || ![408, 429, 500, 502, 503, 504].includes(response.status)) return response;
     const retry = response.headers.get("retry-after");
     const delay = retry === null ? 300 : /^\d+$/.test(retry)
       ? Number(retry) * 1000 : Math.max(0, Date.parse(retry) - Date.now());
@@ -276,19 +279,22 @@ export async function loadSelectedChart(resources, musicId, difficulty, { signal
   if (entry.metadataPath) {
     const metadataUrl = versionedUrl(new URL(entry.metadataPath, CHART_INDEX_URL), resources.version);
     const attempts = onLocalResult ? [] : undefined;
-    const response = await fetchChartResponse(metadataUrl, { signal, attempts });
-    let metadata = null;
-    let failure;
+    let metadata, failure;
+    const response = await fetchChartResponse(metadataUrl, {
+      signal, attempts,
+      async read(reply) {
+        try {
+          metadata = await reply.json();
+          failure = undefined;
+        } catch (error) {
+          failure = error?.name === "SyntaxError" ? "invalid-json" : "body-read-error";
+          if (failure === "body-read-error") throw error;
+        }
+      },
+    });
     if (!response) failure = "network-error";
     else if (!response.ok) failure = "http-error";
-    else if (!signal?.aborted) {
-      try {
-        metadata = await response.json();
-      } catch (error) {
-        failure = error?.name === "SyntaxError" ? "invalid-json" : "body-read-error";
-      }
-      if (!signal?.aborted && !failure && !chartMetadataMatchesEntry(metadata, entry)) failure = "invalid-metadata";
-    }
+    else if (!signal?.aborted && !failure && !chartMetadataMatchesEntry(metadata, entry)) failure = "invalid-metadata";
     onLocalResult?.({ url: metadataUrl.href, attempts, outcome: signal?.aborted ? "aborted" : failure ?? "ok" });
     if (signal?.aborted) return null;
     if (!failure) return { ...entry, metadata };

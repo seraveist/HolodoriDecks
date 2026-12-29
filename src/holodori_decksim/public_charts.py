@@ -56,6 +56,13 @@ def verify_public_charts(client, index, charts):
     return result
 
 
+def public_report(client, index, charts, commit):
+    verified = verify_public_charts(client, index, charts)
+    return dict(success=True, source_commit=commit, publicRevision=index["revisionId"],
+                catalogRevision=index["catalogRevision"], counts={"public-sus-verified": len(verified)},
+                charts=verified)
+
+
 def audit_public_charts(upstream, publication):
     assets = json.loads((ROOT / "data/generated/chart-assets.json").read_bytes())
     master = AndroidMaster(upstream["commit"], publication=publication)
@@ -65,7 +72,5 @@ def audit_public_charts(upstream, publication):
         raise ValueError("Public audit master version mismatch")
     with httpx.Client() as client:
         index = public_assets.lookup(client)
-        revision = public_assets.chart_binding(index, assets, upstream, master.manifest["app"]["versionCode"], hashes)
-        charts = verify_public_charts(client, index, assets["charts"])
-    return dict(success=True, source_commit=upstream["commit"], publicRevision=revision,
-                catalogRevision=index["catalogRevision"], counts={"public-sus-verified": len(charts)}, charts=charts)
+        public_assets.chart_binding(index, assets, upstream, master.manifest["app"]["versionCode"], hashes)
+        return public_report(client, index, assets["charts"], upstream["commit"])

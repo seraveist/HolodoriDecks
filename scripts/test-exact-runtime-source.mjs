@@ -157,7 +157,7 @@ try {
     assert.equal(reports[0].outcome, outcome);
     assert.deepEqual(reports[0].attempts.map(a => [a.attempt, a.status]),
       replies.map((reply, i) => [i + 1, reply.status ?? null]));
-    assert.deepEqual(reports[0].attempts.map(a => a.errorName), replies.map(r => r instanceof Error ? r.name : undefined));
+    assert.deepEqual(reports[0].attempts.map(a => a.errorName), replies.map(r => r instanceof Error ? r.name : r.errorName));
     assert.ok(reports[0].attempts.every(a => Number.isFinite(a.elapsedMs) && a.elapsedMs >= 0));
     assert.equal(selected.metadata.notes.length, 3);
     assert.equal(selected.metadata.skills.length, 5);
@@ -165,7 +165,7 @@ try {
   }
 
   await checkLocal([Response.json(localMetadata)], "ok");
-  for (const status of [429, 502, 503, 504]) {
+  for (const status of [408, 429, 500, 502, 503, 504]) {
     await checkLocal([http(status), Response.json(localMetadata)], "ok");
   }
   await checkLocal([new TypeError("Failed to fetch"), Response.json(localMetadata)], "ok");
@@ -173,10 +173,13 @@ try {
   await checkLocal([http(503), http(503)], "http-error");
   await checkLocal([http(429, "3")], "http-error");
   await checkLocal([http(503, "invalid")], "http-error");
-  for (const status of [403, 404, 500]) await checkLocal([http(status)], "http-error");
+  for (const status of [403, 404]) await checkLocal([http(status)], "http-error");
   await checkLocal([new Response("{")], "invalid-json");
   await checkLocal([http(503), new Response("{")], "invalid-json");
-  await checkLocal([{ ok: true, status: 200, json: async () => { throw new TypeError("body interrupted"); } }], "body-read-error");
+  const interrupted = { ok: true, status: 200, errorName: "TypeError", json: async () => { throw new TypeError("body interrupted"); } };
+  await checkLocal([interrupted, Response.json(localMetadata)], "ok");
+  await checkLocal([interrupted, interrupted], "body-read-error");
+  await checkLocal([http(503), interrupted], "body-read-error");
   const brokenMetadata = [
     { ...localMetadata, chartHash: "old" },
     { ...localMetadata, difficulty: "HARD" },

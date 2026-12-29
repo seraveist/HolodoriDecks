@@ -266,7 +266,9 @@ def test_public_and_official_reports_require_exact_source_and_timeline_parity(ch
     from holodori_decksim import public_charts, public_assets
 
     state = chart_sync
-    compare = runpy.run_path(str(Path(__file__).parents[1] / "scripts/check-chart-integrity.py"))["compare"]
+    from holodori_decksim import master_publication as source
+    helpers = runpy.run_path(str(Path(__file__).parents[1] / "scripts/check-chart-integrity.py"))
+    compare = helpers["compare"]
     before = published_bytes(state.root)
     stored = json.loads((state.generated / "chart-assets.json").read_bytes())
     name = "m0001:EASY"
@@ -281,6 +283,24 @@ def test_public_and_official_reports_require_exact_source_and_timeline_parity(ch
     official = assets.sync_chart_assets(state.commit, root=state.root, diagnostic=True)
     with pytest.raises(ValueError, match="Unaccounted"):
         compare(public, dict(official, catalogueSusCount=2), state.commit)
+    verify = helpers["verify_public"]
+    publication = dict(commit=state.commit, method=helpers["MIRROR_METHOD"])
+    monkeypatch.setattr(source, "resolve_publication", lambda **kw: publication)
+    monkeypatch.setitem(verify.__globals__, "sync_chart_assets", lambda *args, **kw: official)
+    out, path = state.root / "output", state.root / "report.json"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(out))
+    monkeypatch.setenv("UPSTREAM_COMMIT", state.commit)
+    monkeypatch.setenv("EXPECTED_MASTER_PROOF", "wrong")
+    with pytest.raises(ValueError, match="preflight"):
+        verify(path)
+    monkeypatch.setenv("EXPECTED_MASTER_PROOF", source.publication_proof(publication))
+    path.write_text(json.dumps(dict(public, source_commit="other")))
+    with pytest.raises(ValueError, match="Unverified"):
+        verify(path)
+    assert not out.exists()
+    path.write_text(json.dumps(public))
+    verify(path)
+    assert out.read_text().strip() == f"catalog={state.revision}"
     result = compare(public, official, state.commit)
     assert result["matched"] == dict(susSha256=1, notes=1, sp=1, combo=1, fever=1)
     for field in ("notes", "sp", "combo", "fever"):
