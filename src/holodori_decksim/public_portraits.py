@@ -34,14 +34,16 @@ def prepare(folder, before, floor):
             index = lookup(client)
         except httpx.HTTPError as exc:
             print("Public index unavailable:", type(exc).__name__)
-            index = {"catalogRevision": floor, "files": {}}
-        if index["catalogRevision"] < floor:
+            index = None
+        if index and index["catalogRevision"] < floor:
             raise ValueError("Portrait index revision regressed")
         for group, prefix in (("cards", "img_card_full_"), ("characters", "img_chr_icon_normal_")):
             for target in before[group]["missing"]:
                 ident, asset = target["id"], target["asset_id"]
                 if Path(ident).name != ident:
                     raise ValueError("Invalid portrait identity")
+                if index is None:
+                    continue
                 try:
                     path = key(index["files"], prefix + asset)
                     raw = fetch_object(client, path)

@@ -217,8 +217,11 @@ def fetch_illustration(card_id, asset_id, illustration, manifest, commit, reposi
     source_path = public_art_asset_path(local_path)
     source_url = public_art_asset_url(commit, local_path, repository)
     source_content = _request_bytes(source_url, accept="image/webp,image/*;q=0.9,*/*;q=0.5")
-    source_width, source_height = _validate_source_webp(source_content, illustration)
-    output_content, width, height = _normalize_illustration_webp(source_content)
+    try:
+        source_width, source_height = _validate_source_webp(source_content, illustration)
+        output_content, width, height = _normalize_illustration_webp(source_content)
+    except OSError as exc:
+        raise ValueError(f"Invalid WebP for {card_id}") from exc
     return output_content, {
         "asset_id": asset_id,
         "asset_class": PUBLIC_ART_ASSET_CLASS,

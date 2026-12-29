@@ -9,6 +9,7 @@ import httpx
 
 from . import public_assets
 from .chart_assets import ROOT, headers, timeline_digests, verified_source_timeline
+from .master_source import AndroidMaster
 
 
 def fetch_sus(client, path):
@@ -55,15 +56,16 @@ def verify_public_charts(client, index, charts):
     return result
 
 
-def audit_public_charts(upstream):
-    from .master_mirror import replay
-
+def audit_public_charts(upstream, publication):
     assets = json.loads((ROOT / "data/generated/chart-assets.json").read_bytes())
-    manifest, files = replay(upstream["commit"], upstream["publication"])
-    hashes = {n: sha256(files["tables/" + n]).hexdigest() for n in public_assets.CHART_INPUTS}
+    master = AndroidMaster(upstream["commit"], publication=publication)
+    hashes = {n: master.table(n)[1] for n in public_assets.CHART_INPUTS}
+    master.validate_references(public_assets.CHART_INPUTS)
+    if master.version != upstream["master_version"]:
+        raise ValueError("Public audit master version mismatch")
     with httpx.Client() as client:
         index = public_assets.lookup(client)
-        revision = public_assets.chart_binding(index, assets, upstream, manifest["app"]["versionCode"], hashes)
+        revision = public_assets.chart_binding(index, assets, upstream, master.manifest["app"]["versionCode"], hashes)
         charts = verify_public_charts(client, index, assets["charts"])
     return dict(success=True, source_commit=upstream["commit"], publicRevision=revision,
                 catalogRevision=index["catalogRevision"], counts={"public-sus-verified": len(charts)}, charts=charts)

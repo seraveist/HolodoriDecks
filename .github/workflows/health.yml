@@ -31,6 +31,7 @@ jobs:
       - name: Probe public index, chart and image files
         if: matrix.runner == 'ubuntu-latest'
         env:
+          GITHUB_TOKEN: ${{ github.token }}
           PYTHONPATH: src
         run: python scripts/check-public-assets.py
       - name: Check Ubuntu production replay against the retained master

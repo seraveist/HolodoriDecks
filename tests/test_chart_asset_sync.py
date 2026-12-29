@@ -32,6 +32,8 @@ def chart_sync(tmp_path, monkeypatch):
         return ("\n".join(f"#{name} {value}" for name, value in values.items())
                 + "\n#FIXTURE " + json.dumps(state.timeline)).encode()
 
+    state.extra_sus = []
+
     def fetch(**kwargs):
         raw = resource()
         entry = SimpleNamespace(
@@ -40,7 +42,7 @@ def chart_sync(tmp_path, monkeypatch):
             url="https://untrusted.example/chart" if state.bad_host else
                 "https://asset.game-hololive-dreams.com/chart.sus",
         )
-        return SimpleNamespace(revisionId=state.revision, resources=[entry])
+        return SimpleNamespace(revisionId=state.revision, resources=[entry, *state.extra_sus])
 
     class Master:
         def __init__(self, commit):
@@ -226,7 +228,12 @@ def test_sync_orchestration_skips_metadata_writes_but_keeps_independent_master_t
 def test_diagnostic_reparses_all_charts_without_changing_published_data(chart_sync):
     state = chart_sync
     before = published_bytes(state.root)
+    state.extra_sus.append(SimpleNamespace(name="unassigned.sus"))
     report = assets.sync_chart_assets(state.commit, root=state.root, diagnostic=True)
+    assert report["catalogueSusCount"] == 2 and report["unboundSus"] == ["unassigned.sus"]
+    state.extra_sus.append(SimpleNamespace(name="chart_m0001_easy.sus"))
+    with pytest.raises(ValueError, match="Duplicate SUS"):
+        state.run()
     assert report['success'] and report['counts'] == {'source-timeline-verified': 1}
     assert state.parsed == 2
     assert published_bytes(state.root) == before
@@ -272,6 +279,8 @@ def test_public_and_official_reports_require_exact_source_and_timeline_parity(ch
     public = dict(charts=rows, success=True, source_commit=state.commit, catalogRevision=state.revision,
                   publicRevision=f"123-{state.revision}")
     official = assets.sync_chart_assets(state.commit, root=state.root, diagnostic=True)
+    with pytest.raises(ValueError, match="Unaccounted"):
+        compare(public, dict(official, catalogueSusCount=2), state.commit)
     result = compare(public, official, state.commit)
     assert result["matched"] == dict(susSha256=1, notes=1, sp=1, combo=1, fever=1)
     for field in ("notes", "sp", "combo", "fever"):

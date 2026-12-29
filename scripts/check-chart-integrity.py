@@ -18,6 +18,8 @@ def compare(public, official, commit):
     left, right = public["charts"], official["charts"]
     if not left or left.keys() != right.keys():
         raise ValueError("Chart membership differs")
+    if len(left) + len(official["unboundSus"]) != official["catalogueSusCount"]:
+        raise ValueError("Unaccounted official SUS files")
     fields = ("notes", "sp", "combo", "fever")
     for name, row in left.items():
         other = right[name]
@@ -30,7 +32,8 @@ def compare(public, official, commit):
             digest = row["timelineDigests"][field]
             if not re.fullmatch("[a-f0-9]{64}", digest) or digest != other["timelineDigests"][field]:
                 raise ValueError(f"{name}: {field} mismatch")
-    return {"revision": public["publicRevision"], "matched": {k: len(left) for k in ("susSha256", *fields)},
+    return {"revision": public["publicRevision"], "catalogueSusCount": official["catalogueSusCount"],
+            "unboundSus": official["unboundSus"], "matched": {k: len(left) for k in ("susSha256", *fields)},
             "totalNotes": sum(row["fullComboNoteCount"] for row in left.values())}
 
 
@@ -54,13 +57,13 @@ def main():
             print("### Public and official SUS parity\n\n~~~json\n" + json.dumps(result, indent=2) + "\n~~~", file=out)
         return 0
     receipt = upstream.get("publication", {})
+    publication = receipt if receipt.get("method") == MIRROR_METHOD else None
     try:
         if args.public:
             from holodori_decksim.public_charts import audit_public_charts
-            report = audit_public_charts(upstream)
+            report = audit_public_charts(upstream, publication)
         else:
-            report = sync_chart_assets(commit, diagnostic=True,
-                                       publication=receipt if receipt.get("method") == MIRROR_METHOD else None)
+            report = sync_chart_assets(commit, diagnostic=True, publication=publication)
     except Exception as error:
         report = {"success": False, "source_commit": commit, "error": f"{type(error).__name__}: {error}"}
     args.output.parent.mkdir(parents=True, exist_ok=True)
