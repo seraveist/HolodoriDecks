@@ -244,6 +244,18 @@ def verified_source_timeline(raw, score, lengths, chart, values, load_sus, chart
     return validate_timeline(result, chart, values, visual_guides_verified=visual, source_slots=source_slots), changes
 
 
+def timeline_digests(metadata):
+    """Keep the ordering and exact numeric values of every scoring event."""
+    fields = {
+        "notes": metadata["notes"],
+        "sp": [(s["slot"], s["time"]) for s in metadata["skills"]],
+        "combo": [s["combo"] for s in metadata["skills"]],
+        "fever": metadata["fever"],
+    }
+    return {k: hashlib.sha256(json.dumps(v, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()).hexdigest()
+            for k, v in fields.items()}
+
+
 def sync_chart_assets(commit: str, *, root: Path = ROOT, diagnostic: bool = False,
                       publication: dict | None = None) -> bool | dict:
     from holodori_asset_tools import catalog
@@ -330,6 +342,7 @@ def sync_chart_assets(commit: str, *, root: Path = ROOT, diagnostic: bool = Fals
                 }
             if diagnostic:
                 chart["diagnostic"] = "source-timeline-verified"
+                chart["timelineDigests"] = timeline_digests(metadata)
         return key, chart
 
     def inspect(row):

@@ -156,3 +156,50 @@ def test_confirmed_absent_asset_stays_pending_without_a_transport_error(sync_cli
     public = {'imported': [], 'unresolved': [{'id': 'new', 'status': 'pending', 'reason': 'not published'}]}
     octo = {'imported': [], 'unresolved': [{'id': 'new', 'reason': 'no matching catalogue entry'}]}
     assert sync_cli._merge_unresolved(public, octo)[0]['status'] == 'pending'
+
+
+@pytest.mark.parametrize("case", ["missing", "offline", "hash", "wrong-path", "unavailable"])
+def test_secondary_card_snapshot_before_runner_selection(sources, sync_cli, tmp_path, monkeypatch, case):
+    import httpx
+    from holodori_decksim import public_assets, public_portraits as art
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("RUNNER_TEMP", str(tmp_path))
+    output = tmp_path / "out"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    Path("data/generated").mkdir(parents=True)
+    Path("data/generated/chart-assets.json").write_text('{"catalogRevision": 12}')
+    sources["cards"].write_text(json.dumps([dict(id="card-one", rarity=5, asset_id="one")]))
+    before = sync_cli.audit_portraits(sources["cards"], sources["assets"])
+    monkeypatch.setattr(art.cards, "audit_portraits", lambda: before)
+    monkeypatch.setattr(art.members, "audit_portraits", lambda: dict(missing_count=0, missing=[]))
+
+    def lookup(client):
+        if case == "offline":
+            raise httpx.ConnectError("offline")
+        return dict(catalogRevision=12, files={})
+    monkeypatch.setattr(public_assets, "lookup", lookup)
+    if case == "unavailable":
+        sources["available"].clear()
+    if case in ("hash", "wrong-path"):
+        commit, manifest, index = public.load_snapshot()
+        index["card-one"]["illustration"]["sha256" if case == "hash" else "localPath"] = "invalid"
+        monkeypatch.setattr(public, "load_snapshot", lambda: (commit, manifest, index))
+        with pytest.raises(ValueError):
+            art.plan()
+        assert not output.exists()
+        return
+    art.plan()
+    plan = dict(line.split("=", 1) for line in output.read_text().splitlines())
+    assert not sources["provenance"].exists()
+    if case == "unavailable":
+        assert plan["collector"] == "macos-26" and not plan["art_sha"]
+        return
+    assert plan["collector"] == "ubuntu-latest" and plan["cards_missing"] == "0"
+    monkeypatch.setenv("PUBLIC_ART_SHA", plan["art_sha"])
+    assert sync_cli.main() == 0
+    report = read_report(sources)
+    assert report["public_source_commit"] == "a" * 40
+    assert report["public_imported_count"] == 1 and not report["mirror_imported_count"]
+    assert len(sources["requests"]) == 1
+    assert report["imported"][0]["source_type"] == "public-card-art-snapshot"

@@ -24,13 +24,7 @@ jobs:
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
           python-version: '3.12'
-      - name: Install catalogue reader
-        if: matrix.runner == 'ubuntu-latest'
-        run: |
-          python -m pip install -e . 'httpx[http2]' cryptography Pillow
-          python -m pip install --no-deps 'git+https://github.com/HolodoriDB/holodori-asset-tools@13f150fe9dfbd367be53e5ea1c0a4ceb258b74f2'
       - name: Install existing pinned sync tooling
-        if: matrix.runner == 'macos-26'
         run: |
           python -m pip install --disable-pip-version-check --retries 5 --timeout 30 -e '.[test,sync]' 'httpx[http2]' cryptography
           python -m pip install --disable-pip-version-check --retries 5 --timeout 30 --no-deps 'git+https://github.com/HolodoriDB/holodori-scores@292549eaf4ac7b82bd239fcacb719bae6dfa7ad9'
@@ -102,7 +96,8 @@ jobs:
       - name: Record hosted environment results
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: catalogue-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.runner }}
+          name: catalogue-${{ github.run_id }}-${{ matrix.runner }}
+          overwrite: true
           path: catalogue.json
           archive: true
           if-no-files-found: error
@@ -115,16 +110,22 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python scripts/check-chart-integrity.py
+      - name: Download and validate every public SUS on Ubuntu
+        if: matrix.runner == 'ubuntu-latest'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python scripts/check-chart-integrity.py --public
       - name: Require unchanged generated data
-        if: always() && matrix.runner == 'macos-26'
+        if: always()
         run: git diff --exit-code -- data
       - name: Upload diagnostic report only
-        if: always() && matrix.runner == 'macos-26'
+        if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: chart-integrity-${{ github.run_id }}-${{ github.run_attempt }}
+          name: chart-integrity-${{ github.run_id }}-${{ matrix.runner }}
+          overwrite: true
           path: .local/chart-integrity/report.json
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 7
     if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.diagnostics)
   summary:
@@ -139,7 +140,7 @@ jobs:
         run: test "$PROBE_RESULT" = success
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
         with:
-          pattern: catalogue-${{ github.run_id }}-${{ github.run_attempt }}-*
+          pattern: catalogue-${{ github.run_id }}-*
           path: reports
       - name: Require verified access from the production collector
         shell: python
@@ -153,6 +154,15 @@ jobs:
               summary.write('```json\n' + json.dumps(rows, indent=2) + '\n```\n')
           if not any(row['runner'] == 'macos-26' and row['ok'] and row.get('asset_verified') for row in rows):
               raise SystemExit('Production collector could not verify an official catalogue and chart')
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          pattern: chart-integrity-${{ github.run_id }}-*
+          path: integrity
+      - name: Compare raw SUS and scoring timelines from both collectors
+        run: PYTHONPATH=src python scripts/check-chart-integrity.py --compare integrity
   freshness:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -216,6 +226,8 @@ on:
       - main
     paths:
       - src/holodori_decksim/public_assets.py
+      - src/holodori_decksim/public_charts.py
+      - src/holodori_decksim/public_card_art.py
       - src/holodori_decksim/public_portraits.py
       - src/holodori_decksim/chart_assets.py
       - src/holodori_decksim/chart_parser.py

@@ -84,6 +84,8 @@ def index_public_art_manifest(manifest: dict[str, Any]) -> dict[str, dict[str, A
             continue
         card_id = str(row.get("cardId") or "")
         if card_id:
+            if card_id in indexed:
+                raise ValueError(f"Duplicate public card-art identity: {card_id}")
             indexed[card_id] = row
     return indexed
 
@@ -202,6 +204,43 @@ def snapshot_sync_target_ids(
     return sorted(target_ids)
 
 
+def load_snapshot(repository=PUBLIC_ART_REPOSITORY, ref=PUBLIC_ART_REF):
+    commit = resolve_public_art_commit(repository, ref)
+    manifest = json.loads(_request_bytes(public_art_manifest_url(commit, repository), accept="application/json"))
+    return commit, manifest, index_public_art_manifest(manifest)
+
+
+def fetch_illustration(card_id, asset_id, illustration, manifest, commit, repository=PUBLIC_ART_REPOSITORY):
+    local_path = illustration.get("localPath")
+    if local_path != f"/game/illustrations/{card_id}.webp":
+        raise ValueError(f"unexpected public snapshot illustration path: {local_path!r}")
+    source_path = public_art_asset_path(local_path)
+    source_url = public_art_asset_url(commit, local_path, repository)
+    source_content = _request_bytes(source_url, accept="image/webp,image/*;q=0.9,*/*;q=0.5")
+    source_width, source_height = _validate_source_webp(source_content, illustration)
+    output_content, width, height = _normalize_illustration_webp(source_content)
+    return output_content, {
+        "asset_id": asset_id,
+        "asset_class": PUBLIC_ART_ASSET_CLASS,
+        "source_type": "public-card-art-snapshot",
+        "source_repository": repository,
+        "source_commit": commit,
+        "source_manifest": PUBLIC_ART_MANIFEST_PATH,
+        "source_path": source_path,
+        "source_page": illustration.get("sourcePage"),
+        "source_url": illustration.get("sourceUrl"),
+        "retrieved_at": illustration.get("retrievedAt") or manifest.get("retrievedAt"),
+        "source_width": source_width,
+        "source_height": source_height,
+        "source_sha256": _sha256_bytes(source_content),
+        "width": width,
+        "height": height,
+        "sha256": _sha256_bytes(output_content),
+        "unity_object_type": "WebP illustration",
+        "unity_object": source_path,
+    }
+
+
 def sync_public_snapshot_portraits(
     *,
     cards_path: Path = CARDS_FILE,
@@ -232,11 +271,7 @@ def sync_public_snapshot_portraits(
     targets_by_id = {target.card_id: target for target in build_targets(cards_path, assets_dir)}
     commit = None
     try:
-        commit = resolve_public_art_commit(repository, ref)
-        manifest = json.loads(
-            _request_bytes(public_art_manifest_url(commit, repository), accept="application/json").decode("utf-8")
-        )
-        indexed = index_public_art_manifest(manifest)
+        commit, manifest, indexed = load_snapshot(repository, ref)
     except Exception as exc:
         unresolved = [
             {"id": card_id, "asset_id": targets_by_id[card_id].asset_id,
@@ -282,29 +317,10 @@ def sync_public_snapshot_portraits(
             )
             continue
 
-        local_path = str(illustration.get("localPath") or "")
-        expected_path = f"/game/illustrations/{card_id}.webp"
-        if local_path != expected_path:
-            unresolved.append(
-                {
-                    "id": card_id,
-                    "asset_id": target.asset_id,
-                    "reason": f"unexpected public snapshot illustration path: {local_path!r}",
-                    "status": "error",
-                }
-            )
-            continue
-
         replaced_existing = target.destination.is_file()
         try:
-            source_path = public_art_asset_path(local_path)
-            source_url = public_art_asset_url(commit, local_path, repository)
-            source_content = _request_bytes(
-                source_url,
-                accept="image/webp,image/*;q=0.9,*/*;q=0.5",
-            )
-            source_width, source_height = _validate_source_webp(source_content, illustration)
-            output_content, width, height = _normalize_illustration_webp(source_content)
+            output_content, record = fetch_illustration(
+                card_id, target.asset_id, illustration, manifest, commit, repository)
             target.destination.parent.mkdir(parents=True, exist_ok=True)
             target.destination.write_bytes(output_content)
         except Exception as exc:
@@ -321,27 +337,7 @@ def sync_public_snapshot_portraits(
 
         if replaced_existing:
             repaired_count += 1
-        record = {
-            "asset_id": target.asset_id,
-            "asset_class": PUBLIC_ART_ASSET_CLASS,
-            "source_type": "public-card-art-snapshot",
-            "source_repository": repository,
-            "source_commit": commit,
-            "source_manifest": PUBLIC_ART_MANIFEST_PATH,
-            "source_path": source_path,
-            "source_page": illustration.get("sourcePage"),
-            "source_url": illustration.get("sourceUrl"),
-            "retrieved_at": illustration.get("retrievedAt") or manifest.get("retrievedAt"),
-            "source_width": source_width,
-            "source_height": source_height,
-            "source_sha256": _sha256_bytes(source_content),
-            "width": width,
-            "height": height,
-            "sha256": _sha256_bytes(output_content),
-            "unity_object_type": "WebP illustration",
-            "unity_object": source_path,
-            "replaced_existing": replaced_existing,
-        }
+        record["replaced_existing"] = replaced_existing
         provenance["cards"][card_id] = record
         imported.append({"id": card_id, **record})
 

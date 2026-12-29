@@ -568,12 +568,16 @@ def _rebind_charts(snapshot, revision):
     assets = _read_json_file(GENERATED_DIR / "chart-assets.json", {})
     retained = _read_json_file(UPSTREAM_META_FILE, {})
     manifest, _ = replay(snapshot["upstream_commit"], snapshot["publication"])
-    with httpx.Client() as client:
-        verified = chart_binding(lookup(client), assets, retained, manifest["app"]["versionCode"], snapshot["file_hashes"])
     observation = ROOT / ".local/chart-assets/catalog-observation.json"
     floor = _read_json_file(observation, {}).get("catalogRevision", 0)
-    if verified != revision or assets["catalogRevision"] < floor:
-        raise ValueError("Chart replay revision changed or regressed")
+    with httpx.Client() as client:
+        index = lookup(client)
+        verified = chart_binding(index, assets, retained, manifest["app"]["versionCode"], snapshot["file_hashes"])
+        if verified != revision or assets["catalogRevision"] < floor:
+            raise ValueError("Chart replay revision changed or regressed")
+        if snapshot["changed"]:
+            from .public_charts import verify_public_charts
+            verify_public_charts(client, index, assets["charts"])
     if snapshot["changed"]:
         assets.update(source_commit=snapshot["upstream_commit"], master_version=snapshot["master_version"])
         _write_json("chart-assets.json", assets)

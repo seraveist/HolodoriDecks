@@ -60,7 +60,8 @@ def chart_sync(tmp_path, monkeypatch):
 
     def load_sus(path):
         state.parsed += 1
-        return json.loads(path.read_text().split("\n#FIXTURE ")[1]), None
+        text = path.read_text() if hasattr(path, "read_text") else path.read()
+        return json.loads(text.split("\n#FIXTURE ")[1]), None
 
     verify = assets.verify_resource
 
@@ -249,4 +250,44 @@ def test_diagnostic_detects_local_exact_regression(chart_sync, monkeypatch, caps
     assert not report['success'] and report['exactRegressions'] == ['m0001:EASY']
     warning = capsys.readouterr().err
     assert "::warning title=Chart timeline unavailable::" in warning and "m0001:EASY" in warning
+    assert published_bytes(state.root) == before
+
+
+def test_public_and_official_reports_require_exact_source_and_timeline_parity(chart_sync, monkeypatch):
+    import runpy
+    from pathlib import Path
+    from holodori_decksim import public_charts, public_assets
+
+    state = chart_sync
+    compare = runpy.run_path(str(Path(__file__).parents[1] / "scripts/check-chart-integrity.py"))["compare"]
+    before = published_bytes(state.root)
+    stored = json.loads((state.generated / "chart-assets.json").read_bytes())
+    name = "m0001:EASY"
+    chart = stored["charts"][name]
+    digest = chart["susSha256"]
+    files = {"cdn/chart_m0001_easy.sus/TextAsset/chart_m0001_easy.sus": f"objects/{digest[:2]}/{digest}.sus"}
+    monkeypatch.setattr(public_assets, "fetch_object", lambda *_: assets.request_bytes("fixture"))
+    rows = public_charts.verify_public_charts(None, {"files": files}, stored["charts"])
+    assert "chartHash" not in rows[name]
+    public = dict(charts=rows, success=True, source_commit=state.commit, catalogRevision=state.revision,
+                  publicRevision=f"123-{state.revision}")
+    official = assets.sync_chart_assets(state.commit, root=state.root, diagnostic=True)
+    result = compare(public, official, state.commit)
+    assert result["matched"] == dict(susSha256=1, notes=1, sp=1, combo=1, fever=1)
+    for field in ("notes", "sp", "combo", "fever"):
+        altered = copy.deepcopy(public)
+        altered["charts"][name]["timelineDigests"][field] = "0" * 64
+        with pytest.raises(ValueError, match=field):
+            compare(altered, official, state.commit)
+    for change in (dict(success=False), dict(catalogRevision=1), dict(source_commit="old"), dict(charts={})):
+        with pytest.raises(ValueError):
+            compare(dict(public, **change), official, state.commit)
+    for change in (dict(chartHash="0" * 32), dict(susSha256="0" * 64), dict(diagnostic="runtime-exact-retained")):
+        altered = copy.deepcopy(official)
+        altered["charts"][name].update(change)
+        with pytest.raises(ValueError):
+            compare(public, altered, state.commit)
+    state.timeline["notes"][0][1] += 1
+    with pytest.raises(ValueError, match="differs from retained"):
+        public_charts.verify_public_charts(None, {"files": files}, stored["charts"])
     assert published_bytes(state.root) == before

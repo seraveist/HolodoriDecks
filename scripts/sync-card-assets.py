@@ -96,6 +96,7 @@ def main() -> int:
         from holodori_decksim.public_portraits import restore
         before = audit_portraits(args.cards, args.assets_dir)
         staged = restore("cards", before, args.assets_dir, args.provenance)
+        snapshots = [r for r in staged if r["source_type"] == "public-card-art-snapshot"]
         public = sync_public_snapshot_portraits(
             cards_path=args.cards,
             assets_dir=args.assets_dir,
@@ -131,9 +132,9 @@ def main() -> int:
         unresolved = _merge_unresolved(public, octo)
         result = {
             "public_source_repository": public["source_repository"],
-            "public_source_commit": public["source_commit"],
+            "public_source_commit": public["source_commit"] or (snapshots[0]["source_commit"] if snapshots else None),
             "public_repair_count": public.get("repair_count", 0) + sum(r["replaced_existing"] for r in staged),
-            "public_imported_count": public["imported_count"],
+            "public_imported_count": public["imported_count"] + len(snapshots),
             "public_unresolved_count": public.get("unresolved_count", 0),
             "public_unresolved": public.get("unresolved", []),
             "asset_tool_repository": octo["asset_tool_repository"],
@@ -141,7 +142,7 @@ def main() -> int:
             "octo_imported_count": octo["imported_count"],
             "catalog_revision": octo.get("catalog_revision", 0),
             "before": before,
-            "mirror_imported_count": len(staged),
+            "mirror_imported_count": len(staged) - len(snapshots),
             "imported_count": len(imported),
             "imported": imported,
             "unresolved_count": len(unresolved),

@@ -8,7 +8,7 @@ import httpx
 from PIL import Image
 import pytest
 
-from holodori_decksim import chart_assets, public_assets as assets, public_portraits as art, sync
+from holodori_decksim import chart_assets, public_charts, public_assets as assets, public_portraits as art, sync
 
 
 def obj(raw, ext):
@@ -100,6 +100,8 @@ def test_portrait_transfer_and_fallback(monkeypatch, tmp_path, scenario):
             raise httpx.ConnectError("offline")
         return dict(catalogRevision=10 if scenario == "regressed" else 12,
                     revisionId="123-12", files=files)
+    if scenario == "transport":
+        monkeypatch.setattr(art.snapshot, "load_snapshot", lambda: ("a" * 40, {}, {}))
     monkeypatch.setattr(assets, "lookup", lookup)
     monkeypatch.setattr(assets, "fetch_object", lambda client, key: bodies[key])
     if scenario in ("format", "regressed"):
@@ -156,6 +158,31 @@ def test_replay_rechecks_floor_and_preserves_official_chart_identity(monkeypatch
         sync._rebind_charts(snapshot, "123-12")
     assert json.loads(payload.read_bytes()) == original
     observation.write_text('{"catalogRevision": 12}')
+    calls = []
+    def verify(client, index, rows):
+        calls.append(rows)
+        if len(calls) == 1:
+            raise ValueError("SUS mismatch")
+    monkeypatch.setattr(public_charts, "verify_public_charts", verify)
+    sync._rebind_charts(dict(snapshot, changed=False), "123-12")
+    assert not calls
+    with pytest.raises(ValueError, match="SUS mismatch"):
+        sync._rebind_charts(snapshot, "123-12")
+    assert json.loads(payload.read_bytes()) == original
     sync._rebind_charts(snapshot, "123-12")
+    assert calls == [charts, charts]
     assert json.loads(payload.read_bytes()) == dict(original, source_commit="new", master_version="two")
     assert observation.read_text() == '{"catalogRevision": 12}'
+
+
+@pytest.mark.parametrize("status, attempts", [(429, 3), (503, 3), (403, 1), (404, 1), (200, 1)])
+def test_sus_retries_only_temporary_download_failures(monkeypatch, status, attempts):
+    calls = []
+    def get(request):
+        calls.append(request.url)
+        return httpx.Response(status, content=b"broken")
+    monkeypatch.setattr(public_charts.time, "sleep", lambda _: None)
+    with httpx.Client(transport=httpx.MockTransport(get)) as client:
+        with pytest.raises(ValueError if status == 200 else httpx.HTTPStatusError):
+            public_charts.fetch_sus(client, obj(b"valid", "sus"))
+    assert len(calls) == attempts
