@@ -391,3 +391,31 @@ def test_idle_schedule_skips_collection_summary_but_still_checks_production():
         assert not condition(health, {"github.event_name": event})
     plan = next(s for s in jobs["preflight"]["steps"] if s.get("id") == "plan")
     assert plan["env"]["LIGHTWEIGHT"] == "${{ needs.route.outputs.lightweight }}"
+
+
+@pytest.mark.parametrize("public,reuse,official,receipt,expected", [
+    (True, True, "skipped", "", True),
+    (True, False, "success", "134", True),
+    (True, False, "success", "", False),
+    (True, False, "failure", "134", False),
+    (True, False, "abandoned", "", False),
+    (False, False, "skipped", "134", True),
+    (False, True, "skipped", "", False),
+])
+def test_catalog_and_publication_require_completed_collection(public, reuse, official, receipt, expected):
+    jobs = workflow("sync.yml")["jobs"]
+    values = {"needs.route.outputs.writing": "true", "needs.route.outputs.replay": str(reuse).lower(),
+              "needs.preflight.outputs.replay_revision": "123-134" if public else "",
+              "needs.sync.result": "success", "needs.sync.outputs.produced": "1",
+              "needs.sync.outputs.catalog": "" if public else receipt, "needs.official.result": official,
+              "needs.official.outputs.catalog": receipt if public else ""}
+    assert condition(jobs["official"]["if"], values) == (public and not reuse)
+    record = jobs["record_catalog"]
+    assert condition(record["if"], values) == expected
+    if expected:
+        for step in record["steps"][1:]:
+            assert condition(step["if"], values) == bool(receipt)
+    assert not condition(record["if"], {**values, "needs.sync.outputs.produced": ""})
+    values.update({"needs.sync.outputs.has_diff": "true", "needs.validate_master.result": "success",
+                   "needs.record_catalog.result": "success" if expected else "skipped"})
+    assert condition(jobs["publish_master"]["if"], values) == expected

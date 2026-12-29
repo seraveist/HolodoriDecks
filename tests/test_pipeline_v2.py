@@ -528,9 +528,12 @@ def test_held_official_check_cannot_hide_invalid_candidate(monkeypatch):
 
 
 def test_official_clock_and_deadlines_are_independent_of_public_success():
-    assert pipeline.collection_key(mac_job(), False) == "unassigned"
+    for runner in ("macos-26", "macos-15-intel"):
+        assert pipeline.collection_key(mac_job(labels=[runner]), False) == "unassigned"
     assert pipeline.collection_key(mac_job(conclusion="failure"), False) == "failed"
-    assert pipeline.collection_key(mac_job(conclusion="success", runner_id=4), False) == "sync"
+    assert pipeline.collection_key(mac_job(conclusion="success"), False) == "failed"
+    done = mac_job(conclusion="success", runner_id=4, steps=[{"conclusion": "success"}])
+    assert pipeline.collection_key(done, False) == "sync"
     assert pipeline.collection_key(mac_job(conclusion="success", steps=[{"conclusion": "failure"}]), False) == "failed"
     ages = dict(sync=64800, preflight=86400, portraits=86400, unassigned=1)
     pipeline.check_freshness(ages, ages)

@@ -224,9 +224,13 @@ def defer_portraits(needs, lane, writing):
     return writing and lane == "portraits" and needs["sync"]["outputs"].get("has_diff") == "true"
 
 
+def macos(job):
+    return any(label.startswith("macos-") for label in job.get("labels", []))
+
+
 def unassigned(job):
     return (job.get("status") == "completed" and job.get("conclusion") in ("cancelled", "abandoned")
-            and "macos-26" in job.get("labels", []) and type(job.get("runner_id")) is int
+            and macos(job) and type(job.get("runner_id")) is int
             and job["runner_id"] == 0 and job.get("steps") == [])
 
 
@@ -275,7 +279,7 @@ def check_collectors(needs, lanes, get=api):
                 continue
             name = "official"
         else:
-            require(source["collector"] == "macos-26", "Unknown collector")
+            require(source["collector"].startswith("macos-"), "Unknown collector")
         job = needs[name]
         marker = "catalog" if name == "official" else "produced"
         if job["result"] == "success" and job["outputs"].get(marker):
@@ -373,7 +377,8 @@ def collection_key(job, held):
     art = name in ("plan_portraits", "portraits")
     if job.get("status") in ("queued", "in_progress", "waiting", "pending"):
         return "imaging" if art else "collecting"
-    if result in ("failure", "cancelled", "abandoned", "timed_out") or step_failed(job):
+    no_execution = result == "success" and (job.get("runner_id") == 0 or job.get("steps") == [])
+    if result in ("failure", "cancelled", "abandoned", "timed_out") or no_execution or step_failed(job):
         if name not in ("sync", "official") or "ubuntu-latest" in job.get("labels", []):
             return "portraits_failed" if art else "preflight_failed"
         return "unassigned" if unassigned(job) else "failed"
@@ -381,7 +386,7 @@ def collection_key(job, held):
         return None
     # A replay or unknown runner cannot advance the official clock.
     if name in ("sync", "official"):
-        return "sync" if "macos-26" in job.get("labels", []) else None
+        return "sync" if macos(job) else None
     return name
 
 
