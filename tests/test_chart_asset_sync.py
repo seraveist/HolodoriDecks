@@ -260,6 +260,36 @@ def test_diagnostic_detects_local_exact_regression(chart_sync, monkeypatch, caps
     assert published_bytes(state.root) == before
 
 
+def test_new_public_release_requires_same_run_coverage_and_proof(chart_sync, monkeypatch):
+    import runpy
+    from pathlib import Path
+    from holodori_decksim import master_publication, public_charts
+
+    state = chart_sync
+    audit = runpy.run_path(str(Path(__file__).parents[1] / "scripts/check-chart-integrity.py"))["audit_candidate"]
+    receipt = dict(commit=state.commit, method="completed-report", master_version=state.master_version)
+    proof = master_publication.publication_proof(receipt)
+    plan = dict(status="ready", upstream_commit=state.commit, master_version=state.master_version,
+                publication_proof=proof)
+    official = assets.sync_chart_assets(state.commit, root=state.root, diagnostic=True)
+    official["publicationProof"] = proof
+    retained = json.loads((state.generated / "chart-assets.json").read_bytes())
+    monkeypatch.setattr(master_publication, "resolve_publication", lambda **kw: receipt)
+    calls = []
+    monkeypatch.setattr(public_charts, "audit_public_charts", lambda *args: calls.append(args))
+    audit(plan, official, retained)
+    expected = dict(commit=state.commit, master_version=state.master_version, fileHashes=official["fileHashes"])
+    assert calls == [(expected, None, official)]
+    for changes in (dict(charts={}), dict(success=False), dict(source_commit="old"), dict(publicationProof="stale"),
+                    dict(charts={"m0001:EASY": {"diagnostic": "master-fallback"}})):
+        with pytest.raises(ValueError, match="Incomplete"):
+            audit(plan, dict(official, **changes), retained)
+    receipt["tag"] = "moved"
+    with pytest.raises(ValueError, match="preflight"):
+        audit(plan, official, retained)
+    assert len(calls) == 1
+
+
 def test_public_and_official_reports_require_exact_source_and_timeline_parity(chart_sync, monkeypatch):
     import runpy
     from pathlib import Path

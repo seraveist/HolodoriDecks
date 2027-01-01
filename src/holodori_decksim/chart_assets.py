@@ -99,8 +99,6 @@ def short_chart_sp_slots(text, music_id):
 
 def validate_timeline(meta: dict, chart: dict, values: dict, *, visual_guides_verified=False, source_slots=None) -> dict:
     notes = meta.get("notes", [])
-    if len(notes) != chart["fullComboNoteCount"]:
-        raise ValueError("parser note count differs from verified SUS/master")
     counts = Counter()
     previous = -1
     for kind, time in notes:
@@ -109,16 +107,13 @@ def validate_timeline(meta: dict, chart: dict, values: dict, *, visual_guides_ve
             raise ValueError("invalid scoring note or note order")
         counts[base] += 1
         previous = time
-    for kind, name in COUNTS.items():
-        if counts[kind] != int(values[f"{name}_NOTE_COUNT"]):
-            # Keep the first failing category, but include every category so a
-            # reclassification can be distinguished from lost/extra events.
-            # Diagnostics never change the parsed notes or verified counts.
-            detail = ", ".join(
-                f"{category}=parsed:{counts[category]}/sus:{int(values[f'{header}_NOTE_COUNT'])}"
-                for category, header in COUNTS.items()
-            )
-            raise ValueError(f"parser {kind} count differs from verified SUS; {detail}")
+    expected = {k: int(values[f"{name}_NOTE_COUNT"]) for k, name in COUNTS.items()}
+    total = chart["fullComboNoteCount"]
+    if len(notes) != total or counts != Counter(expected):
+        kind = "note" if len(notes) != total else next(k for k in expected if counts[k] != expected[k])
+        detail = ", ".join(f"{k}=parsed:{counts[k]}/sus:{v}" for k, v in expected.items())
+        raise ValueError(f"parser {kind} count differs from verified SUS/master; "
+                         f"parsed={len(notes)}, expected={total}; {detail}")
     damage = int(values.get("DAMAGE_NOTE_COUNT", 0))
     ghosts = int(values.get("GHOST_NOTE_COUNT", 0))
     key = f"{chart.get('musicId', '')}:{chart.get('difficulty', '')}"
@@ -217,16 +212,20 @@ def verified_source_timeline(raw, score, lengths, chart, values, load_sus, chart
             control = chart_metadata(stripped, stripped_lengths)
             visual = (not any(type(note).__name__ == "Guide" for note in stripped.notes)
                       and all(control.get(field) == meta.get(field) for field in ("notes", "skills", "fever")))
-    try:
-        checked = validate_timeline(meta, chart, values, visual_guides_verified=visual, source_slots=source_slots)
+
+    def validated(candidate):
+        checked = validate_timeline(candidate, chart, values, visual_guides_verified=visual, source_slots=source_slots)
         if recovered:
-            checked["parserAdapter"] = {"version": "double-grid-v1", "sourceSusSha256": chart["susSha256"],
+            checked["parserAdapter"] = {"version": "double-grid-v2", "sourceSusSha256": chart["susSha256"],
                                         "recoveredSingles": recovered}
-        return checked, repairs
+        return checked
+
+    try:
+        return validated(meta), repairs
     except ValueError as error:
         if str(error).startswith("unsupported damage/ghost") and ghosts and not int(values.get("DAMAGE_NOTE_COUNT", 0)):
             raise ValueError(f"{error}; source guide cells={count}") from error
-        if not str(error).startswith("parser long_end count differs") or repairs or recovered or not hasattr(score, "notes"):
+        if not str(error).startswith("parser long_end count differs") or repairs or not hasattr(score, "notes"):
             raise
         original_error = error
     # A single width-matched flick marker at the shared tick/lane belongs
@@ -241,7 +240,7 @@ def verified_source_timeline(raw, score, lengths, chart, values, load_sus, chart
     if ([invariant(note) for note in result["notes"]] != [invariant(note) for note in meta["notes"]]
             or result["skills"] != meta["skills"] or result["fever"] != meta["fever"]):
         raise ValueError("Shared flick repair changed timing, critical status or SP/Fever markers")
-    return validate_timeline(result, chart, values, visual_guides_verified=visual, source_slots=source_slots), changes
+    return validated(result), changes
 
 
 def timeline_digests(metadata):
@@ -262,6 +261,7 @@ def sync_chart_assets(commit: str, *, root: Path = ROOT, diagnostic: bool = Fals
     from holodori_asset_tools.crypto.resource import decrypt
     from holodori.scores import chart_metadata, load_sus
     from httpx import HTTPError
+    from .public_assets import CHART_INPUTS
 
     generated = root / "data/generated"
     target = generated / "chart-assets.json"
@@ -270,9 +270,10 @@ def sync_chart_assets(commit: str, *, root: Path = ROOT, diagnostic: bool = Fals
     observation_path = cache / "catalog-observation.json"
     observation = read_json(observation_path, {})
     master = AndroidMaster(commit, publication=publication) if publication else AndroidMaster(commit)
-    rows = json.loads(master.table("MusicDifficultyChart.json")[0])
-    details = json.loads(master.table("MusicDifficulty.json")[0])
-    master.validate_references(("MusicDifficultyChart.json", "MusicDifficulty.json"))
+    tables = {name: master.table(name) for name in CHART_INPUTS}
+    rows = json.loads(tables["MusicDifficultyChart.json"][0])
+    details = json.loads(tables["MusicDifficulty.json"][0])
+    master.validate_references(CHART_INPUTS)
     detail_index = {(x["music_id"], x["difficulty_type"]): x["data"] for x in details}
     # Always refresh the catalogue, including runs where the master is unchanged.
     current = fetch_catalog(catalog.fetch, HTTPError)
@@ -341,11 +342,13 @@ def sync_chart_assets(commit: str, *, root: Path = ROOT, diagnostic: bool = Fals
             pending_metadata[key] = {"version": 1, **chart, "sourceFile": entry.name,
                                      "parserCommit": PARSER_COMMIT, "converterCommit": CONVERTER_COMMIT, **metadata}
             if repairs:
-                pending_metadata[key]["parserAdapter"] = {
-                    "version": ADAPTER_VERSION, "sourceSusSha256": chart["susSha256"],
-                    "reclassifiedEnds": sum(item["reclassifiedEnds"] for item in repairs),
-                }
+                adapter = pending_metadata[key].setdefault("parserAdapter", {
+                    "version": ADAPTER_VERSION, "sourceSusSha256": chart["susSha256"]})
+                adapter["reclassifiedEnds"] = sum(item["reclassifiedEnds"] for item in repairs)
             if diagnostic:
+                if key not in old.get("charts", {}):
+                    print(f"[chart-assets] {key}: verified {len(metadata['notes'])} notes, "
+                          f"{len(metadata['skills'])} slots, {pending_metadata[key].get('parserAdapter', {})}")
                 chart["diagnostic"] = "source-timeline-verified"
                 chart["timelineDigests"] = timeline_digests(metadata)
         return key, chart
@@ -364,11 +367,15 @@ def sync_chart_assets(commit: str, *, root: Path = ROOT, diagnostic: bool = Fals
         charts = dict(sorted(pool.map(inspect, rows)))
     unavailable = [key for key, row in charts.items() if "timelineUnavailable" in row]
     if unavailable:
+        for key in unavailable[:20]:
+            print(f"[chart-assets] {key}: {charts[key]['timelineUnavailable']}", file=sys.stderr)
         print(f"::warning title=Chart timeline unavailable::{len(unavailable)} timeline(s) failed validation. "
               f"Check chart-assets or the diagnostic report for {', '.join(unavailable[:20])}", file=sys.stderr)
     if diagnostic:
         linked = {c["chartAssetId"] + ".sus" for c in charts.values() if "chartAssetId" in c}
         return {"source_commit": commit, "catalogRevision": current.revisionId,
+                "master_version": master.version, "assetToolCommit": TOOL_COMMIT,
+                "fileHashes": {name: digest for name, (_, digest) in tables.items()},
                 "catalogueSusCount": len(entries), "unboundSus": sorted(entries.keys() - linked),
                 "counts": dict(Counter(row["diagnostic"] for row in charts.values())),
                 "integrityFailures": sorted(failures, key=lambda row: row["chart"]),

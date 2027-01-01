@@ -51,10 +51,31 @@ def verify_public(path):
         print(f"catalog={official['catalogRevision']}", file=out)
 
 
+def audit_candidate(plan, official, retained):
+    """Require this run's verified official binding before testing the new public release."""
+    from holodori_decksim.master_publication import publication_proof, resolve_publication
+    from holodori_decksim.public_charts import audit_public_charts
+
+    commit = plan["upstream_commit"]
+    if (plan["status"] != "ready" or official.get("success") is not True
+            or official["source_commit"] != commit or official["master_version"] != plan["master_version"]
+            or official["publicationProof"] != plan["publication_proof"]
+            or not retained["charts"].keys() <= official["charts"].keys()
+            or any(row["diagnostic"] != "source-timeline-verified" for row in official["charts"].values())):
+        raise ValueError("Incomplete official chart coverage or different master")
+    receipt = resolve_publication(commit=commit)
+    if publication_proof(receipt) != plan["publication_proof"] or receipt["commit"] != commit:
+        raise ValueError("Master publication changed after preflight")
+    publication = receipt if receipt.get("method") == MIRROR_METHOD else None
+    upstream = dict(commit=commit, master_version=plan["master_version"], fileHashes=official["fileHashes"])
+    return audit_public_charts(upstream, publication, official)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--public", action="store_true")
+    mode.add_argument("--latest", action="store_true")
     mode.add_argument("--verify-public", type=Path)
     mode.add_argument("--compare", type=Path)
     parser.add_argument("--output", type=Path, default=ROOT / ".local/chart-integrity/report.json")
@@ -69,12 +90,22 @@ def main():
             folder = args.compare / f"chart-integrity-{os.environ['GITHUB_RUN_ID']}-{runner}"
             return json.loads((folder / "report.json").read_bytes())
 
-        result = compare(read("ubuntu-latest"), read("macos-26"), commit)
+        public, official = read("ubuntu-latest"), read("macos-26")
+        if "plan" in public:
+            plan = public["plan"]
+            retained = json.loads((ROOT / "data/generated/chart-assets.json").read_bytes())
+            public = audit_candidate(plan, official, retained)
+            commit = plan["upstream_commit"]
+        result = compare(public, official, commit)
         print(json.dumps(result))
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
             print("### Public and official SUS parity\n\n~~~json\n" + json.dumps(result, indent=2) + "\n~~~", file=out)
         return 0
     receipt = upstream.get("publication", {})
+    if args.latest:
+        from holodori_decksim.master_publication import resolve_publication, publication_proof
+        receipt = resolve_publication()
+        commit = receipt["commit"]
     publication = receipt if receipt.get("method") == MIRROR_METHOD else None
     try:
         if args.public:
@@ -82,6 +113,8 @@ def main():
             report = audit_public_charts(upstream, publication)
         else:
             report = sync_chart_assets(commit, diagnostic=True, publication=publication)
+            if args.latest:
+                report["publicationProof"] = publication_proof(receipt)
     except Exception as error:
         report = {"success": False, "source_commit": commit, "error": f"{type(error).__name__}: {error}"}
     args.output.parent.mkdir(parents=True, exist_ok=True)
