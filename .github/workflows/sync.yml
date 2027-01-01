@@ -556,6 +556,14 @@ jobs:
                       raise SystemExit(f"portrait exceeds normalized bounds: {path} {image.size}")
                   if row.get('asset_class') == 'card-illustration' and image.width <= image.height:
                       raise SystemExit(f"synced illustration is not landscape: {path} {image.size}")
+          # Keep the source and tool revision above the long list of portrait records.
+          for group in ("cards", "characters"):
+              path = Path(f"assets/{group[:-1]}-portrait-sync.json")
+              data = json.loads(path.read_bytes())
+              if next(reversed(data)) != group:
+                  records = data.pop(group)
+                  data[group] = records
+                  path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
           print(f"validated {len(report['imported'])} imported/repaired WebP portraits")
           PY
       - name: Validate completed portrait set
@@ -654,9 +662,10 @@ jobs:
       contents: write
       pull-requests: write
       actions: read
-      checks: read
+      statuses: write
     env:
       LANE: master
+      VALIDATED_SHA: ${{ needs.validate_master.outputs.validated_sha }}
       EXPECTED_HEAD: ${{ needs.sync.outputs.head_sha }}
       PRODUCED: ${{ needs.sync.outputs.produced }}
       SAFE: ${{ needs.sync.outputs.safe }}
@@ -672,11 +681,10 @@ jobs:
           artifact: ${{ env.BUNDLE }}
           sha: ${{ env.EXPECTED_HEAD }}
       - id: write
-        name: Open PR and merge only after independent PR validation
+        name: Publish validated commit and conditionally merge its PR
         run: python scripts/sync-state.py publish
         env:
           GH_TOKEN: ${{ github.token }}
-          SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}
           AUTO: ${{ needs.route.outputs.auto }}
     outputs: &publish_outputs
       number: ${{ steps.write.outputs.number }}
@@ -706,12 +714,39 @@ jobs:
     permissions: *publish_permissions
     env:
       LANE: portraits
+      VALIDATED_SHA: ${{ needs.validate_portraits.outputs.validated_sha }}
       EXPECTED_HEAD: ${{ needs.portraits.outputs.head_sha }}
       PRODUCED: ${{ needs.portraits.outputs.produced }}
       SAFE: ${{ needs.portraits.outputs.safe }}
       BUNDLE: ${{ needs.portraits.outputs.bundle_id }}
     steps: *publish_steps
     outputs: *publish_outputs
+  dispatch:
+    needs: [publish_master, publish_portraits]
+    if: >-
+      !cancelled() &&
+      ((needs.publish_master.result == 'success' && startsWith(needs.publish_master.outputs.decision, 'merged-')) ||
+       (needs.publish_portraits.result == 'success' && startsWith(needs.publish_portraits.outputs.decision, 'merged-')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      # A merge by GITHUB_TOKEN does not trigger push workflows.
+      - name: Publish the confirmed squash and replan portraits after master changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MASTER: ${{ needs.publish_master.outputs.decision }}
+          PORTRAITS: ${{ needs.publish_portraits.outputs.decision }}
+        run: |
+          decision="${MASTER:-$PORTRAITS}"
+          [[ "$decision" =~ ^merged-[0-9a-f]{40}$ ]]
+          workflows="repos/$GITHUB_REPOSITORY/actions/workflows"
+          gh api --method POST "$workflows/publish.yml/dispatches" -f ref=main -f "inputs[target]=${decision#merged-}"
+          if [[ -n "$MASTER" ]]; then
+            gh api --method POST "$workflows/sync.yml/dispatches" -f ref=main \
+              -f 'inputs[scope]=portraits' -f 'inputs[dry_run]=false' -f 'inputs[auto_merge]=true'
+          fi
   record_catalog:
     runs-on: ubuntu-latest
     timeout-minutes: 5

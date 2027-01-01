@@ -10,6 +10,9 @@ on:
         type: boolean
         default: false
   workflow_call:
+    outputs:
+      validated_sha:
+        value: ${{ jobs.validate.outputs.validated_sha }}
     inputs:
       lane:
         type: string
@@ -197,6 +200,8 @@ jobs:
       - name: Reproduce portable scoring handoff
         run: node scripts/run-scoring-validation.mjs --historical-only
   validate:
+    outputs:
+      validated_sha: ${{ steps.proof.outputs.sha }}
     name: ${{ github.event_name == 'pull_request' && 'validate' || format('verify-{0}', inputs.lane || 'manual') }}
     needs:
       - changes
@@ -216,3 +221,6 @@ jobs:
           CI_NEEDS: ${{ toJSON(needs) }}
           CI_PLAN: ${{ needs.changes.outputs.plan }}
         run: python scripts/check-ci-results.py
+      - id: proof
+        if: inputs.candidate_artifact != ''
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
