@@ -211,7 +211,7 @@ Master/Estimated fallback에서는 기존 집계형 진단 모델을 사용합�
 
 삭제된 `chartHash`·`normalNoteCount`는 고정 버전 `HolodoriDB/holodori-asset-tools`로 현재 게임 에셋을 검증해 복원합니다. 마스터가 같아도 차트 원본의 변경을 확인합니다.
 
-[Actions 운영 절차](ACTIONS.md)에 따라 `sync.yml`은 매시 19분에 마지막 성공 시각을 확인합니다. 마스터 게시 검사는 2시간, 공식 카탈로그 수집은 12시간이 지나면 다음 예약 실행에서 처리합니다. 운영 검사는 매 회차 실행합니다. 초기 모드는 읽기 전용입니다.
+[Actions 운영 절차](ACTIONS.md)에 따라 `sync.yml`은 매시 19분에 마지막 성공 시각을 확인합니다. 마스터 게시 검사는 2시간, 공식 카탈로그 수집은 12시간이 지나면 다음 예약 실행에서 처리합니다. 운영 검사는 매 회차 실행합니다. 별도 토큰이 없으면 검증한 후보의 PR까지 생성합니다.
 
 ```text
 Ubuntu에서 manifest/report 버전 일치 검증 및 커밋 고정
@@ -223,8 +223,8 @@ Ubuntu에서 manifest/report 버전 일치 검증 및 커밋 고정
 → pinned Runtime Exact index를 새 Master에 맞춰 재생성
 → 구조/회귀/Runtime coherence 검증
 → 생성 커밋 전체 검증
-→ 활성화한 GitHub App이 후보별 PR 생성
-→ 필수 검사·현재 main·서버 보호 확인 후 병합
+→ 변경이 있는 후보별로 PR 생성
+→ 필수 검사 및 현재 main 확인 후 병합 (무인 병합은 SYNC_TOKEN 사용)
 → 초상화와 독립적으로 Pages 배포
 ```
 

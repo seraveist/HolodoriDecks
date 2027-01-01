@@ -21,9 +21,8 @@ def outcome(needs, lane, writing):
     job = needs["sync" if master else "portraits"]
     source, data = plan["outputs"], job["outputs"]
     opened = needs["publish_" + lane]
-    merged = needs["merge_" + lane]
     row = dict(source=source, candidate=data, pr=opened["outputs"].get("number"),
-               merge=merged["outputs"].get("decision"))
+               merge=opened["outputs"].get("decision"))
     if plan["result"] != "success":
         state = "planning-failed"
     elif source.get("publication_status") in ("deferred", "unchanged"):
@@ -47,10 +46,10 @@ def outcome(needs, lane, writing):
     elif not master and needs["sync"]["outputs"].get("has_diff") == "true":
         state = "replan"
     elif opened["result"] != "success":
-        state = "publication-failed"
+        state = "merge-unconfirmed" if row["pr"] else "publication-failed"
     elif opened["outputs"].get("decision") == "review":
         state = "review"
-    elif merged["result"] == "success" and re.fullmatch("merged-[a-f0-9]{40}", row["merge"] or ""):
+    elif re.fullmatch("merged-[a-f0-9]{40}", row["merge"] or ""):
         state = "merged"
     else:
         state = "merge-unconfirmed"

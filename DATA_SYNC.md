@@ -28,7 +28,7 @@ After every chart has passed the existing resource and SUS checks, the sync comp
 
 Master/source commits, master version, schema/tool versions, chart membership, asset IDs, MD5, decrypted SHA-256, note counts and timeline availability remain change triggers. Changed SUS bytes, including note timing, SP or Fever changes with the same combo count, still update hashes and rebuild supported timelines. New/removed or unknown payload fields are not ignored. Independent master/locale/input-hash changes, missing generated files and explicit `--force` retain their existing rebuild behavior.
 
-Every successful live check logs the latest verified revision, previous verified revision, committed revision and decision (`metadata-only`, `unchanged` or `content-changed`). It also writes `.local/chart-assets/catalog-observation.json`; publishing Actions runs cache only this small observation and include it in the job summary. Revision rollback is rejected against the greater of the committed revision and the restored verified high-water mark, even after a revision-only run. Cache eviction/miss falls back to the committed revision; the cache never supplies catalogue contents, skips verification or changes content equality. Dry runs do not save this cache. Failed asset verification does not advance the observation.
+Live checks compare the official revision with the committed revision and the latest observation from `automation-state/catalog.json`. The collector reads this floor into `.local/chart-assets/catalog-observation.json`. Only successful official observations can advance the file, using the previous blob SHA. Dry runs and public replays never advance it. A missing or unreadable observation stops the run.
 
 For example, an unchanged chart set at r103 followed by r105 and r108 now reports `changed=false` twice while retaining the published r103 snapshot and recording r108 as the latest observation. A real chart or master change publishes the current verified revision with the changed content through all existing structural, anomaly, full-validation and exact-PR-head gates. Only publish.yml can submit a deployment. Use its current-main recovery input after resolving an interrupted deployment.
 
@@ -83,16 +83,16 @@ validate-generated-data.py
         ↓
 Validate Static App (workflow_call on the exact generated commit)
         ↓
-immutable automation/v2-master-<candidate SHA> branch (writer enabled)
+immutable automation/v2-master-<candidate SHA> branch
         ↓
 automated review PR (when repository permission allows)
         ↓
-manual review or eligible automatic merge in auto mode
+independent PR validation and manual review or eligible automatic merge
         ↓
 GitHub Pages deployment
 ```
 
-The two collection lanes in `sync.yml` transfer immutable bundles by artifact ID to read-only validation. See [V2 activation and recovery](ACTIONS.md).
+The two collection lanes in `sync.yml` transfer immutable bundles by artifact ID to read-only validation. See [operation and recovery](ACTIONS.md).
 
 Only a push to main or an explicitly targeted recovery enters publication. Polling never dispatches a deployment.
 
@@ -104,11 +104,11 @@ Manual inputs:
 
 - `force`: rebuild the currently resolved snapshot even if source references are unchanged.
 - `dry_run`: normalize the selected ref and, when there is a generated diff, run the full reusable validation (including source and public browser checks). The exact candidate is transferred as a short-lived Git bundle artifact, not pushed to a branch. No PR, merge, or deployment is performed.
-- `auto_merge` defaults to false for manual runs. Require `auto` mode, an eligible candidate and a verified PR before attempting a merge.
+- `auto_merge` defaults to false for manual runs. Require `SYNC_TOKEN`, automatic mode, an eligible candidate and a verified PR before attempting a merge.
 
 Dry runs check out the selected workflow ref so a fix branch can be tested before merge. Publishing runs always generate updates from current `main`.
 
-The App writer uses immutable branches per lane and candidate. A moving main invalidates the candidate. The next scheduled or manual collection replans from the new main.
+The default token opens review PRs when permitted. A repository-scoped `SYNC_TOKEN` enables automatic PR checks and merges. Each candidate gets an immutable branch. A moving main invalidates the candidate. The next scheduled or manual collection replans from the new main.
 
 ## Core normalization
 

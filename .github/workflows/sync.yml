@@ -47,12 +47,11 @@ on:
         type: boolean
       scope:
         type: choice
-        description: Collection scope or read-only writer check on main
+        description: Collection scope
         options:
           - both
           - master
           - portraits
-          - writer-check
         default: both
 permissions:
   contents: read
@@ -71,7 +70,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - &checkout_shallow
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
           fetch-depth: 1
@@ -83,7 +83,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SCOPE: ${{ inputs.scope }}
-          MODE: ${{ vars.ACTIONS_V2_MODE }}
+          MODE: ${{ vars.ACTIONS_V2_MODE || 'auto' }}
           DRY: ${{ inputs.dry_run }}
           AUTO_REQUESTED: ${{ inputs.auto_merge }}
     if: github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && inputs.dry_run)
@@ -110,11 +110,13 @@ jobs:
       master_version: ${{ steps.plan.outputs.master_version }}
       publication_status: ${{ steps.plan.outputs.status }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - &checkout_sha
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+      - &python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
           python-version: '3.12'
       - run: python -m pip install --disable-pip-version-check httpx
@@ -159,13 +161,8 @@ jobs:
       cards_missing: ${{ steps.plan.outputs.cards_missing }}
       members_missing: ${{ steps.plan.outputs.members_missing }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
-        with:
-          python-version: '3.12'
+      - *checkout_sha
+      - *python
       - run: python -m pip install --disable-pip-version-check -e . Pillow httpx
       - name: Collect public portraits before selecting the official fallback
         id: plan
@@ -197,7 +194,8 @@ jobs:
       produced: ${{ steps.commit_receipt.outputs.attempt }}
       catalog: ${{ steps.catalog.outputs.revision }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - &checkout_history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
@@ -222,25 +220,11 @@ jobs:
           for data in boards memory-bonuses manifest cards characters music chart-index exact-runtime-index; do
             cp "data/generated/$data.json" "/tmp/$data-before.json"
           done
-      - name: Restore verified catalogue high-water mark
-        if: needs.route.outputs.writing == 'true' && needs.preflight.outputs.replay_revision == ''
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
-        with:
-          path: .local/chart-assets/catalog-observation.json
-          key: chart-catalog-observation-v1-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: chart-catalog-observation-v1-${{ runner.os }}-
-      - name: Load prior verified observations without saving from read-only runs
-        if: needs.route.outputs.writing == 'false' && needs.preflight.outputs.replay_revision == ''
-        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
-        with:
-          path: .local/chart-assets/catalog-observation.json
-          key: chart-catalog-observation-v1-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: chart-catalog-observation-v1-${{ runner.os }}-
       - name: Read durable catalogue floor
         run: python scripts/sync-state.py restore
         env:
           GH_TOKEN: ${{ github.token }}
-        if: needs.route.outputs.writing == 'true'
+        if: github.repository == 'seraveist/HolodoriDecks'
       - name: Resolve and normalize upstream snapshot
         id: sync
         env:
@@ -346,7 +330,8 @@ jobs:
           export GIT_COMMITTER_DATE="$GIT_AUTHOR_DATE"
           git commit -m "Sync Holodori master data to $MASTER_VERSION"
           echo "head_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-      - name: Bundle candidate without pushing
+      - &bundle_candidate
+        name: Bundle candidate without pushing
         if: steps.diff.outputs.has_diff == 'true'
         run: git bundle create "$RUNNER_TEMP/master-candidate.bundle" HEAD '^HEAD^'
       - name: Upload candidate
@@ -398,7 +383,8 @@ jobs:
           if type(row['catalogRevision']) is not int: raise ValueError('Invalid catalogue high-water mark')
           print('revision=' + str(row['catalogRevision']))
           PY
-      - id: commit_receipt
+      - &collector_receipt
+        id: commit_receipt
         run: echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
   official:
     needs: [route, preflight, sync]
@@ -409,7 +395,8 @@ jobs:
     outputs:
       catalog: ${{ steps.verify.outputs.catalog }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - *chart_python
@@ -432,9 +419,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
+      - *checkout
       - name: Compare public illustration manifest without replacing files
         run: python scripts/pipeline.py observe-art | tee -a "$GITHUB_STEP_SUMMARY"
         env:
@@ -460,11 +445,7 @@ jobs:
       bundle_id: ${{ steps.bundle.outputs.artifact-id }}
       produced: ${{ steps.commit_receipt.outputs.attempt }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 0
-          persist-credentials: false
+      - *checkout_history
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
           python-version: '3.12'
@@ -627,9 +608,7 @@ jobs:
           export GIT_COMMITTER_DATE="$GIT_AUTHOR_DATE"
           git commit -m "Sync Holodori card and member portraits"
           echo "head_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-      - name: Bundle candidate without pushing
-        if: steps.diff.outputs.has_diff == 'true'
-        run: git bundle create "$RUNNER_TEMP/master-candidate.bundle" HEAD '^HEAD^'
+      - *bundle_candidate
       - name: Upload candidate
         if: steps.diff.outputs.has_diff == 'true'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
@@ -650,8 +629,7 @@ jobs:
             /tmp/card-asset-automerge-gate.json
           if-no-files-found: warn
           retention-days: 7
-      - id: commit_receipt
-        run: echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - *collector_receipt
   validate_master:
     needs: sync
     if: needs.sync.outputs.has_diff == 'true' && needs.sync.outputs.produced != ''
@@ -665,8 +643,18 @@ jobs:
       candidate_artifact: ${{ needs.sync.outputs.bundle_id }}
       full_validation: ${{ inputs.dry_run == true }}
   publish_master:
+    needs: [route, sync, validate_master, record_catalog]
+    if: >-
+      !cancelled() && needs.route.outputs.writing == 'true' && needs.sync.outputs.has_diff == 'true' &&
+      needs.validate_master.result == 'success' && needs.record_catalog.result == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
+    concurrency: sync-publication
+    permissions: &publish_permissions
+      contents: write
+      pull-requests: write
+      actions: read
+      checks: read
     env:
       LANE: master
       EXPECTED_HEAD: ${{ needs.sync.outputs.head_sha }}
@@ -674,107 +662,25 @@ jobs:
       SAFE: ${{ needs.sync.outputs.safe }}
       BUNDLE: ${{ needs.sync.outputs.bundle_id }}
     steps: &publish_steps
-      - &checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
           fetch-depth: 0
-      - &original
-        name: Reject partial reruns and changed bases
-        run: |
-          test "$PRODUCED" = "$GITHUB_RUN_ATTEMPT"
-          python scripts/pipeline.py current
-        env:
-          GH_TOKEN: ${{ github.token }}
-      - &restore
-        uses: ./.github/actions/restore-sync-candidate
+      - uses: ./.github/actions/restore-sync-candidate
         with:
           lane: ${{ env.LANE }}
           artifact: ${{ env.BUNDLE }}
           sha: ${{ env.EXPECTED_HEAD }}
-      - name: Create repository-scoped PR writer
-        id: app
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e
-        with:
-          client-id: ${{ vars.ACTIONS_V2_CLIENT_ID }}
-          private-key: ${{ secrets.ACTIONS_V2_PRIVATE_KEY }}
-          permission-administration: read
-          permission-contents: write
-          permission-pull-requests: write
       - id: write
+        name: Open PR and merge only after independent PR validation
         run: python scripts/sync-state.py publish
-        env: &writer
-          GH_TOKEN: ${{ steps.app.outputs.token }}
-          APP_SLUG: ${{ steps.app.outputs.app-slug }}
-          MODE: ${{ vars.ACTIONS_V2_MODE }}
-          AUTO: ${{ needs.route.outputs.auto }}
-    needs:
-      - route
-      - sync
-      - validate_master
-      - record_catalog
-    if: >-
-      !cancelled() && needs.route.outputs.writing == 'true' && needs.sync.outputs.has_diff == 'true' &&
-      needs.validate_master.result == 'success' && needs.record_catalog.result == 'success'
-    outputs:
-      decision: ${{ steps.write.outputs.decision }}
-      number: ${{ steps.write.outputs.number }}
-    environment: sync-writer
-  merge_master:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      LANE: master
-      EXPECTED_HEAD: ${{ needs.sync.outputs.head_sha }}
-      PRODUCED: ${{ needs.sync.outputs.produced }}
-      SAFE: ${{ needs.sync.outputs.safe }}
-      BUNDLE: ${{ needs.sync.outputs.bundle_id }}
-      PR_NUMBER: ${{ needs.publish_master.outputs.number }}
-    steps: &merge_steps
-      - *checkout
-      - *original
-      - *restore
-      - &merge_app
-        name: Create repository-scoped merge writer
-        id: app
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e
-        with:
-          client-id: ${{ vars.ACTIONS_V2_CLIENT_ID }}
-          private-key: ${{ secrets.ACTIONS_V2_PRIVATE_KEY }}
-          permission-administration: read
-          permission-contents: write
-          permission-pull-requests: write
-          permission-actions: read
-          permission-checks: read
-      - id: write
-        run: python scripts/sync-state.py merge
-        env: *writer
-    needs:
-      - route
-      - sync
-      - publish_master
-    if: >-
-      !cancelled() && needs.route.outputs.auto == 'true' && needs.publish_master.result == 'success' &&
-      needs.publish_master.outputs.decision == 'ready-to-merge'
-    outputs:
-      decision: ${{ steps.write.outputs.decision }}
-    environment: sync-writer
-  writer_check:
-    needs: route
-    if: >-
-      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
-      inputs.scope == 'writer-check' && inputs.dry_run && !inputs.auto_merge
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    environment: sync-writer
-    steps:
-      - *checkout
-      - *merge_app
-      - name: Verify App and branch rules without creating a candidate, PR or merge
-        run: python scripts/sync-state.py check
         env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
-          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+          GH_TOKEN: ${{ github.token }}
+          SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}
+          AUTO: ${{ needs.route.outputs.auto }}
+    outputs: &publish_outputs
+      number: ${{ steps.write.outputs.number }}
+      decision: ${{ steps.write.outputs.decision }}
   validate_portraits:
     needs: portraits
     if: needs.portraits.outputs.has_diff == 'true' && needs.portraits.outputs.produced != ''
@@ -788,8 +694,16 @@ jobs:
       candidate_artifact: ${{ needs.portraits.outputs.bundle_id }}
       full_validation: ${{ inputs.dry_run == true }}
   publish_portraits:
+    needs: [route, portraits, validate_portraits, sync]
+    if: >-
+      !cancelled() && needs.route.outputs.writing == 'true' &&
+      needs.validate_portraits.result == 'success' && needs.portraits.outputs.has_diff == 'true' &&
+      needs.portraits.outputs.card_errors == '0' && needs.portraits.outputs.member_errors == '0' &&
+      needs.sync.outputs.has_diff != 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
+    concurrency: sync-publication
+    permissions: *publish_permissions
     env:
       LANE: portraits
       EXPECTED_HEAD: ${{ needs.portraits.outputs.head_sha }}
@@ -797,66 +711,21 @@ jobs:
       SAFE: ${{ needs.portraits.outputs.safe }}
       BUNDLE: ${{ needs.portraits.outputs.bundle_id }}
     steps: *publish_steps
-    needs:
-      - route
-      - portraits
-      - validate_portraits
-      - sync
-    if: >-
-      !cancelled() && needs.route.outputs.writing == 'true' &&
-      needs.validate_portraits.result == 'success' && needs.portraits.outputs.has_diff == 'true' &&
-      needs.portraits.outputs.card_errors == '0' && needs.portraits.outputs.member_errors == '0' &&
-      needs.sync.outputs.has_diff != 'true'
-    outputs:
-      decision: ${{ steps.write.outputs.decision }}
-      number: ${{ steps.write.outputs.number }}
-    environment: sync-writer
-  merge_portraits:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      LANE: portraits
-      EXPECTED_HEAD: ${{ needs.portraits.outputs.head_sha }}
-      PRODUCED: ${{ needs.portraits.outputs.produced }}
-      SAFE: ${{ needs.portraits.outputs.safe }}
-      BUNDLE: ${{ needs.portraits.outputs.bundle_id }}
-      PR_NUMBER: ${{ needs.publish_portraits.outputs.number }}
-    steps: *merge_steps
-    needs:
-      - route
-      - portraits
-      - publish_portraits
-    if: >-
-      !cancelled() && needs.route.outputs.auto == 'true' && needs.publish_portraits.result == 'success' &&
-      needs.publish_portraits.outputs.decision == 'ready-to-merge'
-    outputs:
-      decision: ${{ steps.write.outputs.decision }}
-    environment: sync-writer
+    outputs: *publish_outputs
   record_catalog:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-          fetch-depth: 1
-      - name: Create repository-scoped writer
-        if: needs.preflight.outputs.replay_revision == '' || needs.official.outputs.catalog != ''
-        id: app
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e
-        with:
-          client-id: ${{ vars.ACTIONS_V2_CLIENT_ID }}
-          private-key: ${{ secrets.ACTIONS_V2_PRIVATE_KEY }}
-          permission-administration: read
-          permission-contents: write
-      - name: Advance catalogue floor
+      - *checkout
+      - name: Advance catalogue floor from official observations only
         if: needs.preflight.outputs.replay_revision == '' || needs.official.outputs.catalog != ''
         run: python scripts/sync-state.py record
         env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
-          APP_SLUG: ${{ steps.app.outputs.app-slug }}
-          MODE: ${{ vars.ACTIONS_V2_MODE }}
+          GH_TOKEN: ${{ github.token }}
           REVISION: ${{ needs.sync.outputs.catalog || needs.official.outputs.catalog }}
+          PRODUCED: ${{ needs.sync.outputs.produced }}
     needs: [route, sync, preflight, official]
     if: >-
       !cancelled() && needs.route.outputs.writing == 'true' && needs.sync.result == 'success' &&
@@ -864,15 +733,11 @@ jobs:
       ((needs.preflight.outputs.replay_revision == '' && needs.sync.outputs.catalog != '') ||
        (needs.preflight.outputs.replay_revision != '' && (needs.route.outputs.replay == 'true' ||
         (needs.official.result == 'success' && needs.official.outputs.catalog != ''))))
-    environment: sync-writer
   summary:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-          fetch-depth: 1
+      - *checkout_shallow
       - id: report
         name: Check required steps and report partial results
         run: python scripts/pipeline.py summary | tee -a "$GITHUB_STEP_SUMMARY"
@@ -906,10 +771,8 @@ jobs:
       - portraits
       - validate_master
       - publish_master
-      - merge_master
       - validate_portraits
       - publish_portraits
-      - merge_portraits
       - record_catalog
     if: always() && !cancelled() && (needs.route.outputs.master != 'false' || needs.route.outputs.portraits != 'false')
   health:

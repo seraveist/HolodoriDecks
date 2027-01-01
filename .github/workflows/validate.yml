@@ -63,7 +63,8 @@ jobs:
         env:
           EXPECTED_HEAD: ${{ inputs.checkout_ref }}
         run: test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+      - &python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
           python-version: '3.12'
       - name: Select checks for committed changes
@@ -79,17 +80,20 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - &checkout_candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ inputs.candidate_artifact && github.sha || inputs.checkout_ref || github.sha }}
           persist-credentials: false
       - *restore_candidate
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+      - &python_pip
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
           python-version: '3.12'
           cache: pip
           cache-dependency-path: pyproject.toml
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      - &node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
         with:
           node-version: 24
       - name: Check documentation, versions and CI policy
@@ -103,19 +107,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ inputs.candidate_artifact && github.sha || inputs.checkout_ref || github.sha }}
-          persist-credentials: false
+      - *checkout_candidate
       - *restore_candidate
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
-        with:
-          python-version: '3.12'
-          cache: pip
-          cache-dependency-path: pyproject.toml
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
-        with:
-          node-version: 24
+      - *python_pip
+      - *node
       - name: Check reusable recommendation validation
         id: recommendation_validation
         continue-on-error: true
@@ -148,19 +143,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ inputs.candidate_artifact && github.sha || inputs.checkout_ref || github.sha }}
-          persist-credentials: false
+      - *checkout_candidate
       - *restore_candidate
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
-        with:
-          python-version: '3.12'
-          cache: pip
-          cache-dependency-path: pyproject.toml
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
-        with:
-          node-version: 24
+      - *python_pip
+      - *node
       - name: Install public build and browser validation tooling
         run: |
           python -m pip install --disable-pip-version-check --retries 5 --timeout 30 -e '.[public-build,music-search]'
@@ -205,14 +191,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ inputs.candidate_artifact && github.sha || inputs.checkout_ref || github.sha }}
-          persist-credentials: false
+      - *checkout_candidate
       - *restore_candidate
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
-        with:
-          node-version: 24
+      - *node
       - name: Reproduce portable scoring handoff
         run: node scripts/run-scoring-validation.mjs --historical-only
   validate:
@@ -227,14 +208,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ inputs.candidate_artifact && github.sha || inputs.checkout_ref || github.sha }}
-          persist-credentials: false
+      - *checkout_candidate
       - *restore_candidate
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
-        with:
-          python-version: '3.12'
+      - *python
       - name: Require all selected checks
         env:
           CI_NEEDS: ${{ toJSON(needs) }}
