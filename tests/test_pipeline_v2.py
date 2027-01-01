@@ -62,6 +62,10 @@ def test_two_no_push_candidates(lane, collector):
     job = sync[collector]
     assert job["steps"][0]["with"]["persist-credentials"] is False
     assert "git push" not in str(job) and "secrets." not in str(job)
+    commit = next(s for s in job["steps"] if s.get("id") in ("sync_commit", "asset_commit"))
+    note = commit["env"]["PR_NOTE"]
+    assert "needs.route.outputs.auto == 'true' && steps.gate.outputs.safe == 'true'" in note
+    assert "&& '[skip actions]' || ''" in note and '-m "$PR_NOTE"' in commit["run"]
     bundle = next(s for s in job["steps"] if s.get("id") == "bundle")
     assert lane in bundle["with"]["name"] and "github.run_attempt" in bundle["with"]["name"]
     verify = sync["validate_" + lane]
@@ -462,6 +466,7 @@ def test_writer_lifecycle(monkeypatch, tmp_path, lane, fault):
             statuses.append(fields)
             if fault == "failed_status": fields["state"] = "error"
             return dict(fields, id=5, creator=dict(login="other" if fault=="issuer" else owner))
+        assert fields.pop("commit_message") == f"Validated {head} against {base} in https://github.com/{repo}/actions/runs/50"
         assert method=="PUT" and path=="pulls/10/merge" and fields==dict(merge_method="squash",sha=head)
         merges.append(path)
         pr.update(merged=fault!="unmerged", merge_commit_sha=squash)

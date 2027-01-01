@@ -322,13 +322,15 @@ jobs:
         if: steps.diff.outputs.has_diff == 'true'
         env:
           MASTER_VERSION: ${{ steps.sync.outputs.master_version }}
+          # Only suppress the redundant PR event. The exact commit still goes through validate.yml.
+          PR_NOTE: &pr_note ${{ needs.route.outputs.auto == 'true' && steps.gate.outputs.safe == 'true' && '[skip actions]' || '' }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/generated data/upstream.json data/sync_state.json
           export GIT_AUTHOR_DATE="$(git show -s --format=%cI HEAD)"
           export GIT_COMMITTER_DATE="$GIT_AUTHOR_DATE"
-          git commit -m "Sync Holodori master data to $MASTER_VERSION"
+          git commit -m "Sync Holodori master data to $MASTER_VERSION" -m "$PR_NOTE"
           echo "head_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - &bundle_candidate
         name: Bundle candidate without pushing
@@ -560,10 +562,9 @@ jobs:
           for group in ("cards", "characters"):
               path = Path(f"assets/{group[:-1]}-portrait-sync.json")
               data = json.loads(path.read_bytes())
-              if next(reversed(data)) != group:
-                  records = data.pop(group)
-                  data[group] = records
-                  path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+              version, records = data.pop("version"), data.pop(group)
+              ordered = {"version": version, **data, group: records}
+              path.write_text(json.dumps(ordered, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
           print(f"validated {len(report['imported'])} imported/repaired WebP portraits")
           PY
       - name: Validate completed portrait set
@@ -608,13 +609,15 @@ jobs:
           cat /tmp/character-asset-sync.json
       - name: Commit validation candidate
         id: asset_commit
+        env:
+          PR_NOTE: *pr_note
         if: steps.diff.outputs.has_diff == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           export GIT_AUTHOR_DATE="$(git show -s --format=%cI HEAD)"
           export GIT_COMMITTER_DATE="$GIT_AUTHOR_DATE"
-          git commit -m "Sync Holodori card and member portraits"
+          git commit -m "Sync Holodori card and member portraits" -m "$PR_NOTE"
           echo "head_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - *bundle_candidate
       - name: Upload candidate

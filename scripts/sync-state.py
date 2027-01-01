@@ -128,7 +128,8 @@ def publish():
     require(current() == base, "Base changed after validation")
     # One conditional request. A lost response is resolved from the PR, never by resubmission.
     try:
-        request("PUT", f"pulls/{number}/merge", merge_method="squash", sha=head)
+        request("PUT", f"pulls/{number}/merge", merge_method="squash", sha=head,
+                commit_message=f"Validated {head} against {base} in {run}")
     except (subprocess.SubprocessError, OSError):
         print("::warning::Inspecting PR after an unconfirmed merge response")
     result = api(f"pulls/{number}")
