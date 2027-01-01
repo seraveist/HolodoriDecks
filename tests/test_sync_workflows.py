@@ -37,16 +37,13 @@ def test_master_sync_avoids_empty_array_expansion_on_macos_bash():
     assert not re.search(r"\$\{[^}]*\[@\]", script)
 
 
-def test_catalogue_observation_cache_is_narrow_and_disabled_in_dry_runs():
-    steps = workflow("sync.yml")["jobs"]["sync"]["steps"]
-    cache = next(step for step in steps if step.get("name") == "Restore verified catalogue high-water mark")
-    assert re.fullmatch(r"actions/cache@[0-9a-f]{40}", cache["uses"])
-    assert cache["with"]["path"] == ".local/chart-assets/catalog-observation.json"
-    assert "github.run_id" in cache["with"]["key"] and "github.run_attempt" in cache["with"]["key"]
-    assert cache["with"]["key"].startswith(cache["with"]["restore-keys"])
-    assert condition(cache["if"], {"needs.route.outputs.writing": "true"})
-    assert not condition(cache["if"], {"needs.route.outputs.writing": "false"})
-    assert steps.index(cache) < next(i for i, step in enumerate(steps) if step.get("id") == "sync")
+def test_catalogue_floor_is_read_before_collection_and_never_written_by_dry_runs():
+    jobs = workflow("sync.yml")["jobs"]
+    steps = jobs["sync"]["steps"]
+    floor = next(i for i,s in enumerate(steps) if s.get("run")=="python scripts/sync-state.py restore")
+    assert floor < next(i for i,s in enumerate(steps) if s.get("id")=="sync")
+    assert all("actions/cache" not in step.get("uses", "") for step in steps)
+    assert "needs.route.outputs.writing == 'true'" in jobs["record_catalog"]["if"]
 
 
 @pytest.mark.parametrize("outcome", ["success", "failure"])
@@ -376,6 +373,16 @@ def test_master_hold_is_visible_and_collection_is_bound_to_the_preflight_receipt
     assert jobs["preflight"]["outputs"]["publication_proof"] == "${{ steps.plan.outputs.publication_proof }}"
     step = next(s for s in jobs["sync"]["steps"] if s.get("id") == "sync")
     assert step["env"]["EXPECTED_MASTER_PROOF"] == "${{ needs.preflight.outputs.publication_proof }}"
+
+
+def test_health_does_not_compare_a_replaced_main_with_the_next_release():
+    steps = workflow("health.yml")["jobs"]["production"]["steps"]
+    check = next(s for s in steps if s.get("id")=="pages")
+    smoke = next(s for s in steps if s.get("name")=="Observe production")
+    assert steps.index(check) < steps.index(smoke)
+    assert check["run"] == "python scripts/ensure-pages-deployment.py"
+    for state in ("superseded", "verify", "propagating", ""):
+        assert condition(smoke["if"], {"steps.pages.outputs.decision":state}) == (state!="superseded")
 
 
 def test_idle_schedule_skips_collection_summary_but_still_checks_production():

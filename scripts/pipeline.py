@@ -182,11 +182,6 @@ def route(env, ages=None):
     require(event in ("push", "schedule", "workflow_dispatch"), "Unknown event")
     manual = event == "workflow_dispatch"
     scope = env["SCOPE"] if manual else "both"
-    if scope == "writer-check":
-        require(env["GITHUB_REF"] == "refs/heads/main" and env["GITHUB_RUN_ATTEMPT"] == "1"
-                and env.get("DRY") == "true" and env.get("AUTO_REQUESTED") == "false",
-                "Writer check requires a fresh main dry run without auto-merge")
-        return dict(master=False, portraits=False, lightweight=False, replay=False, writing=False, auto=False)
     require(scope in (*LANES, "both"), "Invalid scope")
     master, portraits = scope != "portraits", scope != "master"
     ages = ages or {}
@@ -203,7 +198,8 @@ def route(env, ages=None):
         master = "collecting" not in ages and (full or due("preflight", 2))
         portraits = "imaging" not in ages and due("portraits", 12)
         lightweight = master and not full
-    writing = (env.get("MODE") in ("pr_only", "auto") and env["GITHUB_REF"] == "refs/heads/main"
+    writing = (env.get("MODE") in ("pr_only", "auto") and env.get("GITHUB_REF") == "refs/heads/main"
+               and env.get("GITHUB_REPOSITORY") == "seraveist/HolodoriDecks"
                and env["GITHUB_RUN_ATTEMPT"] == "1" and (not manual or env.get("DRY") == "false"))
     auto = writing and env["MODE"] == "auto" and (not manual or env.get("AUTO_REQUESTED") == "true")
     replay = (event == "push" or lightweight) and latest < min(18 * HOUR, failed) and (
@@ -218,10 +214,8 @@ def select_jobs():
         ages = collection_ages(api, runs=runs)
     print("Seconds since completed collection", ages)
     result = route(ENV, ages)
-    if not ENV.get("MODE"):
-        print("::notice::ACTIONS_V2_MODE is unset. Collection and validation only.")
-    elif ENV["MODE"] not in ("pr_only", "auto"):
-        print("::warning::Unsupported ACTIONS_V2_MODE. Writer disabled.")
+    if ENV.get("MODE") not in ("auto", "pr_only"):
+        print("::notice::Collection and validation only.")
     print("Selected jobs", result)
     with open(ENV["GITHUB_OUTPUT"], "a") as out:
         for key, value in result.items():
@@ -315,9 +309,6 @@ def summary(needs, selected, writing):
         pre, collect, check, publish = (needs[k] for k in (
             "preflight" if lane == "master" else "plan_portraits",
             "sync" if lane == "master" else "portraits", "validate_" + lane, "publish_" + lane))
-        merger = needs["merge_" + lane]
-        if publish["result"] != "success" or publish["outputs"].get("decision") != "ready-to-merge":
-            require(merger["result"] == "skipped", "Unexpected merge job")
         if pre["result"] != "success":
             failures.append(f"{lane}: planning failed")
             continue
@@ -352,12 +343,8 @@ def summary(needs, selected, writing):
                       "Read-only mode. No PR or merge performed.")
             else:
                 decision = publish["outputs"]["decision"]
-                if decision == "ready-to-merge":
-                    require(merger["result"] == "success", "PR opened but merge unconfirmed")
-                    decision = merger["outputs"]["decision"]
-                    require(re.fullmatch("merged-" + SHA, decision), "Missing merged SHA")
-                else:
-                    require(decision == "review", "Unknown publication result")
+                require(decision == "review" or (boolean(outputs["safe"]) and
+                        re.fullmatch("merged-" + SHA, decision)), "Invalid publication result")
                 print(f"{lane}: {decision}")
         else:
             print(f"{lane}: no changes")

@@ -19,6 +19,9 @@ sync = flows["sync"]["jobs"]
 
 def test_inventory_and_triggers():
     pipeline.inventory()
+
+
+def test_workflow_policy():
     assert set(flows) == {"health", "publish", "sync", "validate"}
     assert {k: w[True]["schedule"] for k, w in flows.items() if "schedule" in w[True]} == {
         "sync": [{"cron": "19 * * * *"}]}
@@ -34,8 +37,13 @@ def test_inventory_and_triggers():
     assert flows["publish"][True]["push"]["branches"] == ["main"]
     assert "workflow_run" not in flows["publish"][True]
     for name, workflow in flows.items():
-        for job in workflow["jobs"].values():
-            if name != "publish":
+        for key,job in workflow["jobs"].items():
+            if name == "sync" and key == "record_catalog":
+                assert job["permissions"] == {"contents":"write"}
+            elif name == "sync" and key in ("publish_master","publish_portraits"):
+                assert job["permissions"] == {"contents":"write", "pull-requests":"write",
+                                                "actions":"read", "checks":"read"}
+            elif name != "publish":
                 assert "write" not in job.get("permissions", {}).values()
                 assert "write" not in workflow["permissions"].values()
             for step in job.get("steps", []):
@@ -60,7 +68,11 @@ def test_two_no_push_candidates(lane, collector):
     publish = sync["publish_" + lane]
     assert {collector, "validate_" + lane, "route"} <= set(publish["needs"])
     assert "always()" not in publish["if"] and "needs.route.outputs.writing" in publish["if"]
-    assert publish["environment"] == "sync-writer"
+    assert publish["concurrency"] == "sync-publication"
+    assert "!cancelled()" in publish["if"] and f"needs.validate_{lane}.result == 'success'" in publish["if"]
+    assert publish["steps"][-1]["env"]["SYNC_TOKEN"] == "${{ secrets.SYNC_TOKEN }}"
+    assert "secrets." not in str(publish["steps"][:-1])
+    assert "publish_" + lane in sync["summary"]["needs"]
     assert "deploy" not in sync
     for step in flows["validate"]["jobs"].values():
         restore = step["steps"][1]
@@ -78,20 +90,14 @@ def test_pr_is_only_validate_issuer():
         assert all(k in up["with"]["name"] for k in ("inputs.lane","github.run_attempt","github.run_id","inputs.checkout_ref"))
 
 
-@pytest.mark.parametrize("field", ["strict","force","app","delete","admin","bypass","missing","string"])
-def test_strict_policy_is_mandatory(field):
-    rules = dict(allow_force_pushes={"enabled":False}, allow_deletions={"enabled":False}, enforce_admins={"enabled":True},
-                 required_status_checks={"strict":True,"checks":[{"context":"validate","app_id":15368}]})
-    writer["protected"](rules)
-    if field == "strict": rules["required_status_checks"]["strict"] = False
-    if field == "force": rules["allow_force_pushes"]["enabled"] = True
-    if field == "delete": rules["allow_deletions"]["enabled"] = True
-    if field == "admin": rules["enforce_admins"]["enabled"] = False
-    if field == "app": rules["required_status_checks"]["checks"][0]["app_id"] = 0
-    if field == "bypass": rules["required_pull_request_reviews"] = {"bypass_pull_request_allowances":{"apps":[1]}}
-    if field == "missing": del rules["required_status_checks"]
-    if field == "string": rules["required_status_checks"]["strict"] = "true"
-    with pytest.raises(ValueError):writer["protected"](rules)
+def test_no_extra_app_or_manual_status_issuance():
+    assert "ACTIONS_V2_MODE || 'auto'" in str(sync["route"])
+    for name, job in sync.items():
+        assert "create-github-app-token" not in str(job) and "environment" not in job
+        if not name.startswith("publish_"):
+            assert "secrets." not in str(job)
+        assert "statuses" not in job.get("permissions", {})
+    assert "writer_check" not in sync
 
 
 @pytest.mark.parametrize("state", ["skipped","failure","cancelled","unknown","",None])
@@ -99,7 +105,6 @@ def test_strict_policy_is_mandatory(field):
 def test_unverified_results_fail_closed(state,stage):
     needs = {k:{"result":"success","outputs":{}} for k in ("preflight","sync","validate_master","publish_master")}
     needs["record_catalog"] = {"result": "success"}
-    needs["merge_master"] = {"result":"skipped"}
     needs["preflight"]["outputs"] = {"publication_status":"ready"}
     needs["sync"]["outputs"] = {"has_diff":"true","safe":"true"}
     needs["publish_master"]["outputs"] = {"decision":"review"}
@@ -221,7 +226,6 @@ def test_manifest_observer_does_not_replace_or_ignore_duplicates():
 def test_shadow_summary_requires_evidence(capsys):
     needs = {k:{"result":"success","outputs":{}} for k in ("preflight","sync","validate_master")}
     needs["publish_master"] = {"result":"skipped"}
-    needs["merge_master"] = {"result":"skipped"}
     needs["preflight"]["outputs"] = {"publication_status":"ready"}
     out = needs["sync"]["outputs"] = {"has_diff":"true","safe":"true","head_sha":"a"*40,"bundle_id":"1"}
     pipeline.summary(needs, ["master"], False)
@@ -229,19 +233,6 @@ def test_shadow_summary_requires_evidence(capsys):
     out["bundle_id"] = ""
     with pytest.raises(ValueError):
         pipeline.summary(needs, ["master"], False)
-
-
-@pytest.mark.parametrize("lane", ["master","portraits"])
-def test_separate_open_and_merge(lane):
-    opener = sync["publish_" + lane]
-    merger = sync["merge_" + lane]
-    assert "sync-state.py publish" in str(opener) and "sync-state.py merge" not in str(opener)
-    assert "sync-state.py merge" in str(merger) and "sync-state.py publish" not in str(merger)
-    assert merger["environment"] == "sync-writer"
-    assert "publish_" + lane in merger["needs"]
-    assert "ready-to-merge" in merger["if"] and "always" not in merger["if"]
-    assert "merge_" + lane in sync["summary"]["needs"]
-    assert "!cancelled()" in merger["if"] and f"needs.publish_{lane}.result == 'success'" in merger["if"]
 
 
 @pytest.mark.parametrize("corruption", ["clean","parent","tree","ambiguous","owner","branch"])
@@ -269,84 +260,44 @@ def test_deploy_squash_receipt(monkeypatch, corruption):
             pipeline.delivery_source(merged,get)
 
 
-def test_request_is_create_only_and_verified(monkeypatch):
-    import base64
-    requests = {}
-    def command(*args):
-        key = args[4].split("/contents/")[1]
-        assert args[3] == "PUT" and not any(arg.startswith("sha=") for arg in args)
-        if key in requests:
-            raise ValueError("duplicate")
-        requests[key] = args[-1].split("=",1)[1]
+@pytest.mark.parametrize("revision", [135, 136, 137])
+def test_floor_is_monotonic_and_updates_only_when_newer(tmp_path, monkeypatch, revision):
+    import base64, json
+    monkeypatch.chdir(tmp_path)
+    calls = []
     def get(path):
-        return {"content":requests[path.split("contents/")[1].split("?")[0]]}
-    env = {"GITHUB_RUN_ID":"2", "GITHUB_RUN_ATTEMPT":"1", "GITHUB_REPOSITORY":"org/app"}
-    claim = writer["claim"]
-    for key, value in (("cmd",command),("api",get),("E",env)):
-        monkeypatch.setitem(claim.__globals__, key, value)
-    for kind in ("open","merge"):
-        claim(kind, "a"*40, "b"*40)
-        with pytest.raises(ValueError, match="duplicate"):
-            claim(kind, "a"*40, "b"*40)
-    assert len(requests) == 2
+        assert path == "contents/catalog.json?ref=automation-state"
+        data = dict(schema=1, revision=revision if calls else 136)
+        return dict(sha="blob",content=base64.b64encode(json.dumps(data).encode()))
+    env = dict(GITHUB_REPOSITORY="org/app", REVISION=str(revision), GITHUB_RUN_ID="42")
+    record = writer["record"]
+    for key, value in dict(E=env, api=get, current=lambda:None, cmd=lambda *args:calls.append(args)).items():
+        monkeypatch.setitem(record.__globals__,key,value)
+    writer["restore"]()
+    assert json.loads(writer["OBSERVATION"].read_text()) == {"catalogRevision":136}
+    if revision < 136:
+        with pytest.raises(ValueError, match="regressed"):
+            record()
+    else:
+        record()
+    assert len(calls) == int(revision > 136)
+    if calls:
+        assert "branch=automation-state" in calls[0] and "sha=blob" in calls[0]
+
 
 @pytest.mark.parametrize("mode,opens,merges", [
     ("auto", True, True), ("pr_only", True, False), ("active", False, False), ("", False, False)])
 @pytest.mark.parametrize("event", ["push", "schedule", "workflow_dispatch"])
 def test_modes(mode, opens, merges, event):
-    env = dict(MODE=mode, GITHUB_EVENT_NAME=event, SCOPE="both",
+    env = dict(MODE=mode, GITHUB_EVENT_NAME=event, SCOPE="both", GITHUB_REPOSITORY="seraveist/HolodoriDecks",
                GITHUB_REF="refs/heads/main", GITHUB_RUN_ATTEMPT="1", DRY="false", AUTO_REQUESTED="true")
     result = pipeline.route(env)
     assert (result["writing"], result["auto"]) == (opens, merges)
-    for key, value in [("GITHUB_RUN_ATTEMPT", "2"), ("GITHUB_REF", "refs/heads/other")]:
+    for key, value in [("GITHUB_RUN_ATTEMPT", "2"), ("GITHUB_REF", "refs/heads/other"), ("GITHUB_REPOSITORY", "fork/repo")]:
         assert not pipeline.route({**env, key:value})["writing"]
     if event == "workflow_dispatch":
         assert not pipeline.route(dict(env, DRY="true"))["writing"]
         assert not pipeline.route(dict(env, AUTO_REQUESTED="false"))["auto"]
-
-
-def test_writer_check_is_a_main_only_dry_run():
-    assert "writer-check" in flows["sync"][True]["workflow_dispatch"]["inputs"]["scope"]["options"]
-    job = sync["writer_check"]
-    assert job["environment"] == "sync-writer" and job["needs"] == "route"
-    assert [s["run"] for s in job["steps"] if "run" in s] == ["python scripts/sync-state.py check"]
-    env = dict(MODE="auto", GITHUB_EVENT_NAME="workflow_dispatch", SCOPE="writer-check",
-               GITHUB_REF="refs/heads/main", GITHUB_RUN_ATTEMPT="1", DRY="true", AUTO_REQUESTED="false")
-    assert not any(pipeline.route(env).values())
-    for bad in (dict(GITHUB_REF="refs/heads/pr"), dict(GITHUB_RUN_ATTEMPT="2"),
-                dict(DRY="false"), dict(AUTO_REQUESTED="true")):
-        with pytest.raises(ValueError):
-            pipeline.route({**env, **bad})
-
-
-@pytest.mark.parametrize("failure", ["none", "approval", "state", "stale", "validate", "publish", "squash"])
-def test_check_writer_checks_both_workflows_and_the_protected_floor(tmp_path, monkeypatch, failure):
-    monkeypatch.chdir(tmp_path)
-    path = Path("data/generated/chart-assets.json")
-    path.parent.mkdir(parents=True)
-    path.write_text('{"catalogRevision": 136}')
-    rules = dict(allow_force_pushes={"enabled": False}, allow_deletions={"enabled": False},
-                 enforce_admins={"enabled": True}, required_status_checks={
-                     "strict": True, "checks": [{"context": "validate", "app_id": 15368}]})
-    if failure == "approval":
-        rules["required_pull_request_reviews"] = {"required_approving_review_count": 1}
-    def api(path):
-        if path == "branches/main/protection": return rules
-        if path == "": return {"allow_squash_merge": failure != "squash"}
-        assert path in ("actions/workflows/validate.yml", "actions/workflows/publish.yml")
-        return {"state": "disabled" if path.endswith(f"/{failure}.yml") else "active"}
-    def check_state():
-        if failure == "state": raise ValueError("Missing state rules")
-    check = writer["check_writer"]
-    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_dispatch")
-    for key, value in dict(api=api, current=lambda: "base", state_protection=check_state,
-                           read_floor=lambda: (135 if failure == "stale" else 136, "blob")).items():
-        monkeypatch.setitem(check.__globals__, key, value)
-    if failure == "none":
-        check()
-    else:
-        with pytest.raises(ValueError):
-            check()
 
 
 def test_unassigned_runner_promotes_next_poll_only_until_collected():
@@ -368,31 +319,6 @@ def test_unassigned_runner_promotes_next_poll_only_until_collected():
         return {"jobs": [dict(name="sync", labels=["macos-26"], conclusion="success",
                               completed_at="2026-12-26T05:30:00Z")]}
     assert pipeline.collection_ages(recovered, now, runs) == {"sync": 1800}
-
-
-@pytest.mark.parametrize("issue", ["ok", "deleted", "extra", "unreadable", "wrong-app", "inactive", "main"])
-def test_only_app_can_update_protected_state(monkeypatch, issue):
-    fn = writer["state_protection"]
-    monkeypatch.setitem(fn.__globals__, "cmd", lambda *args:'{"id":123}')
-    monkeypatch.setenv("APP_SLUG", "collector")
-    app = dict(actor_type="Integration", actor_id=123, bypass_mode="always")
-    policies = [dict(target="branch", enforcement="active", bypass_actors=[app] if i == 0 else [],
-                     rules=[dict(type=k) for k in types],
-                     conditions=dict(ref_name=dict(include=["refs/heads/automation-state"], exclude=[])))
-                for i, types in enumerate((["update"], ["deletion", "non_fast_forward"]))]
-    if issue == "deleted": policies[1]["rules"].pop()
-    if issue == "extra": policies[1]["bypass_actors"].append(app)
-    if issue == "unreadable": del policies[0]["bypass_actors"]
-    if issue == "wrong-app": app["actor_id"] = 42
-    if issue == "inactive": policies[0]["enforcement"] = "disabled"
-    if issue == "main": policies[0]["conditions"]["ref_name"]["include"].append("refs/heads/main")
-    def get(path):
-        if path.startswith("rules/"): return [dict(ruleset_id=i) for i in range(2)]
-        return policies[int(path.rsplit("/",1)[1])]
-    if issue == "ok":
-        fn(get)
-    else:
-        with pytest.raises(ValueError): fn(get)
 
 
 @pytest.mark.parametrize("lane", ["master", "portraits"])
@@ -434,7 +360,7 @@ def test_real_delivery_pr_must_match_and_conflicting_receipts_fail():
 def test_delivery_does_not_forget_validation_failure_after_unchanged_poll(tmp_path, monkeypatch, capsys):
     key = "a"*40
     needs = {name:dict(outputs={}, result="success") for name in
-             ("sync","validate_master","publish_master","merge_master","preflight")}
+             ("sync","validate_master","publish_master","preflight")}
     needs["sync"]["outputs"] = dict(has_diff="true", head_sha=key, safe="true", bundle_id="15")
     needs["preflight"]["outputs"] = dict(publication_status="ready", upstream_commit="b"*40)
     needs["validate_master"]["result"] = "failure"
@@ -457,71 +383,85 @@ def test_delivery_does_not_forget_validation_failure_after_unchanged_poll(tmp_pa
     sync_delivery.receipts(needs, ["master"], False)
     assert len(Path("outputs").read_text().splitlines()) == 1
 
-@pytest.mark.parametrize("fault", ["clean", "pr_only", "base", "head", "closed", "review",
-                                    "stale", "lost", "unmerged", "tree", "unknown-check"])
-def test_writer_lifecycle(monkeypatch, tmp_path, fault):
-    """Exercise the real publisher and merger against an isolated GitHub contract."""
+@pytest.mark.parametrize("lane", ["master", "portraits"])
+@pytest.mark.parametrize("fault", [
+    "clean", "pr_only", "no_token", "existing", "bot", "base", "head", "closed", "draft", "author",
+    "review", "stale", "wrong_check", "failed", "lost", "unmerged", "tree", "preview", "unknown-check",
+    "changed", "duplicate", "wrong_event", "wrong_run", "wrong_attempt", "repeated_check", "missing_check",
+])
+def test_writer_lifecycle(monkeypatch, tmp_path, lane, fault):
+    """Exercise publication and merge against an isolated GitHub contract."""
+    import subprocess
     base, head, tree, squash = [c * 40 for c in "abcd"]
     repo = "seraveist/HolodoriDecks"
-    branch = "automation/v2-master-" + head
-    env = dict(GITHUB_RUN_ID="50", GITHUB_REPOSITORY=repo, APP_SLUG="test", GITHUB_OUTPUT=str(tmp_path / "out"),
-               MODE="pr_only" if fault=="pr_only" else "auto", AUTO=str(fault!="pr_only").lower(),
-               EXPECTED_HEAD=head, SAFE=str(fault!="review").lower(), LANE="master", PR_NUMBER="10")
-    pr = dict(number=10, state="open", draft=False, html_url="example", user={"login":"test[bot]"},
-              base=dict(ref="main",sha=base), head=dict(sha=head,ref=branch,repo=dict(full_name=repo)),
-              merge_commit_sha="preview")
-    rows, claims, merges = [], [], []
+    branch = f"automation/v2-{lane}-{head}"
+    env = dict(GITHUB_RUN_ID="50", GITHUB_REPOSITORY=repo, GITHUB_OUTPUT=str(tmp_path / "out"),
+               GH_TOKEN="builtin", SYNC_TOKEN="" if fault=="no_token" else "scoped",
+               AUTO=str(fault!="pr_only").lower(), EXPECTED_HEAD=head, SAFE=str(fault!="review").lower(), LANE=lane)
+    owner = "github-actions[bot]" if fault in ("bot","no_token") else "owner"
+    pr = dict(number=10, state="closed" if fault=="closed" else "open", draft=fault=="draft", html_url="example",
+              user={"login":"other" if fault=="author" else owner}, base=dict(ref="main",sha=base),
+              head=dict(sha=head,ref=branch,repo=dict(full_name=repo)),merge_commit_sha="preview")
+    if fault=="base": pr["base"]["sha"]=head
+    if fault=="head": pr["head"]["sha"]=base
+    rows = [pr,pr] if fault=="duplicate" else [pr] if fault in ("existing","bot","closed") else []
+    created, merges, pushes = [], [], []
     def get(path):
         if path.startswith("pulls?"): return rows
         if path == "pulls/10": return pr
-        if path == "branches/main/protection":
-            return dict(allow_force_pushes={"enabled":False},allow_deletions={"enabled":False},
-                        enforce_admins={"enabled":True}, required_status_checks={
-                            "strict":fault!="stale","checks":[{"context":"validate","app_id":15368}]})
+        if path == "branches/main":
+            if fault == "changed": pr["head"]["sha"] = base
+            return dict(protected=True, protection=dict(required_status_checks={
+                "enforcement_level":"off" if fault=="stale" else "everyone",
+                "checks":[{"context":"validate","app_id":0 if fault=="wrong_check" else 15368}]}))
         if path.startswith("actions/workflows/"):
             run = dict(id=2, head_branch=branch, head_sha=head, pull_requests=[pr], status="completed",
-                       event="pull_request", path=".github/workflows/validate.yml", run_attempt=1,
-                       head_repository=dict(full_name=repo),conclusion="success")
+                       event="workflow_dispatch" if fault=="wrong_event" else "pull_request",
+                       path=".github/workflows/validate.yml", run_attempt=1,
+                       head_repository=dict(full_name=repo),conclusion="failure" if fault=="failed" else "success")
             return dict(workflow_runs=[run])
         if path.startswith("actions/runs/"):
-            return dict(jobs=[dict(name="validate",conclusion="success",id=3,run_id=2,run_attempt=1)])
+            job = dict(name="validate",conclusion="success",id=3,run_id=0 if fault=="wrong_run" else 2,
+                       run_attempt=2 if fault=="wrong_attempt" else 1)
+            return dict(jobs=[job]*{"missing_check":0, "repeated_check":2}.get(fault,1))
         if path == "check-runs/3":
             return dict(name="validate", head_sha=head, conclusion="success",
                         app={"id":0 if fault=="unknown-check" else 15368})
         if path.startswith("git/commits/"):
             preview = path.endswith("preview")
+            bad = fault == ("preview" if preview else "tree")
             return dict(sha=squash, parents=[dict(sha=x) for x in ([base,head] if preview else [base])],
-                        tree=dict(sha=tree if preview or fault!="tree" else head))
+                        tree=dict(sha="" if bad else tree))
         raise AssertionError(path)
     def command(*args):
-        if args[:2] == ("git","rev-parse"):
-            return head if args[2]=="HEAD" else tree
-        if args[:3] == ("gh","pr","create"):
-            rows.append(pr)
-        elif args[:4] == ("gh","api","--method","PUT"):
-            assert args[-1] == "sha="+head
-            merges.append(args)
-            pr.update(merged=fault!="unmerged", merge_commit_sha=squash)
-            if fault == "lost": raise OSError("unconfirmed")
-        else: raise AssertionError(args)
-    api = writer["publish"].__globals__
-    for name, value in dict(E=env, current=lambda:base, api=get, cmd=command, candidate=lambda *args:None,
-                            read_floor=lambda:None, state_protection=lambda:None,
-                            claim=lambda *args:claims.append(args[0])).items():
-        monkeypatch.setitem(api,name,value)
-    monkeypatch.setattr(api["subprocess"], "run", lambda *args,**kwargs:None)
-    decision = writer["publish"]()
-    for _ in range(10): assert writer["publish"]() == decision
-    assert claims == ["open"] and len(rows) == 1
-    if fault=="base": pr["base"]["sha"]=head
-    if fault=="head": pr["head"]["sha"]=base
-    if fault=="closed": pr["state"]="closed"
-    if fault in ("clean","lost"):
-        assert writer["merge"]() == "merged-"+squash
+        if args[:2] == ("git","rev-parse"): return head if args[-1]=="HEAD" else tree
+        assert "push" in args and "--force" not in args and args[-1]==f"{head}:refs/heads/{branch}"
+        pushes.append(args)
+    def request(token, method, path, **fields):
+        assert token == ("builtin" if fault=="no_token" else "scoped")
+        if method=="GET":
+            assert path=="user" and token=="scoped"
+            return {"login":"owner"}
+        if method=="POST":
+            assert fields["head"]==branch and fields["base"]=="main"
+            created.append(fields)
+            return pr
+        assert method=="PUT" and fields==dict(merge_method="squash",sha=head)
+        merges.append(path)
+        pr.update(merged=fault!="unmerged", merge_commit_sha=squash)
+        if fault=="lost": raise subprocess.TimeoutExpired("merge",60)
+    publisher = writer["publish"]
+    for key, value in dict(E=env,api=get,cmd=command,request=request,current=lambda:base,
+                           candidate=lambda *args:None).items():
+        monkeypatch.setitem(publisher.__globals__,key,value)
+    if fault in ("clean","lost","existing"):
+        assert publisher()=="merged-"+squash
+    elif fault in ("pr_only","review","no_token","bot"):
+        assert publisher()=="review"
     else:
-        if fault in ("pr_only","review"): assert decision=="review"
-        with pytest.raises(ValueError): writer["merge"]()
-    assert len(merges) == int(fault in ("clean","lost","unmerged","tree"))
+        with pytest.raises(ValueError): publisher()
+    assert len(created) == len(pushes) == int(not rows)
+    assert len(merges) == int(fault in ("clean","lost","existing","unmerged","tree"))
 
 
 def test_preflight_delay_warns_without_hiding_full_collection_failure(monkeypatch, capsys):
@@ -553,8 +493,6 @@ def test_pinned_replay_requires_recent_official_success_and_cannot_refresh_it():
             assert not pipeline.route(event, flags)["replay"]
     assert not pipeline.route(poll, {"sync": 12*3600})["replay"]
     assert not pipeline.route(dict(GITHUB_EVENT_NAME="workflow_dispatch", SCOPE="both"), ages)["replay"]
-    cache = next(s for s in sync["sync"]["steps"] if s.get("name") == "Restore verified catalogue high-water mark")
-    assert "replay_revision == ''" in cache["if"]
     assert all("replay_revision == ''" in s["if"] for s in sync["record_catalog"]["steps"][1:])
 
 

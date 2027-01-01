@@ -19,7 +19,8 @@ jobs:
       run:
         shell: bash
     steps: &catalogue_steps
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - &chart_python
@@ -117,7 +118,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python scripts/check-chart-integrity.py --latest
-      - name: Require unchanged generated data
+      - &unchanged
+        name: Require unchanged generated data
         if: always()
         run: git diff --exit-code -- data
       - name: Upload diagnostic report only
@@ -141,9 +143,7 @@ jobs:
     outputs:
       retry: ${{ steps.detect.outputs.retry }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
+      - *checkout
       - id: detect
         run: python scripts/pipeline.py probe-retry
         env:
@@ -186,9 +186,7 @@ jobs:
               summary.write('```json\n' + json.dumps(rows, indent=2) + '\n```\n')
           if not any(row['runner'] == 'macos-26' and row['ok'] and row.get('asset_verified') for row in rows):
               raise SystemExit('Production collector could not verify an official catalogue and chart')
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
+      - *checkout
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
         with:
           pattern: chart-integrity-${{ github.run_id }}-*
@@ -204,14 +202,13 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           PYTHONPATH: src
         run: python scripts/check-chart-integrity.py --compare integrity
-      - name: Require unchanged generated data
-        if: always()
-        run: git diff --exit-code -- data
+      - *unchanged
   freshness:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - &checkout_shallow
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
           fetch-depth: 1
@@ -229,10 +226,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-          fetch-depth: 1
+      - *checkout_shallow
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
         with:
           node-version: 24
@@ -244,9 +238,14 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+      - name: Compare the scheduled revision with current main
+        id: pages
+        run: python scripts/ensure-pages-deployment.py
+        env:
+          GH_TOKEN: ${{ github.token }}
       - name: Observe production
+        if: steps.pages.outputs.decision != 'superseded'
         run: |-
-          python scripts/ensure-pages-deployment.py
           node scripts/test-production-smoke.mjs
           node scripts/test-production-exact.mjs
         env:
