@@ -97,7 +97,13 @@ try {
     (async () => {
       await connected;
       await command("Network.enable");
-      const navigation = await command("Page.navigate", { url: page.href });
+      const navigate = () => command("Page.navigate", { url: page.href });
+      let navigation = await navigate();
+      if (navigation.errorText === "net::ERR_CERT_VERIFIER_CHANGED") {
+        console.warn("[production-exact] Chrome verifier changed during navigation. Retrying once.");
+        await delay(1000);
+        navigation = await navigate();
+      }
       assert.ok(!navigation.errorText, navigation.errorText);
       let actual;
       for (let attempt = 0; attempt < 30; attempt++) {
