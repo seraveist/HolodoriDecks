@@ -2,8 +2,8 @@
   "format": "holodori-boards",
   "version": 1,
   "source_repository": "holodori-net/android-database",
-  "source_commit": "692a44374f49b8436e2834130d070c9cf02f805c",
-  "master_version": "e1f7d7f19a6cc36e13041897ce84db12594d1fb9647231d0dad466cbd3f37975",
+  "source_commit": "48c2f057c921454b6bc6765bbd1090ff72d879a9",
+  "master_version": "13f35b3818af76ec18a915cd910c7de6f785913b69b84bc6a24c0cca60dfa45a",
   "characters": {
     "chr-00001": {
       "layoutId": "tree-model-001",

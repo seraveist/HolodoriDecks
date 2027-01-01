@@ -1,8 +1,8 @@
 {
   "repository": "holodori-net/android-database",
-  "ref": "master-e1f7d7f19a6cc36e13041897ce84db12594d1fb9647231d0dad466cbd3f37975",
-  "commit": "692a44374f49b8436e2834130d070c9cf02f805c",
-  "master_version": "e1f7d7f19a6cc36e13041897ce84db12594d1fb9647231d0dad466cbd3f37975",
+  "ref": "master-13f35b3818af76ec18a915cd910c7de6f785913b69b84bc6a24c0cca60dfa45a",
+  "commit": "48c2f057c921454b6bc6765bbd1090ff72d879a9",
+  "master_version": "13f35b3818af76ec18a915cd910c7de6f785913b69b84bc6a24c0cca60dfa45a",
   "normalizerVersion": 6,
   "format": "android-database-v1",
   "contract_commit": "362be204ff3637cc1cf0110bcdc070b8fde50586",
@@ -10,21 +10,21 @@
   "locales": {
     "ko": {
       "repository": "holodori-net/android-database",
-      "commit": "692a44374f49b8436e2834130d070c9cf02f805c",
+      "commit": "48c2f057c921454b6bc6765bbd1090ff72d879a9",
       "suffix": "Kor",
       "language": "kor",
       "format": "android-database-v1"
     },
     "en": {
       "repository": "holodori-net/android-database",
-      "commit": "692a44374f49b8436e2834130d070c9cf02f805c",
+      "commit": "48c2f057c921454b6bc6765bbd1090ff72d879a9",
       "suffix": "Eng",
       "language": "eng",
       "format": "android-database-v1"
     },
     "ja": {
       "repository": "holodori-net/android-database",
-      "commit": "692a44374f49b8436e2834130d070c9cf02f805c",
+      "commit": "48c2f057c921454b6bc6765bbd1090ff72d879a9",
       "suffix": "Jpn",
       "language": "jpn",
       "format": "android-database-v1"
@@ -80,12 +80,12 @@
     "Character.json": "46b6515cce4bb77ff52c369031d68301936eabaa3297787b1b0992928610cf74",
     "LangCard_Kor.json": "4e4d7f8b649432e971282e8dd922e2dc04faa2a2180c97521e0e693d7e817a8e",
     "LangCharacter_Kor.json": "12adab4f1e0e215aa6517d4d9f6a3026440a43b7dfc4113a4b569f649f5c4a86",
-    "Music.json": "f5e18c83a7a8deff1f8d3427dec75fd3c864925247997da5d1ad825fd558880e",
-    "MusicDifficultyChart.json": "80f2fd945286080962ca20c7f0f70b7595c554dd1902fdfffd66dbc0088a0735",
-    "MusicDifficulty.json": "882078989584aa45ed7466578a0d0436dd6d4e2b157b6e495db8a21dfcd9cbf5",
+    "Music.json": "f31e7bf177263214a366a645fd83137750ab8cf4a5daadcf3a6a4180ae4dc42e",
+    "MusicDifficultyChart.json": "4ef109d7cbc64b5c13d64edf5a3ae08bf6b690a67cdac2751b02ca7cd3a109f5",
+    "MusicDifficulty.json": "7481f39b1efd25a9b79290482d425050dd7a455b322605928fa558d7c0f7f4ad",
     "LiveNote.json": "03ae1a456effc207ad9a0df03b2a6a9cdf859445b99d433418098ec27becfed5",
     "LiveCombo.json": "4f11ff37ac0c68b6db8ba030be4ab8f527a23d0c608da36c39ceb742644e54bd",
-    "LangMusic_Kor.json": "aafba147cc967717f58c68fc8ed5dc9b2756bcbebd338499678e0d1a18059ea1",
+    "LangMusic_Kor.json": "d57f99a480f2b2574f53e12d791a0d83e3cf24163e0108f3ec98e1fc698bf817",
     "CardLevel.json": "19c0deb8d0bddfab99f5f61cf3853d37547f42d63f6e15e14281cc11432f3e9e",
     "CardLevelLimit.json": "0057ae9a1fbdb6aa742e13a649de612a20dd0258a7130937d19cf6616c6479fe",
     "CardPotential.json": "fb473cc7f9979aade7ae19416ba37126b0cc21729e3df53ededb491af06a94e1",
@@ -113,7 +113,7 @@
     "SkillTreeConnectEffect.json": "62c3207bcd45072ddd2db8bc4bddccba18b04f757983092926a2bf212cb428ba",
     "SkillTreeConnectEffectExtent.json": "85f0005253bcfd3bb9c1c0cd1bbe3ff658e816b173737dced7ee42d630a4f96b",
     "PosterCollectEffect.json": "99efe30746170cf960427aa3be09e1e847deaf0374fd3cb3cdb8d2ebfa6999f3",
-    "Condition.json": "8cbcff4d06c28f610c4b4b9b1e2e366751f371cd38e1a3c2ec61e720f5cd6ee8",
+    "Condition.json": "f66a36bb1a4389d7a3c69c697c2afce5bcd63eac33b5f0ba93386e4b60860daa",
     "Item.json": "38293424f1f4c57672d1eff8e386a4cf1fe4a8131a0bf66a8918152ee192247a",
     "CharacterGrouping.json": "b1790d92f0d8e816fa6341519c2c4a5db0f4a4de2dbf442b90aeaefaefe96794",
     "CharacterLevel.json": "39b94e0ed58e26ff5f299957992988ae35006c47714baaf5602589bd2cd4c02c",
@@ -121,17 +121,17 @@
     "LiveActiveSkill.json": "9847e90ba0c8fb3d3ac479fe04787931632bca474aec2f0379d5835692ff5d5c"
   },
   "publication": {
-    "tag": "master-e1f7d7f19a6cc36e13041897ce84db12594d1fb9647231d0dad466cbd3f37975",
-    "commit": "692a44374f49b8436e2834130d070c9cf02f805c",
-    "master_version": "e1f7d7f19a6cc36e13041897ce84db12594d1fb9647231d0dad466cbd3f37975",
-    "sqlite_sha256": "03b7d04937a8f56c559ce38954ac1fd7fe2e20eec1a07e1ec2f92f0474b6705a",
-    "sqlite_bytes": 107933696,
+    "tag": "master-13f35b3818af76ec18a915cd910c7de6f785913b69b84bc6a24c0cca60dfa45a",
+    "commit": "48c2f057c921454b6bc6765bbd1090ff72d879a9",
+    "master_version": "13f35b3818af76ec18a915cd910c7de6f785913b69b84bc6a24c0cca60dfa45a",
+    "sqlite_sha256": "d5fecfdbf2a869a38273e25a91d9d953a96d65d83af4adf312904c13a0c19799",
+    "sqlite_bytes": 107950080,
     "method": "signed-mirror-sqlite-v1",
     "contract_commit": "362be204ff3637cc1cf0110bcdc070b8fde50586",
     "descriptor_sha256": "4c36d6ca686a043f368fb2fa23064fd8af81da2483492b29acca891ec26eab98",
     "legacy_report_sha256": "dd24bb78a94754608da5addba92d1ebf542ee724e3a3bb14cfaf33417459ebd7",
     "publisher_id": 368626759,
-    "release_id": 497233141,
-    "asset_id": 940137869
+    "release_id": 505209627,
+    "asset_id": 977369354
   }
 }
