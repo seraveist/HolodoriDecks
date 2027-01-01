@@ -212,16 +212,19 @@ def verified_source_timeline(raw, score, lengths, chart, values, load_sus, chart
             control = chart_metadata(stripped, stripped_lengths)
             visual = (not any(type(note).__name__ == "Guide" for note in stripped.notes)
                       and all(control.get(field) == meta.get(field) for field in ("notes", "skills", "fever")))
-    try:
-        checked = validate_timeline(meta, chart, values, visual_guides_verified=visual, source_slots=source_slots)
+    def validated(candidate):
+        checked = validate_timeline(candidate, chart, values, visual_guides_verified=visual, source_slots=source_slots)
         if recovered:
-            checked["parserAdapter"] = {"version": "double-grid-v1", "sourceSusSha256": chart["susSha256"],
+            checked["parserAdapter"] = {"version": "double-grid-v2", "sourceSusSha256": chart["susSha256"],
                                         "recoveredSingles": recovered}
-        return checked, repairs
+        return checked
+
+    try:
+        return validated(meta), repairs
     except ValueError as error:
         if str(error).startswith("unsupported damage/ghost") and ghosts and not int(values.get("DAMAGE_NOTE_COUNT", 0)):
             raise ValueError(f"{error}; source guide cells={count}") from error
-        if not str(error).startswith("parser long_end count differs") or repairs or recovered or not hasattr(score, "notes"):
+        if not str(error).startswith("parser long_end count differs") or repairs or not hasattr(score, "notes"):
             raise
         original_error = error
     # A single width-matched flick marker at the shared tick/lane belongs
@@ -236,7 +239,7 @@ def verified_source_timeline(raw, score, lengths, chart, values, load_sus, chart
     if ([invariant(note) for note in result["notes"]] != [invariant(note) for note in meta["notes"]]
             or result["skills"] != meta["skills"] or result["fever"] != meta["fever"]):
         raise ValueError("Shared flick repair changed timing, critical status or SP/Fever markers")
-    return validate_timeline(result, chart, values, visual_guides_verified=visual, source_slots=source_slots), changes
+    return validated(result), changes
 
 
 def timeline_digests(metadata):
@@ -336,11 +339,13 @@ def sync_chart_assets(commit: str, *, root: Path = ROOT, diagnostic: bool = Fals
             pending_metadata[key] = {"version": 1, **chart, "sourceFile": entry.name,
                                      "parserCommit": PARSER_COMMIT, "converterCommit": CONVERTER_COMMIT, **metadata}
             if repairs:
-                pending_metadata[key]["parserAdapter"] = {
-                    "version": ADAPTER_VERSION, "sourceSusSha256": chart["susSha256"],
-                    "reclassifiedEnds": sum(item["reclassifiedEnds"] for item in repairs),
-                }
+                adapter = pending_metadata[key].setdefault("parserAdapter", {
+                    "version": ADAPTER_VERSION, "sourceSusSha256": chart["susSha256"]})
+                adapter["reclassifiedEnds"] = sum(item["reclassifiedEnds"] for item in repairs)
             if diagnostic:
+                if key not in old.get("charts", {}):
+                    print(f"[chart-assets] {key}: verified {len(metadata['notes'])} notes, "
+                          f"{len(metadata['skills'])} slots, {pending_metadata[key].get('parserAdapter', {})}")
                 chart["diagnostic"] = "source-timeline-verified"
                 chart["timelineDigests"] = timeline_digests(metadata)
         return key, chart

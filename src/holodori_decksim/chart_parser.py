@@ -73,11 +73,12 @@ def repair_overlapping_flick_ends(score, text, bar_lengths, *, strict=False):
 
 
 def double_grid_views(text):
-    """Project a losslessly divisible 24-lane grid and produce a right-half control.
+    """Map even lane starts bijectively to 2..13 and produce a right-half control.
 
     The converter accepts singles only at lanes 2..13. Swapping the halves
     makes it emit the other singles without changing any width or time cell.
-    Leave BPM, bar lengths, SP, Fever, hold slots and guide colors untouched.
+    Keep raw widths (including odd widths) for marker/endpoint matching.
+    These views are only for scoring, never for rendering.
     """
     alphabet = "0123456789abcdefghijklmnopqrstuvwxyz"
     scaled, swapped = [], []
@@ -98,7 +99,6 @@ def double_grid_views(text):
         lane = alphabet.index(lane_char)
         if lane % 2 or not 2 <= lane <= 24:
             return None
-        cells = []
         i = 0
         while i < len(grid):
             size = 4 if grid.startswith("0x", i) else 2
@@ -107,14 +107,12 @@ def double_grid_views(text):
                 return None
             i += size
             if cell.startswith("0"):
-                cells.append(cell)
                 continue
             width = alphabet.find(cell[1])
-            if width <= 0 or width % 2 or lane + width > 26:
+            if width <= 0 or lane + width > 26:
                 return None
             right_edge = max(right_edge, lane + width)
-            cells.append(cell[0] + alphabet[width // 2])
-        scaled.append(measure + kind + alphabet[2 + (lane - 2) // 2] + suffix + ":" + "".join(cells))
+        scaled.append(measure + kind + alphabet[2 + (lane - 2) // 2] + suffix + ":" + grid)
         opposite = lane + 12 if lane < 14 else lane - 12
         swapped.append(measure + kind + alphabet[opposite] + suffix + ":" + grid)
     if right_edge != 26:

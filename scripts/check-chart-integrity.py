@@ -64,11 +64,11 @@ def inspect_failures(report):
             if m:
                 for cell in sus_cells(m[4]):
                     lanes[int(m[2],36)] += 1
-                    widths[int(cell[1],36)] += 1
+                    widths[(m[1],int(m[2],36),int(cell[1],36))] += 1
                     events[m[1]+"."+cell[0]] += 1
             elif re.match(r"^#\d{3}", line):
                 other[line[4:6]] += 1
-        print(key, "channel types", dict(events), "lanes", dict(lanes), "widths", dict(widths), "others", dict(other))
+        print(key, "channel types", dict(events), "lanes", dict(lanes), "widths", {k:v for k,v in widths.items() if k[2]%2 or sum(k[1:])>26}, "others", dict(other))
 
 
 def main():
