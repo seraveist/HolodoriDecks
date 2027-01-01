@@ -51,24 +51,23 @@ def verify_public(path):
         print(f"catalog={official['catalogRevision']}", file=out)
 
 
-def inspect_failures(report):
-    from collections import Counter
-    from holodori_decksim.chart_assets import sus_cells
-    for key, row in report["charts"].items():
-        if "timelineUnavailable" not in row:
-            continue
-        path = ROOT / ".local/chart-assets" / (row["chartHash"] + ".sus")
-        lanes, widths, events, other = Counter(), Counter(), Counter(), Counter()
-        for line in path.read_text(encoding="utf-8-sig").splitlines():
-            m = re.fullmatch(r"#\d{3}([13569])([0-9a-z])([a-zA-Z0-9]*):\s*(\w+)",line.strip())
-            if m:
-                for cell in sus_cells(m[4]):
-                    lanes[int(m[2],36)] += 1
-                    widths[(m[1],int(m[2],36),int(cell[1],36))] += 1
-                    events[m[1]+"."+cell[0]] += 1
-            elif re.match(r"^#\d{3}", line):
-                other[line[4:6]] += 1
-        print(key, "channel types", dict(events), "lanes", dict(lanes), "widths", {k:v for k,v in widths.items() if k[2]%2 or sum(k[1:])>26}, "others", dict(other))
+def audit_candidate(plan, official, retained):
+    """Require this run's verified official binding before testing the new public release."""
+    from holodori_decksim.master_publication import publication_proof, resolve_publication
+    from holodori_decksim.public_charts import audit_public_charts
+
+    commit = plan["upstream_commit"]
+    if (plan["status"] != "ready" or official.get("success") is not True
+            or official["source_commit"] != commit or official["master_version"] != plan["master_version"]
+            or not retained["charts"].keys() <= official["charts"].keys()
+            or any(row["diagnostic"] != "source-timeline-verified" for row in official["charts"].values())):
+        raise ValueError("Incomplete official chart coverage or different master")
+    receipt = resolve_publication(commit=commit)
+    if publication_proof(receipt) != plan["publication_proof"] or receipt["commit"] != commit:
+        raise ValueError("Master publication changed after preflight")
+    publication = receipt if receipt.get("method") == MIRROR_METHOD else None
+    upstream = dict(commit=commit, master_version=plan["master_version"], fileHashes=official["fileHashes"])
+    return audit_public_charts(upstream, publication, official)
 
 
 def main():
@@ -86,11 +85,19 @@ def main():
     upstream = json.loads((ROOT / "data/upstream.json").read_text())
     commit = upstream["commit"]
     if args.compare:
-        def read(runner):
-            folder = args.compare / f"chart-integrity-{os.environ['GITHUB_RUN_ID']}-{runner}"
-            return json.loads((folder / "report.json").read_bytes())
+        def folder(runner):
+            return args.compare / f"chart-integrity-{os.environ['GITHUB_RUN_ID']}-{runner}"
 
-        result = compare(read("ubuntu-latest"), read("macos-26"), commit)
+        official = json.loads((folder("macos-26") / "report.json").read_bytes())
+        request = folder("ubuntu-latest") / "request.json"
+        if request.exists():
+            plan = json.loads(request.read_bytes())
+            retained = json.loads((ROOT / "data/generated/chart-assets.json").read_bytes())
+            public = audit_candidate(plan, official, retained)
+            commit = plan["upstream_commit"]
+        else:
+            public = json.loads((folder("ubuntu-latest") / "report.json").read_bytes())
+        result = compare(public, official, commit)
         print(json.dumps(result))
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
             print("### Public and official SUS parity\n\n~~~json\n" + json.dumps(result, indent=2) + "\n~~~", file=out)
@@ -107,8 +114,6 @@ def main():
             report = audit_public_charts(upstream, publication)
         else:
             report = sync_chart_assets(commit, diagnostic=True, publication=publication)
-            if args.latest:
-                inspect_failures(report)
     except Exception as error:
         report = {"success": False, "source_commit": commit, "error": f"{type(error).__name__}: {error}"}
     args.output.parent.mkdir(parents=True, exist_ok=True)

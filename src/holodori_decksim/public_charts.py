@@ -63,8 +63,9 @@ def public_report(client, index, charts, commit):
                 charts=verified)
 
 
-def audit_public_charts(upstream, publication):
-    assets = json.loads((ROOT / "data/generated/chart-assets.json").read_bytes())
+def audit_public_charts(upstream, publication, assets=None):
+    if assets is None:
+        assets = json.loads((ROOT / "data/generated/chart-assets.json").read_bytes())
     master = AndroidMaster(upstream["commit"], publication=publication)
     hashes = {n: master.table(n)[1] for n in public_assets.CHART_INPUTS}
     master.validate_references(public_assets.CHART_INPUTS)

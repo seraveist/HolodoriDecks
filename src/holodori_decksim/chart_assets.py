@@ -268,9 +268,11 @@ def sync_chart_assets(commit: str, *, root: Path = ROOT, diagnostic: bool = Fals
     observation_path = cache / "catalog-observation.json"
     observation = read_json(observation_path, {})
     master = AndroidMaster(commit, publication=publication) if publication else AndroidMaster(commit)
-    rows = json.loads(master.table("MusicDifficultyChart.json")[0])
-    details = json.loads(master.table("MusicDifficulty.json")[0])
-    master.validate_references(("MusicDifficultyChart.json", "MusicDifficulty.json"))
+    from .public_assets import CHART_INPUTS
+    tables = {name: master.table(name) for name in CHART_INPUTS}
+    rows = json.loads(tables["MusicDifficultyChart.json"][0])
+    details = json.loads(tables["MusicDifficulty.json"][0])
+    master.validate_references(CHART_INPUTS)
     detail_index = {(x["music_id"], x["difficulty_type"]): x["data"] for x in details}
     # Always refresh the catalogue, including runs where the master is unchanged.
     current = fetch_catalog(catalog.fetch, HTTPError)
@@ -371,6 +373,8 @@ def sync_chart_assets(commit: str, *, root: Path = ROOT, diagnostic: bool = Fals
     if diagnostic:
         linked = {c["chartAssetId"] + ".sus" for c in charts.values() if "chartAssetId" in c}
         return {"source_commit": commit, "catalogRevision": current.revisionId,
+                "master_version": master.version, "assetToolCommit": TOOL_COMMIT,
+                "fileHashes": {name: digest for name, (_, digest) in tables.items()},
                 "catalogueSusCount": len(entries), "unboundSus": sorted(entries.keys() - linked),
                 "counts": dict(Counter(row["diagnostic"] for row in charts.values())),
                 "integrityFailures": sorted(failures, key=lambda row: row["chart"]),

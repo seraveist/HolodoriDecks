@@ -22,11 +22,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+      - &chart_python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
           python-version: '3.12'
       - name: Install existing pinned sync tooling
-        run: |
+        run: &chart_tools |
           python -m pip install --disable-pip-version-check --retries 5 --timeout 30 -e '.[test,sync]' 'httpx[http2]' cryptography
           python -m pip install --disable-pip-version-check --retries 5 --timeout 30 --no-deps 'git+https://github.com/HolodoriDB/holodori-scores@292549eaf4ac7b82bd239fcacb719bae6dfa7ad9'
       - name: Probe public index, chart and image files
@@ -55,7 +56,12 @@ jobs:
               if result["changed"]:
                   raise ValueError("Unchanged master would create a duplicate candidate")
           else:
-              print("::notice::Public replay ineligible, official verification required")
+              if plan["status"] != "ready":
+                  raise ValueError("No verifiable master for the public audit")
+              print("::notice::Verify public SUS on Ubuntu after the official binding arrives")
+              request = Path(".local/chart-integrity/request.json")
+              request.parent.mkdir(parents=True, exist_ok=True)
+              request.write_text(json.dumps(plan))
           PY
           git diff --exit-code -- data
       - name: Check official catalogues and one chart download
@@ -106,24 +112,70 @@ jobs:
       - name: Run parser and integrity regressions
         if: matrix.runner == 'macos-26'
         run: python -m pytest -q tests/test_chart_asset_sync.py tests/test_chart_parser_regression.py tests/test_master_migration.py
-      - name: Inspect the latest signed master against the official source
+      - name: Verify every chart from the latest completed master
         if: matrix.runner == 'macos-26'
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python scripts/check-chart-integrity.py --latest --output "$RUNNER_TEMP/latest.json"
-      - name: Verify all committed charts with the production validator
+        run: python scripts/check-chart-integrity.py --latest
+      - name: Validate the fresh sync candidate and safety gate in an isolated worktree
         if: matrix.runner == 'macos-26'
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: python scripts/check-chart-integrity.py
-      - name: Download and validate every public SUS on Ubuntu
-        if: matrix.runner == 'ubuntu-latest'
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          if [ ! -s .local/chart-integrity/report.json ]; then
-            python scripts/check-chart-integrity.py --public
-          fi
+          git worktree add --detach "$RUNNER_TEMP/candidate" HEAD
+          export PYTHONPATH="$RUNNER_TEMP/candidate/src"
+          export MASTER_BUILD_INPUTS=.local/verified-inputs
+          export UPSTREAM_COMMIT="$(python -c 'import json; print(json.load(open(".local/chart-integrity/report.json"))["source_commit"])')"
+          cd "$RUNNER_TEMP/candidate"
+          mkdir -p .local
+          cp -R "$GITHUB_WORKSPACE/.local/chart-assets" .local/
+          for data in boards memory-bonuses manifest cards characters music chart-index exact-runtime-index; do
+            cp "data/generated/$data.json" "/tmp/$data-before.json"
+          done
+          holodori-sync --commit "$UPSTREAM_COMMIT"
+          node scripts/build-i18n.mjs
+          node scripts/build-chart-index.mjs
+          curl --fail --location --silent --show-error --retry 3 --retry-delay 2 \
+            -o /tmp/holodori-chart-timelines.json \
+            https://raw.githubusercontent.com/asciisyaez/yagoo-dori/6c2c95d52c268862d34fb523d965f09a3108bbbd/data/generated/holodori-chart-timelines.json
+          node scripts/build-exact-runtime-index.mjs --input /tmp/holodori-chart-timelines.json
+          node scripts/test-song-corpus.mjs --runtime /tmp/holodori-chart-timelines.json
+
+          python scripts/validate-generated-data.py --baseline /tmp/manifest-before.json
+          python -m pytest -q tests/test_sync.py tests/test_master_migration.py tests/test_chart_asset_sync.py tests/test_chart_parser_regression.py tests/test_board_data.py
+
+          python scripts/check-automation-gate.py master \
+            --previous-cards /tmp/cards-before.json \
+            --current-cards data/generated/cards.json \
+            --previous-characters /tmp/characters-before.json \
+            --current-characters data/generated/characters.json \
+            --previous-music /tmp/music-before.json \
+            --current-music data/generated/music.json \
+            --previous-chart-index /tmp/chart-index-before.json \
+            --current-chart-index data/generated/chart-index.json \
+            --previous-runtime-index /tmp/exact-runtime-index-before.json \
+            --current-runtime-index data/generated/exact-runtime-index.json \
+            --previous-boards /tmp/boards-before.json \
+            --current-boards data/generated/boards.json \
+            --previous-memory /tmp/memory-bonuses-before.json \
+            --current-memory data/generated/memory-bonuses.json \
+            --output /tmp/master-automerge-gate.json
+          python - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          gate = json.load(open('/tmp/master-automerge-gate.json', encoding='utf-8'))
+          if type(gate["safe"]) is not bool: raise ValueError("Invalid safety result")
+          print(f"safe={str(bool(gate['safe'])).lower()}")
+          print(f"reason_count={len(gate['reasons'])}")
+          PY
+
+          python - <<'TESTGATE'
+          import json
+          gate = json.load(open('/tmp/master-automerge-gate.json'))
+          print('Master gate', gate['safe'], gate['reasons'])
+          idx = json.load(open('data/generated/chart-index.json'))
+          print('Coverage', idx['chart_count'], idx['exact_metadata_count'])
+          assert gate['safe'] and not gate['reasons']
+          TESTGATE
       - name: Require unchanged generated data
         if: always()
         run: git diff --exit-code -- data
@@ -133,7 +185,7 @@ jobs:
         with:
           name: chart-integrity-${{ github.run_id }}-${{ matrix.runner }}
           overwrite: true
-          path: .local/chart-integrity/report.json
+          path: .local/chart-integrity/*.json
           if-no-files-found: error
           retention-days: 7
     if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.diagnostics)
@@ -171,7 +223,7 @@ jobs:
     needs: [catalogue, assignment, retry]
     if: always() && !cancelled() && needs.catalogue.result != 'skipped'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
     steps:
       - name: Require complete network probes
         env:
@@ -200,8 +252,18 @@ jobs:
         with:
           pattern: chart-integrity-${{ github.run_id }}-*
           path: integrity
-      - name: Compare raw SUS and scoring timelines from both collectors
-        run: PYTHONPATH=src python scripts/check-chart-integrity.py --compare integrity
+      - *chart_python
+      - name: Install pinned parser for a changed master or catalogue
+        if: hashFiles('integrity/*/request.json') != ''
+        run: *chart_tools
+      - name: Verify public SUS and compare scoring timelines from both collectors
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PYTHONPATH: src
+        run: python scripts/check-chart-integrity.py --compare integrity
+      - name: Require unchanged generated data
+        if: always()
+        run: git diff --exit-code -- data
   freshness:
     runs-on: ubuntu-latest
     timeout-minutes: 10
