@@ -6,6 +6,15 @@ from pathlib import Path
 import re
 
 
+# Only delivery receipts carry a PR number. Bundle names carry the workflow run ID.
+STATES = frozenset("""
+    planning-failed deferred collection-failure collection-cancelled collection-skipped
+    collection-abandoned collection-timed_out collection-invalid asset-errors catalog-failed
+    missing current validation-failed validation-incomplete verified review replan
+    publication-failed merged merge-unconfirmed
+""".split())
+
+
 def outcome(needs, lane, writing):
     master = lane == "master"
     plan = needs["preflight" if master else "plan_portraits"]
@@ -54,6 +63,8 @@ def receipts(needs, lanes, writing):
         state = row["state"]
         if state in ("unchanged", "collection-unassigned"):
             continue
+        if state not in STATES:
+            raise ValueError(f"Unknown delivery state: {state}")
         row.update(base=os.environ["GITHUB_SHA"], run=os.environ["GITHUB_RUN_ID"])
         Path(f"{lane}.json").write_text(json.dumps(row, indent=2) + "\n")
         key = row["candidate"].get("head_sha") or row["source"].get("upstream_commit") or row["base"]
@@ -70,10 +81,16 @@ def observe(runs, get):
     artifacts = get("actions/artifacts?per_page=100")["artifacts"]
     by_run = {}
     for item in artifacts:
-        match = re.fullmatch(r"hd2-(master|portraits)-([a-z-]+)-([a-f0-9]{40})-(\d+)-(\d+)", item["name"])
+        match = re.fullmatch(r"hd2-(master|portraits)-([a-z_-]+)-([a-f0-9]{40})-(\d+)-(\d+)", item["name"])
         if match and not item["expired"] and item.get("workflow_run"):
             lane, state, key, number, attempt = match.groups()
-            by_run.setdefault(item["workflow_run"]["id"], {})[lane, int(attempt)] = state, key, number
+            if state not in STATES:
+                continue
+            receipts = by_run.setdefault(item["workflow_run"]["id"], {})
+            identity = lane, int(attempt)
+            if identity in receipts and receipts[identity] != (state, key, number):
+                raise ValueError(f"Conflicting {lane} delivery receipts")
+            receipts[identity] = state, key, number
     failures = []
     for lane in ("master", "portraits"):
         history = [(row, run) for run in runs if (row := by_run.get(run["id"], {}).get((lane, run["run_attempt"])))]

@@ -51,10 +51,31 @@ def verify_public(path):
         print(f"catalog={official['catalogRevision']}", file=out)
 
 
+def inspect_failures(report):
+    from collections import Counter
+    from holodori_decksim.chart_assets import sus_cells
+    for key, row in report["charts"].items():
+        if "timelineUnavailable" not in row:
+            continue
+        path = ROOT / ".local/chart-assets" / (row["chartHash"] + ".sus")
+        lanes, widths, events, other = Counter(), Counter(), Counter(), Counter()
+        for line in path.read_text(encoding="utf-8-sig").splitlines():
+            m = re.fullmatch(r"#\d{3}([13569])([0-9a-z])([a-zA-Z0-9]*):\s*(\w+)",line.strip())
+            if m:
+                for cell in sus_cells(m[4]):
+                    lanes[int(m[2],36)] += 1
+                    widths[int(cell[1],36)] += 1
+                    events[m[1]+"."+cell[0]] += 1
+            elif re.match(r"^#\d{3}", line):
+                other[line[4:6]] += 1
+        print(key, "channel types", dict(events), "lanes", dict(lanes), "widths", dict(widths), "others", dict(other))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--public", action="store_true")
+    mode.add_argument("--latest", action="store_true")
     mode.add_argument("--verify-public", type=Path)
     mode.add_argument("--compare", type=Path)
     parser.add_argument("--output", type=Path, default=ROOT / ".local/chart-integrity/report.json")
@@ -75,6 +96,10 @@ def main():
             print("### Public and official SUS parity\n\n~~~json\n" + json.dumps(result, indent=2) + "\n~~~", file=out)
         return 0
     receipt = upstream.get("publication", {})
+    if args.latest:
+        from holodori_decksim.master_publication import resolve_publication
+        receipt = resolve_publication()
+        commit = receipt["commit"]
     publication = receipt if receipt.get("method") == MIRROR_METHOD else None
     try:
         if args.public:
@@ -82,6 +107,8 @@ def main():
             report = audit_public_charts(upstream, publication)
         else:
             report = sync_chart_assets(commit, diagnostic=True, publication=publication)
+            if args.latest:
+                inspect_failures(report)
     except Exception as error:
         report = {"success": False, "source_commit": commit, "error": f"{type(error).__name__}: {error}"}
     args.output.parent.mkdir(parents=True, exist_ok=True)

@@ -99,8 +99,6 @@ def short_chart_sp_slots(text, music_id):
 
 def validate_timeline(meta: dict, chart: dict, values: dict, *, visual_guides_verified=False, source_slots=None) -> dict:
     notes = meta.get("notes", [])
-    if len(notes) != chart["fullComboNoteCount"]:
-        raise ValueError("parser note count differs from verified SUS/master")
     counts = Counter()
     previous = -1
     for kind, time in notes:
@@ -109,16 +107,13 @@ def validate_timeline(meta: dict, chart: dict, values: dict, *, visual_guides_ve
             raise ValueError("invalid scoring note or note order")
         counts[base] += 1
         previous = time
-    for kind, name in COUNTS.items():
-        if counts[kind] != int(values[f"{name}_NOTE_COUNT"]):
-            # Keep the first failing category, but include every category so a
-            # reclassification can be distinguished from lost/extra events.
-            # Diagnostics never change the parsed notes or verified counts.
-            detail = ", ".join(
-                f"{category}=parsed:{counts[category]}/sus:{int(values[f'{header}_NOTE_COUNT'])}"
-                for category, header in COUNTS.items()
-            )
-            raise ValueError(f"parser {kind} count differs from verified SUS; {detail}")
+    expected = {k: int(values[f"{name}_NOTE_COUNT"]) for k, name in COUNTS.items()}
+    total = chart["fullComboNoteCount"]
+    if len(notes) != total or counts != Counter(expected):
+        kind = "note" if len(notes) != total else next(k for k in expected if counts[k] != expected[k])
+        detail = ", ".join(f"{k}=parsed:{counts[k]}/sus:{v}" for k, v in expected.items())
+        raise ValueError(f"parser {kind} count differs from verified SUS/master; "
+                         f"parsed={len(notes)}, expected={total}; {detail}")
     damage = int(values.get("DAMAGE_NOTE_COUNT", 0))
     ghosts = int(values.get("GHOST_NOTE_COUNT", 0))
     key = f"{chart.get('musicId', '')}:{chart.get('difficulty', '')}"
@@ -364,6 +359,8 @@ def sync_chart_assets(commit: str, *, root: Path = ROOT, diagnostic: bool = Fals
         charts = dict(sorted(pool.map(inspect, rows)))
     unavailable = [key for key, row in charts.items() if "timelineUnavailable" in row]
     if unavailable:
+        for key in unavailable[:20]:
+            print(f"[chart-assets] {key}: {charts[key]['timelineUnavailable']}", file=sys.stderr)
         print(f"::warning title=Chart timeline unavailable::{len(unavailable)} timeline(s) failed validation. "
               f"Check chart-assets or the diagnostic report for {', '.join(unavailable[:20])}", file=sys.stderr)
     if diagnostic:

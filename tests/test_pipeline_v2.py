@@ -350,6 +350,25 @@ def test_only_app_can_update_protected_state(monkeypatch, issue):
         with pytest.raises(ValueError): fn(get)
 
 
+@pytest.mark.parametrize("lane", ["master", "portraits"])
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize("state", ["verified", "review", "validation-failed"])
+def test_bundle_ids_never_become_pr_numbers(lane, reverse, state, capsys):
+    runs = [dict(id=42, run_attempt=1, created_at="2026-12-31T11:04:22Z")]
+    def artifact(kind, number):
+        return dict(name=f"hd2-{lane}-{kind}-{'a'*40}-{number}-1", expired=False, workflow_run=dict(id=42))
+    items = [artifact(state, 0), artifact("bundle", 42), artifact("other-file", 77)]
+    def get(path):
+        assert path.startswith("actions/artifacts?")
+        return dict(artifacts=items[::-1] if reverse else items)
+    if state == "validation-failed":
+        with pytest.raises(ValueError, match=state):
+            sync_delivery.observe(runs, get)
+    else:
+        sync_delivery.observe(runs, get)
+        assert f"{lane} {state}" in capsys.readouterr().out
+
+
 def test_delivery_does_not_forget_validation_failure_after_unchanged_poll(tmp_path, monkeypatch, capsys):
     key = "a"*40
     needs = {name:dict(outputs={}, result="success") for name in
