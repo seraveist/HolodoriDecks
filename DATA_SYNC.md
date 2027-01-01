@@ -87,14 +87,14 @@ immutable automation/v2-master-<candidate SHA> branch
         ↓
 automated review PR (when repository permission allows)
         ↓
-independent PR validation and manual review or eligible automatic merge
+report verified candidate status, then manual review or eligible automatic merge
         ↓
 GitHub Pages deployment
 ```
 
 The two collection lanes in `sync.yml` transfer immutable bundles by artifact ID to read-only validation. See [operation and recovery](ACTIONS.md).
 
-Only a push to main or an explicitly targeted recovery enters publication. Polling never dispatches a deployment.
+Publication accepts a push to main or an exact main SHA dispatched after a bot merge or for recovery. Polling never dispatches a deployment.
 
 ## Workflow
 
@@ -104,11 +104,11 @@ Manual inputs:
 
 - `force`: rebuild the currently resolved snapshot even if source references are unchanged.
 - `dry_run`: normalize the selected ref and, when there is a generated diff, run the full reusable validation (including source and public browser checks). The exact candidate is transferred as a short-lived Git bundle artifact, not pushed to a branch. No PR, merge, or deployment is performed.
-- `auto_merge` defaults to false for manual runs. Require `SYNC_TOKEN`, automatic mode, an eligible candidate and a verified PR before attempting a merge.
+- `auto_merge` defaults to false for manual runs. Require automatic mode, an eligible candidate and a verified PR before attempting a merge.
 
 Dry runs check out the selected workflow ref so a fix branch can be tested before merge. Publishing runs always generate updates from current `main`.
 
-The default token opens review PRs when permitted. A repository-scoped `SYNC_TOKEN` enables automatic PR checks and merges. Each candidate gets an immutable branch. A moving main invalidates the candidate. The next scheduled or manual collection replans from the new main.
+The built-in `GITHUB_TOKEN` opens PRs, reports successful validation and merges eligible changes. A separate job dispatches publication for the confirmed squash and requests a portrait sync after a master merge. Each candidate gets an immutable branch. A moving main invalidates the candidate. The next scheduled or manual collection replans from the new main.
 
 ## Core normalization
 
@@ -244,7 +244,7 @@ Ubuntu preflight checks manifest/report schema, completion, master version, app 
 
 `LiveSkillEffectTarget` is included in `master_refs.targets`. Production scoring and support audits use these definitions through `js/skill-target.js`; ID parsing remains only for archived snapshots without this table. Scoring support audits cover selectable 4/5-star cards. All source cards remain available for data/board relationships.
 
-Only the PR gate issues the required validate check. Candidate runs have distinct names and cannot replace the required PR result.
+Ordinary PRs use the required validate check. For bot PRs the publisher reports the same gate as a commit status only when the approved workflow output, restored bundle and PR head agree. The merge preview must match the tested tree and both expected parents.
 
 Pages admission is read-only. Unknown observations, in-flight writes and unconfirmed failures block another submission. Recheck the precise current SHA and resume from the last confirmed stage.
 
