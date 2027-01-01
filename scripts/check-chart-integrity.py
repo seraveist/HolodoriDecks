@@ -59,6 +59,7 @@ def audit_candidate(plan, official, retained):
     commit = plan["upstream_commit"]
     if (plan["status"] != "ready" or official.get("success") is not True
             or official["source_commit"] != commit or official["master_version"] != plan["master_version"]
+            or official["publicationProof"] != plan["publication_proof"]
             or not retained["charts"].keys() <= official["charts"].keys()
             or any(row["diagnostic"] != "source-timeline-verified" for row in official["charts"].values())):
         raise ValueError("Incomplete official chart coverage or different master")
@@ -85,18 +86,16 @@ def main():
     upstream = json.loads((ROOT / "data/upstream.json").read_text())
     commit = upstream["commit"]
     if args.compare:
-        def folder(runner):
-            return args.compare / f"chart-integrity-{os.environ['GITHUB_RUN_ID']}-{runner}"
+        def read(runner):
+            folder = args.compare / f"chart-integrity-{os.environ['GITHUB_RUN_ID']}-{runner}"
+            return json.loads((folder / "report.json").read_bytes())
 
-        official = json.loads((folder("macos-26") / "report.json").read_bytes())
-        request = folder("ubuntu-latest") / "request.json"
-        if request.exists():
-            plan = json.loads(request.read_bytes())
+        public, official = read("ubuntu-latest"), read("macos-26")
+        if "plan" in public:
+            plan = public["plan"]
             retained = json.loads((ROOT / "data/generated/chart-assets.json").read_bytes())
             public = audit_candidate(plan, official, retained)
             commit = plan["upstream_commit"]
-        else:
-            public = json.loads((folder("ubuntu-latest") / "report.json").read_bytes())
         result = compare(public, official, commit)
         print(json.dumps(result))
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
@@ -104,7 +103,7 @@ def main():
         return 0
     receipt = upstream.get("publication", {})
     if args.latest:
-        from holodori_decksim.master_publication import resolve_publication
+        from holodori_decksim.master_publication import resolve_publication, publication_proof
         receipt = resolve_publication()
         commit = receipt["commit"]
     publication = receipt if receipt.get("method") == MIRROR_METHOD else None
@@ -114,6 +113,8 @@ def main():
             report = audit_public_charts(upstream, publication)
         else:
             report = sync_chart_assets(commit, diagnostic=True, publication=publication)
+            if args.latest:
+                report["publicationProof"] = publication_proof(receipt)
     except Exception as error:
         report = {"success": False, "source_commit": commit, "error": f"{type(error).__name__}: {error}"}
     args.output.parent.mkdir(parents=True, exist_ok=True)

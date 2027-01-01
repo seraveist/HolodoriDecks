@@ -254,7 +254,7 @@ def project_fixture(raw, **overrides):
                  fullComboNoteCount=10)
     chart.update(overrides)
     score, lengths = parser.load_sus(StringIO(raw.decode()))
-    return verified_source_timeline(raw, score, lengths, chart, headers(raw, "m9999", 10),
+    return verified_source_timeline(raw, score, lengths, chart, headers(raw, "m9999", chart["fullComboNoteCount"]),
                                     parser.load_sus, parser.chart_metadata)[0]
 
 
@@ -273,7 +273,7 @@ def test_right_half_single_requires_a_reversible_grid_and_independent_timing_che
 
 @pytest.mark.parametrize("replacement", [b"1n:0x0122", b"1o:0x0121", b"1o:0x0124",
                                            b"1o:0x0", b"1i:0x0122", b"1o:0x0120", b"7o:0x0122"])
-def test_unknown_clipped_odd_or_truncated_grid_is_never_rounded(replacement):
+def test_unsupported_lanes_bounds_and_truncated_cells_are_rejected(replacement):
     from holodori_decksim.chart_parser import double_grid_views
     assert double_grid_views(double_fixture().replace(b"1o:0x0122", replacement).decode()) is None
 
@@ -300,3 +300,29 @@ def test_projected_chart_still_needs_exact_sus_categories():
     raw = raw.replace(b"FLICK_NOTE_COUNT 0", b"FLICK_NOTE_COUNT 1")
     with pytest.raises(ValueError, match="parser tap count differs"):
         project_fixture(raw)
+
+
+def mixed_grid(marker="17"):
+    # Two slides share an end lane and beat. Only the wider end has a flick.
+    raw = double_fixture().decode()
+    for name, old, new in (("FULL_COMBO", 10, 19), ("LONG_START", 1, 2),
+                           ("LONG_CONTINUE", 7, 14), ("LONG_FLICK_END", 0, 1)):
+        raw = raw.replace(f"{name}_NOTE_COUNT {old}", f"{name}_NOTE_COUNT {new}")
+    return (raw + f"#000341:17\n#001321:27\n#00152:{marker}\n").encode()
+
+
+def test_projected_grid_keeps_odd_width_for_the_unique_shared_flick():
+    raw = mixed_grid()
+    assert len(parse(raw)["notes"]) == 18
+    result = project_fixture(raw, fullComboNoteCount=19)
+    assert len(result["notes"]) == 19
+    assert result["notes"][-2:] == [["long_end", 2.0], ["long_flick_end", 2.0]]
+    assert result["parserAdapter"]["recoveredSingles"] == 1
+    assert [m["combo"] for m in result["skills"]] == [0, 4, 8, 13, 17]
+    assert result["fever"] == {"start": 2.0, "end": 3.0}
+
+
+@pytest.mark.parametrize("marker", ["15", "17\n#00152:17"])
+def test_projection_cannot_invent_or_choose_between_flick_markers(marker):
+    with pytest.raises(ValueError, match="parser long_end count differs"):
+        project_fixture(mixed_grid(marker), fullComboNoteCount=19)

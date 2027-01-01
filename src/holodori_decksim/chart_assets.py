@@ -212,6 +212,7 @@ def verified_source_timeline(raw, score, lengths, chart, values, load_sus, chart
             control = chart_metadata(stripped, stripped_lengths)
             visual = (not any(type(note).__name__ == "Guide" for note in stripped.notes)
                       and all(control.get(field) == meta.get(field) for field in ("notes", "skills", "fever")))
+
     def validated(candidate):
         checked = validate_timeline(candidate, chart, values, visual_guides_verified=visual, source_slots=source_slots)
         if recovered:
@@ -260,6 +261,7 @@ def sync_chart_assets(commit: str, *, root: Path = ROOT, diagnostic: bool = Fals
     from holodori_asset_tools.crypto.resource import decrypt
     from holodori.scores import chart_metadata, load_sus
     from httpx import HTTPError
+    from .public_assets import CHART_INPUTS
 
     generated = root / "data/generated"
     target = generated / "chart-assets.json"
@@ -268,7 +270,6 @@ def sync_chart_assets(commit: str, *, root: Path = ROOT, diagnostic: bool = Fals
     observation_path = cache / "catalog-observation.json"
     observation = read_json(observation_path, {})
     master = AndroidMaster(commit, publication=publication) if publication else AndroidMaster(commit)
-    from .public_assets import CHART_INPUTS
     tables = {name: master.table(name) for name in CHART_INPUTS}
     rows = json.loads(tables["MusicDifficultyChart.json"][0])
     details = json.loads(tables["MusicDifficulty.json"][0])

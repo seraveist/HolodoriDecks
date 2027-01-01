@@ -369,6 +369,23 @@ def test_bundle_ids_never_become_pr_numbers(lane, reverse, state, capsys):
         assert f"{lane} {state}" in capsys.readouterr().out
 
 
+def test_real_delivery_pr_must_match_and_conflicting_receipts_fail():
+    key = "a" * 40
+    runs = [dict(id=42, run_attempt=1, created_at="2026-12-31T11:04:22Z")]
+    items = [dict(name=f"hd2-master-{kind}-{key}-{number}-1", expired=False, workflow_run=dict(id=42))
+             for kind, number in (("review", 5), ("bundle", 42))]
+    def get(path):
+        if path.startswith("actions/artifacts?"):
+            return dict(artifacts=items)
+        assert path == "pulls/5"
+        return dict(head=dict(sha="b" * 40), base=dict(ref="main"))
+    with pytest.raises(ValueError, match="Delivery PR changed"):
+        sync_delivery.observe(runs, get)
+    items.append(dict(items[0], name=items[0]["name"].replace("review", "verified")))
+    with pytest.raises(ValueError, match="Conflicting"):
+        sync_delivery.observe(runs, get)
+
+
 def test_delivery_does_not_forget_validation_failure_after_unchanged_poll(tmp_path, monkeypatch, capsys):
     key = "a"*40
     needs = {name:dict(outputs={}, result="success") for name in
