@@ -12,7 +12,7 @@
 
 - 기본 봇으로 PR을 만들려면 저장소의 Actions 설정에서 PR 생성이 허용되어야 합니다. 권한 오류는 실패로 표시합니다.
 - 별도 토큰을 등록할 필요가 없습니다. 읽기 전용 `validate.yml`이 선택된 검사를 모두 마친 후 반환한 SHA와, 게시 작업이 같은 번들에서 복원한 HEAD 및 PR의 SHA가 같아야 합니다. 게시 작업만 `statuses: write` 권한으로 해당 커밋에 `validate` 결과와 실행 링크를 기록합니다. 일반 PR은 기존 `pull_request` 검사를 사용합니다.
-- 기본 토큰으로 만든 PR의 추가 워크플로는 실행 승인을 기다릴 수 있습니다. [GitHub의 후속 실행 조건](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow) 때문에 봇 병합 뒤에는 전용 작업이 `actions: write`로 `publish.yml`에 확정된 SHA를 전달합니다. 마스터 병합 뒤에만 이미지 동기화도 한 번 요청합니다.
+- 기본 토큰으로 만든 PR의 추가 워크플로는 실행 승인을 기다릴 수 있습니다. 이로 인해 PR이 `unstable`이면 봇의 중복 검사 한 건만 승인 대기이고 실제 체크가 0건이며 방금 기록한 필수 검사만 성공한 경우에 한해 일반 병합을 요청합니다. 검사 실패나 다른 상태가 있으면 중단합니다. [GitHub의 후속 실행 조건](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow) 때문에 봇 병합 뒤에는 전용 작업이 `actions: write`로 `publish.yml`에 확정된 SHA를 전달합니다. 마스터 병합 뒤에만 이미지 동기화도 한 번 요청합니다.
 - `main`의 GitHub Actions 필수 검사 `validate`, 최신 기준 강제, 관리자 적용, 강제 푸시와 삭제 금지를 유지합니다. 병합은 GitHub의 일반 squash 요청으로 처리합니다. 필수 승인이나 서버의 병합 거절을 우회하지 않습니다.
 - 수동 실행은 기본적으로 `dry_run=true`입니다. 게시하려면 `main`에서 `dry_run=false`, 자동 병합까지 요청하려면 `auto_merge=true`도 지정합니다. 재실행이나 포크에서는 게시하지 않습니다.
 - 같은 후보는 같은 브랜치와 PR을 사용합니다. 종료된 PR은 다시 열지 않습니다. 마스터와 이미지가 동시에 변경되면 마스터부터 게시하고 다음 main에서 이미지를 다시 생성합니다.
