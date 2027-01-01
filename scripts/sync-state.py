@@ -55,6 +55,21 @@ def request(method, path, **fields):
     return json.loads(cmd(*args))
 
 
+def unstarted_duplicate(head, number, status_id):
+    # A bot PR can have an approval request with zero jobs, making the PR "unstable".
+    runs = api(f"actions/runs?event=pull_request&head_sha={head}&per_page=2")
+    if runs["total_count"] != 1:
+        return False
+    run, = runs["workflow_runs"]
+    if not (run["path"] == ".github/workflows/validate.yml" and run["head_sha"] == head
+            and run["actor"]["login"] == "github-actions[bot]" and run["conclusion"] == "action_required"
+            and [p["number"] for p in run["pull_requests"]] == [number]):
+        return False
+    combined = api(f"commits/{head}/status")
+    return (combined["state"] == "success" and [s["id"] for s in combined["statuses"]] == [status_id]
+            and api(f"commits/{head}/check-runs?per_page=1")["total_count"] == 0)
+
+
 def publish():
     head, lane = E["EXPECTED_HEAD"], E["LANE"]
     base = current()
@@ -99,8 +114,10 @@ def publish():
     for _ in range(20):
         pr = api(f"pulls/{number}")
         verify_pr(pr, head, branch, base)
-        if pr.get("mergeable") is True and pr.get("mergeable_state") == "clean" and pr.get("merge_commit_sha"):
-            break
+        if pr.get("mergeable") is True and pr.get("merge_commit_sha"):
+            state = pr.get("mergeable_state")
+            if state == "clean" or (state == "unstable" and unstarted_duplicate(head, number, status["id"])):
+                break
         time.sleep(3)
     else:
         raise ValueError(f"PR #{number} is not ready to merge: {pr.get('mergeable_state')}")

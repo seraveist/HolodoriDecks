@@ -662,6 +662,7 @@ jobs:
       contents: write
       pull-requests: write
       actions: read
+      checks: read
       statuses: write
     env:
       LANE: master

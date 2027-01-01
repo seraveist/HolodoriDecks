@@ -43,7 +43,7 @@ def test_workflow_policy():
                 assert job["permissions"] == {"contents":"write"}
             elif name == "sync" and key in ("publish_master","publish_portraits"):
                 assert job["permissions"] == {"contents":"write", "pull-requests":"write",
-                                                "actions":"read", "statuses":"write"}
+                                                "actions":"read", "checks":"read", "statuses":"write"}
             elif name == "sync" and key == "dispatch":
                 assert job["permissions"] == {"actions":"write"}
             elif name != "publish":
@@ -397,6 +397,7 @@ def test_delivery_does_not_forget_validation_failure_after_unchanged_poll(tmp_pa
     "clean", "pr_only", "existing", "base", "head", "closed", "draft", "author", "review",
     "stale", "wrong_check", "lost", "unmerged", "tree", "preview", "changed", "duplicate",
     "wrong_proof", "no_proof", "checkout", "issuer", "failed_status", "blocked", "pending", "advanced",
+    "approval", "failed", "other_run", "other_pr", "two_runs", "other_actor", "started", "replaced", "red",
 ])
 def test_writer_lifecycle(monkeypatch, tmp_path, lane, fault):
     base, head, tree, squash = [c * 40 for c in "abcd"]
@@ -409,6 +410,8 @@ def test_writer_lifecycle(monkeypatch, tmp_path, lane, fault):
               user={"login":"other" if fault=="author" else owner}, base=dict(ref="main",sha=base),
               head=dict(sha=head,ref=branch,repo=dict(full_name=repo)), merge_commit_sha="preview",
               mergeable=True, mergeable_state="blocked" if fault=="blocked" else "clean")
+    if fault in ("approval","failed","other_run","other_pr","two_runs","other_actor","started","replaced","red"):
+        pr["mergeable_state"] = "unstable"
     if fault=="base": pr["base"]["sha"]=head
     if fault=="head": pr["head"]["sha"]=base
     rows = [pr,pr] if fault=="duplicate" else [pr] if fault in ("existing","closed") else []
@@ -419,6 +422,17 @@ def test_writer_lifecycle(monkeypatch, tmp_path, lane, fault):
         if path == "pulls/10":
             if fault == "pending" and not waits: return dict(pr, mergeable=None)
             return pr
+        if path == f"actions/runs?event=pull_request&head_sha={head}&per_page=2":
+            run = dict(path="other" if fault=="other_run" else ".github/workflows/validate.yml", head_sha=head,
+                       actor=dict(login="other" if fault=="other_actor" else owner),
+                       conclusion="failure" if fault=="failed" else "action_required",
+                       pull_requests=[dict(number=11 if fault=="other_pr" else 10)])
+            count = 2 if fault=="two_runs" else 1
+            return dict(total_count=count, workflow_runs=[run]*count)
+        if path == f"commits/{head}/status":
+            return dict(state="failure" if fault=="red" else "success", statuses=[dict(id=6 if fault=="replaced" else 5)])
+        if path == f"commits/{head}/check-runs?per_page=1":
+            return dict(total_count=int(fault=="started"))
         if path == "branches/main":
             if fault == "changed": pr["head"]["sha"] = base
             return dict(protected=True, protection=dict(required_status_checks={
@@ -447,7 +461,7 @@ def test_writer_lifecycle(monkeypatch, tmp_path, lane, fault):
             assert fields["target_url"] == f"https://github.com/{repo}/actions/runs/50"
             statuses.append(fields)
             if fault == "failed_status": fields["state"] = "error"
-            return dict(fields, creator=dict(login="other" if fault=="issuer" else owner))
+            return dict(fields, id=5, creator=dict(login="other" if fault=="issuer" else owner))
         assert method=="PUT" and path=="pulls/10/merge" and fields==dict(merge_method="squash",sha=head)
         merges.append(path)
         pr.update(merged=fault!="unmerged", merge_commit_sha=squash)
@@ -460,7 +474,7 @@ def test_writer_lifecycle(monkeypatch, tmp_path, lane, fault):
     for key, value in dict(E=env, api=get, cmd=command, request=request, current=current,
                            candidate=lambda *args:None).items():
         monkeypatch.setitem(publisher.__globals__,key,value)
-    if fault in ("clean","lost","existing","pending"):
+    if fault in ("clean","lost","existing","pending","approval"):
         assert publisher()=="merged-"+squash
     elif fault in ("pr_only","review"):
         assert publisher()=="review"
@@ -469,7 +483,7 @@ def test_writer_lifecycle(monkeypatch, tmp_path, lane, fault):
     invalid = fault in ("wrong_proof","no_proof","checkout")
     assert len(created) == len(pushes) == int(not rows and not invalid)
     assert len(statuses) == int(not invalid and fault not in ("duplicate","closed","head","base","draft","author"))
-    assert len(merges) == int(fault in ("clean","lost","existing","unmerged","tree","pending"))
+    assert len(merges) == int(fault in ("clean","lost","existing","unmerged","tree","pending","approval"))
 
 
 @pytest.mark.parametrize("lane", ["master", "portraits"])
