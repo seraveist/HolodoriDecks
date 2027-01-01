@@ -47,11 +47,12 @@ on:
         type: boolean
       scope:
         type: choice
-        description: Collection scope
+        description: Collection scope or read-only writer check on main
         options:
           - both
           - master
           - portraits
+          - writer-check
         default: both
 permissions:
   contents: read
@@ -733,7 +734,8 @@ jobs:
       - *checkout
       - *original
       - *restore
-      - name: Create repository-scoped merge writer
+      - &merge_app
+        name: Create repository-scoped merge writer
         id: app
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e
         with:
@@ -751,10 +753,28 @@ jobs:
       - route
       - sync
       - publish_master
-    if: needs.route.outputs.auto == 'true' && needs.publish_master.outputs.decision == 'ready-to-merge'
+    if: >-
+      !cancelled() && needs.route.outputs.auto == 'true' && needs.publish_master.result == 'success' &&
+      needs.publish_master.outputs.decision == 'ready-to-merge'
     outputs:
       decision: ${{ steps.write.outputs.decision }}
     environment: sync-writer
+  writer_check:
+    needs: route
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+      inputs.scope == 'writer-check' && inputs.dry_run && !inputs.auto_merge
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: sync-writer
+    steps:
+      - *checkout
+      - *merge_app
+      - name: Verify App and branch rules without creating a candidate, PR or merge
+        run: python scripts/sync-state.py check
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
   validate_portraits:
     needs: portraits
     if: needs.portraits.outputs.has_diff == 'true' && needs.portraits.outputs.produced != ''
@@ -806,7 +826,9 @@ jobs:
       - route
       - portraits
       - publish_portraits
-    if: needs.route.outputs.auto == 'true' && needs.publish_portraits.outputs.decision == 'ready-to-merge'
+    if: >-
+      !cancelled() && needs.route.outputs.auto == 'true' && needs.publish_portraits.result == 'success' &&
+      needs.publish_portraits.outputs.decision == 'ready-to-merge'
     outputs:
       decision: ${{ steps.write.outputs.decision }}
     environment: sync-writer
