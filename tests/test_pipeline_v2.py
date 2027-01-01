@@ -241,6 +241,7 @@ def test_separate_open_and_merge(lane):
     assert "publish_" + lane in merger["needs"]
     assert "ready-to-merge" in merger["if"] and "always" not in merger["if"]
     assert "merge_" + lane in sync["summary"]["needs"]
+    assert "!cancelled()" in merger["if"] and f"needs.publish_{lane}.result == 'success'" in merger["if"]
 
 
 @pytest.mark.parametrize("corruption", ["clean","parent","tree","ambiguous","owner","branch"])
@@ -302,6 +303,50 @@ def test_modes(mode, opens, merges, event):
     if event == "workflow_dispatch":
         assert not pipeline.route(dict(env, DRY="true"))["writing"]
         assert not pipeline.route(dict(env, AUTO_REQUESTED="false"))["auto"]
+
+
+def test_writer_check_is_a_main_only_dry_run():
+    assert "writer-check" in flows["sync"][True]["workflow_dispatch"]["inputs"]["scope"]["options"]
+    job = sync["writer_check"]
+    assert job["environment"] == "sync-writer" and job["needs"] == "route"
+    assert [s["run"] for s in job["steps"] if "run" in s] == ["python scripts/sync-state.py check"]
+    env = dict(MODE="auto", GITHUB_EVENT_NAME="workflow_dispatch", SCOPE="writer-check",
+               GITHUB_REF="refs/heads/main", GITHUB_RUN_ATTEMPT="1", DRY="true", AUTO_REQUESTED="false")
+    assert not any(pipeline.route(env).values())
+    for bad in (dict(GITHUB_REF="refs/heads/pr"), dict(GITHUB_RUN_ATTEMPT="2"),
+                dict(DRY="false"), dict(AUTO_REQUESTED="true")):
+        with pytest.raises(ValueError):
+            pipeline.route({**env, **bad})
+
+
+@pytest.mark.parametrize("failure", ["none", "approval", "state", "stale", "validate", "publish", "squash"])
+def test_check_writer_checks_both_workflows_and_the_protected_floor(tmp_path, monkeypatch, failure):
+    monkeypatch.chdir(tmp_path)
+    path = Path("data/generated/chart-assets.json")
+    path.parent.mkdir(parents=True)
+    path.write_text('{"catalogRevision": 136}')
+    rules = dict(allow_force_pushes={"enabled": False}, allow_deletions={"enabled": False},
+                 enforce_admins={"enabled": True}, required_status_checks={
+                     "strict": True, "checks": [{"context": "validate", "app_id": 15368}]})
+    if failure == "approval":
+        rules["required_pull_request_reviews"] = {"required_approving_review_count": 1}
+    def api(path):
+        if path == "branches/main/protection": return rules
+        if path == "": return {"allow_squash_merge": failure != "squash"}
+        assert path in ("actions/workflows/validate.yml", "actions/workflows/publish.yml")
+        return {"state": "disabled" if path.endswith(f"/{failure}.yml") else "active"}
+    def check_state():
+        if failure == "state": raise ValueError("Missing state rules")
+    check = writer["check_writer"]
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_dispatch")
+    for key, value in dict(api=api, current=lambda: "base", state_protection=check_state,
+                           read_floor=lambda: (135 if failure == "stale" else 136, "blob")).items():
+        monkeypatch.setitem(check.__globals__, key, value)
+    if failure == "none":
+        check()
+    else:
+        with pytest.raises(ValueError):
+            check()
 
 
 def test_unassigned_runner_promotes_next_poll_only_until_collected():

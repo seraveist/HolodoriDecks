@@ -58,6 +58,24 @@ def read_floor():
     return row["revision"], info["sha"]
 
 
+def check_writer():
+    """Exercise the same GitHub reads as the App writer before enabling publication."""
+    current()
+    require(E["GITHUB_EVENT_NAME"] == "workflow_dispatch", "Manual check only")
+    rules = api("branches/main/protection")
+    protected(rules)
+    state_protection()
+    floor, _ = read_floor()
+    committed = json.loads(Path("data/generated/chart-assets.json").read_bytes())["catalogRevision"]
+    require(floor >= committed, "State catalogue is behind the committed revision")
+    require(api("actions/workflows/validate.yml")["state"] == "active"
+            and api("actions/workflows/publish.yml")["state"] == "active", "Validation or deployment disabled")
+    require(not (rules.get("required_pull_request_reviews") or {}).get("required_approving_review_count"),
+            "Required reviews cannot be automated. Keep human approval.")
+    require(api("")["allow_squash_merge"] is True, "Squash merges are disabled")
+    print(f"Verified main protection, App state rules and catalogue r{floor}. No writes requested.")
+
+
 def restore():
     floor, _ = read_floor()
     cached = json.loads(OBSERVATION.read_bytes()) if OBSERVATION.exists() else {}
@@ -214,7 +232,9 @@ if __name__ == "__main__":
     else:
         require(E["GITHUB_RUN_ATTEMPT"] == "1" and E["GITHUB_REPOSITORY"] == "seraveist/HolodoriDecks",
                 "Refuse partial reruns and forks")
-        if action == "record":
+        if action == "check":
+            check_writer()
+        elif action == "record":
             record()
         elif action in ("publish", "merge"):
             result = publish() if action == "publish" else merge()

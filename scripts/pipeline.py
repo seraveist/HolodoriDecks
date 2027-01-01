@@ -32,7 +32,8 @@ def cmd(*args):
 
 
 def api(path):
-    return json.loads(cmd("gh", "api", "--method", "GET", f"repos/{ENV['GITHUB_REPOSITORY']}/{path}"))
+    url = f"repos/{ENV['GITHUB_REPOSITORY']}/{path}".rstrip("/")
+    return json.loads(cmd("gh", "api", "--method", "GET", url))
 
 
 def current():
@@ -181,6 +182,11 @@ def route(env, ages=None):
     require(event in ("push", "schedule", "workflow_dispatch"), "Unknown event")
     manual = event == "workflow_dispatch"
     scope = env["SCOPE"] if manual else "both"
+    if scope == "writer-check":
+        require(env["GITHUB_REF"] == "refs/heads/main" and env["GITHUB_RUN_ATTEMPT"] == "1"
+                and env.get("DRY") == "true" and env.get("AUTO_REQUESTED") == "false",
+                "Writer check requires a fresh main dry run without auto-merge")
+        return dict(master=False, portraits=False, lightweight=False, replay=False, writing=False, auto=False)
     require(scope in (*LANES, "both"), "Invalid scope")
     master, portraits = scope != "portraits", scope != "master"
     ages = ages or {}
@@ -212,6 +218,10 @@ def select_jobs():
         ages = collection_ages(api, runs=runs)
     print("Seconds since completed collection", ages)
     result = route(ENV, ages)
+    if not ENV.get("MODE"):
+        print("::notice::ACTIONS_V2_MODE is unset. Collection and validation only.")
+    elif ENV["MODE"] not in ("pr_only", "auto"):
+        print("::warning::Unsupported ACTIONS_V2_MODE. Writer disabled.")
     print("Selected jobs", result)
     with open(ENV["GITHUB_OUTPUT"], "a") as out:
         for key, value in result.items():
