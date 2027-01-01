@@ -1,4 +1,8 @@
 {
+  "source": "Holodori game Octo CDN",
+  "tool_commit": "13f150fe9dfbd367be53e5ea1c0a4ceb258b74f2",
+  "tool_repository": "HolodoriDB/holodori-asset-tools",
+  "version": 1,
   "characters": {
     "chr-00001": {
       "asset_id": "00001",
@@ -972,9 +976,5 @@
       "unity_object_type": "Texture2D",
       "width": 256
     }
-  },
-  "source": "Holodori game Octo CDN",
-  "tool_commit": "13f150fe9dfbd367be53e5ea1c0a4ceb258b74f2",
-  "tool_repository": "HolodoriDB/holodori-asset-tools",
-  "version": 1
+  }
 }
